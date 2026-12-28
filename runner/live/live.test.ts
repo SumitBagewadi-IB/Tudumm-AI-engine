@@ -64,8 +64,9 @@ test("scrip master: parses cash and F&O metadata and resolves the India universe
   const { map, notes } = resolveScrips(rows, {});
   assert.deepEqual(Object.fromEntries([...map].map(([k, v]) => [k, v.code])), {
     NIFTY: 999920000, BANKNIFTY: 999920005, RELIANCE: 2885, HDFCBANK: 1333, TCS: 11536, INFY: 1594, ICICIBANK: 4963, SBIN: 3045, INDIAVIX: 999920019,
+    FINNIFTY: 999920041, MIDCPNIFTY: 999920043, // known index codes, not in this small file
   });
-  assert.ok(notes.every((n) => !n.includes("NOT FOUND")));
+  assert.ok(notes.some((n) => n.startsWith("AXISBANK: NOT FOUND")), "a missing stock is reported, not fatal");
   // F&O rows (ExchType D) must never be picked for the cash index
   assert.notEqual(map.get("NIFTY")?.code, 35001);
 });
@@ -322,13 +323,13 @@ test("scrip master: a failed download falls back to the newest cached copy (5pai
   const fp = { scripMasterCsv: async () => { throw new Error("scrip master nse_eq: HTTP 404"); } } as any;
   const r = await loadScrips(fp, root, {}, Date.UTC(2026, 10, 11, 18, 40)); // 00:10 IST on the 12th
   assert.equal(r.map.get("RELIANCE")?.code, 2885);
-  assert.equal(r.map.size, 9);
+  assert.equal(r.map.size, 11);
   assert.match(r.notes[0] ?? "", /isn't available yet .*2026-11-11/);
   // with no cache at all the error surfaces (the clock retries the login later)
   await assert.rejects(loadScrips(fp, mkdtempSync(pj(tmpdir(), "tudumm-sm-")), {}, Date.now()), /404/);
 });
 
-const { selectSegmentContracts, segmentSnapshots } = await import("./segments.ts");
+const { selectSegmentContracts, segmentSnapshots, trendOf } = await import("./segments.ts");
 const { segmentSessionOpen } = await import("../../worker/src/market/segments.ts");
 const SEG_HEAD = "Exch,ExchType,ScripCode,Name,Expiry,ScripType,StrikeRate,FullName,TickSize,LotSize,QtyLimit,Multiplier,SymbolRoot,BOCOAllowed,ISIN,ScripData,Series";
 const segRow = (e: string, t: string, code: number, sym: string, exp: string, type = "XX") => `${e},${t},${code},${sym} ${exp.slice(8)} X ${exp.slice(0, 4)},${exp},${type},0,x,1,1,1,1,${sym},Y,,x,XX`;
@@ -341,7 +342,7 @@ const SEG_CSV = [SEG_HEAD,
 test("segments: picks the next liquid contract and rolls before expiry", () => {
   const rows = parseScripMaster(SEG_CSV);
   const pick = (iso: string) => Object.fromEntries(selectSegmentContracts(rows, Date.parse(iso)).map((c) => [c.symbol, c.scrip.code]));
-  assert.deepEqual(pick("2026-12-28T06:00:00Z"), { GOLD: 4, NATURALGAS: 2, USDINR: 6 }); // not the expiring gas, mini gold, option or weekly
+  assert.deepEqual(pick("2026-12-28T06:00:00Z"), { GOLD: 4, GOLDM: 3, NATURALGAS: 2, USDINR: 6 }); // not the expiring gas, the option or the weekly; mini gold is its own contract
   assert.equal(pick("2026-12-29T06:00:00Z").USDINR, 8); // expiry day: next month's contract, not the weekly
 });
 
@@ -355,6 +356,24 @@ test("segments: snapshots skip untraded contracts and closed markets", () => {
   const items = (open[0]!.json as { items: { symbol: string; changePct: number; dayHigh: null }[] }).items;
   assert.deepEqual(items.map((i) => [i.symbol, i.changePct, i.dayHigh]), [["GOLD", 10, null]]);
   assert.equal(segmentSnapshots(cs, ticks, now, true).length, 2);
+});
+
+test("segments: trend needs enough history and compares with a moving average", () => {
+  const line = (n: number, step: number) => Array.from({ length: n }, (_, i) => 100 + i * step);
+  assert.equal(trendOf(line(20, 1)), null);
+  assert.equal(trendOf(line(40, 1))?.dir, "up");
+  assert.equal(trendOf(line(40, -1))?.dir, "down");
+  assert.equal(trendOf(line(40, 0))?.dir, "flat");
+});
+
+test("quotes: symbols that aren't due yet stay marked for a later push", () => {
+  const book = new IndiaBook();
+  book.setScrips(new Map([["NIFTY", { exch: "N", exchType: "C", code: 1 }], ["AXISBANK", { exch: "N", exchType: "C", code: 2 }]]));
+  const now = Date.parse("2026-12-29T05:00:00Z");
+  for (const Token of [1, 2]) book.apply({ Token, LastRate: 100, PClose: 99, TickDt: `/Date(${now - 1000}+0530)/` } as any, now);
+  const iso = new Date(now).toISOString();
+  assert.deepEqual(book.takeQuotes(false, iso, (s) => s === "NIFTY").map((q) => q.symbol), ["NIFTY"]);
+  assert.deepEqual(book.takeQuotes(false, iso).map((q) => q.symbol), ["AXISBANK"]);
 });
 
 test("segments: market hours, including MCX's later winter close", () => {

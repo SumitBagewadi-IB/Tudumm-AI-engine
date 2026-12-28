@@ -343,6 +343,8 @@ export interface FuturePrice {
   dayLow: number | null;
   volume: number | null;
   asOf: string;
+  trend?: { dir: "up" | "down" | "flat"; avg20: number; monthPct: number } | null;
+  quote?: string;
 }
 export interface FuturePrices {
   open: boolean;

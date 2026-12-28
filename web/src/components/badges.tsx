@@ -206,22 +206,3 @@ export function LegalLinks() {
     </>
   );
 }
-
-/* ---------------- engine v0 sit-out reasons ---------------- */
-const SIT_OUT_LABEL: Record<string, string> = {
-  no_trend: "No clear trend",
-  momentum_conflict: "Mixed signals",
-  insufficient_agreement: "No clear setup",
-  stale_data: "Data delayed",
-  insufficient_history: "Not enough history",
-  event_risk: "Event risk ahead",
-  strategy_disabled: "Paused",
-  cooldown: "Waiting after last call",
-  no_data: "No data yet",
-  under_review: "New call under review",
-  closed: "Last call just closed",
-};
-export function sitOutLabel(reason: string | null | undefined): string | null {
-  if (!reason) return null;
-  return SIT_OUT_LABEL[reason] ?? reason.replace(/_/g, " ");
-}

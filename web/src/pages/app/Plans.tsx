@@ -12,7 +12,8 @@ import { fmtDate } from "../../engine/format";
 type Cell = boolean | string;
 const ROWS: [string, Cell, Cell, Cell][] = [
   ["Every call, with entry, stop and targets", true, true, true],
-  ["Evidence for each call and sit-out", true, true, true],
+  ["Evidence for each call, and why others have none", true, true, true],
+  ["Opportunities from the nightly scan", "5 stocks", "Every stock", "Every stock"],
   ["Position sizer", true, true, true],
   ["Public ledger and chain check", true, true, true],
   ["Alerts", "5", "100", "500"],
@@ -110,7 +111,7 @@ export default function Plans() {
           The record is still short, and too small to judge. Every closed call, win or loss, is on the <Link className="u-link" to="/app/proof">Proof page</Link>, free to check. Read it before you pay.
         </Q>
         <Q q="Will a paid plan make me money?">Nobody can promise that. A plan gets you told sooner and lets you see more of the reasoning. Any call can lose money.</Q>
-        <Q q="Which markets are covered?">Calls cover NIFTY, Bank Nifty and six large NSE stocks. Commodity and currency prices are shown, without calls.</Q>
+        <Q q="Which markets are covered?">Calls cover four NSE indices and 49 heavily traded NSE stocks. The Opportunities scan reads every NSE share each evening. Commodity and currency prices and trends are shown, without calls.</Q>
       </section>
     </div>
   );

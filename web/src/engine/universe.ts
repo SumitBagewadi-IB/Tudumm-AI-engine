@@ -12,7 +12,13 @@ import { isTrade } from "./types";
 
 /** Everything Tudumm covers. Saved lists, alerts and room entries for any other symbol are dropped,
  *  so a new instrument must be added here as well as on the server. */
-const COVERED = new Set(["NIFTY", "BANKNIFTY", "RELIANCE", "HDFCBANK", "TCS", "INFY", "ICICIBANK", "SBIN"]);
+const COVERED = new Set(
+  `
+  NIFTY BANKNIFTY FINNIFTY MIDCPNIFTY RELIANCE HDFCBANK TCS INFY ICICIBANK SBIN ADANIENT ADANIGREEN ADANIPORTS ADANIPOWER AXISBANK BAJFINANCE
+  BANKBARODA BEL BHARTIARTL BHEL BOSCHLTD CANBK CHOLAFIN COFORGE DIVISLAB DIXON DRREDDY ETERNAL HAL HCLTECH HINDALCO INDIGO INDUSINDBK ITC
+  JIOFIN JSWSTEEL KOTAKBANK LAURUSLABS LT LUPIN MARUTI NTPC PAYTM PFC PNB SHRIRAMFIN SUNPHARMA SWIGGY TATASTEEL TECHM TITAN TRENT TVSMOTOR
+  `.trim().split(/\s+/),
+);
 export const isCovered = (symbol: string): boolean => COVERED.has(symbol.toUpperCase());
 
 /** Static labels (not market data). The API sends the same list. */

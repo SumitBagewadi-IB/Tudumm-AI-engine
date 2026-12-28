@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowLeftRight, ArrowUpRight, LayoutGrid, Search, ShieldCheck, Sparkles, Sprout, Star, UserRound } from "lucide-react";
+import { Activity, ArrowLeftRight, ArrowUpRight, LayoutGrid, Radar, Search, ShieldCheck, Sparkles, Sprout, Star, UserRound } from "lucide-react";
 import { LogoMark, Wordmark } from "../../components/Logo";
 import { CommandPalette } from "../../components/CommandPalette";
 import { Onboarding } from "../../components/Onboarding";
@@ -16,6 +16,7 @@ import { fmtPrice, fmtSignedPct } from "../../engine/format";
 
 const NAV: { to: string; label: string; short?: string; icon: typeof Activity; end: boolean }[] = [
   { to: "/app", label: "Signals", icon: Activity, end: true },
+  { to: "/app/opportunities", label: "Opportunities", short: "Scan", icon: Radar, end: false },
   { to: "/app/trade", label: "Trade room", short: "Trade", icon: ArrowLeftRight, end: false },
   { to: "/app/invest", label: "Invest room", short: "Invest", icon: Sprout, end: false },
   { to: "/app/segments", label: "Segments", icon: LayoutGrid, end: false },
@@ -138,7 +139,7 @@ export function AppShell() {
       </div>
 
       <nav className="tabbar" aria-label="Terminal navigation">
-        {NAV.map((n) => (
+        {NAV.filter((n) => n.to !== "/app/profile").map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} className="tabbar__item">
             <n.icon size={19} aria-hidden="true" />
             <span>{n.short ?? n.label}</span>

@@ -1,4 +1,5 @@
 // POST /api/internal/ingest (Bearer INGEST_TOKEN) with bounded bodies, a timeout and a short retry.
+import { ENGINE_CHUNK } from "../lib/sink.ts";
 import type { CandleRow, QuoteRow, SnapshotRow, SourceId } from "../../worker/src/market/types.ts";
 
 export interface IngestBody {
@@ -38,9 +39,9 @@ export class Ingest {
 
   async send(body: IngestBody, tries = 3): Promise<IngestResult> {
     if (Date.now() < this.retryAfterUntil) throw new IngestDeferred(this.retryAfterUntil);
-    // keep each request well under the Worker's limits (quotes <= 50, snapshots <= 50, < 1 MB)
+    // keep each request well under the Worker's limits (quotes <= 120, snapshots <= 50, < 1 MB)
     const quotes = body.quotes ?? [];
-    if (quotes.length > 50) throw new Error("ingest: more than 50 quotes in one push");
+    if (quotes.length > 120) throw new Error("ingest: more than 120 quotes in one push");
     let last: unknown = null;
     for (let k = 0; k < tries; k++) {
       try {
@@ -75,6 +76,19 @@ export class Ingest {
     for (let i = 0; i < candles.length; i += 1500) await this.send({ job, candles: candles.slice(i, i + 1500) });
     const snaps = rest.snapshots ?? [];
     for (let i = 0; i < snaps.length; i += 8) await this.send({ job, snapshots: snaps.slice(i, i + 8) });
-    return this.send({ job, quotes: rest.quotes, health: rest.health, runEngine: rest.runEngine, lifecycle: rest.lifecycle });
+    const first = await this.send({ job, quotes: rest.quotes, health: rest.health, lifecycle: rest.lifecycle });
+    return rest.runEngine?.length ? this.evaluate(job, rest.runEngine) : first;
+  }
+
+  /** Judge many instruments, a few per request (the Worker has little CPU time per call). */
+  async evaluate(job: string, symbols: string[]): Promise<IngestResult> {
+    const all: Required<NonNullable<IngestResult["engine"]>> = { evaluated: [], issued: [], transitions: [] };
+    for (let i = 0; i < symbols.length; i += ENGINE_CHUNK) {
+      const { engine: e } = await this.send({ job, runEngine: symbols.slice(i, i + ENGINE_CHUNK), lifecycle: true });
+      all.evaluated.push(...(e?.evaluated ?? []));
+      all.issued.push(...(e?.issued ?? []));
+      all.transitions.push(...(e?.transitions ?? []));
+    }
+    return { ok: true, engine: all };
   }
 }

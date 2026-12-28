@@ -64,6 +64,7 @@ export type Outcome = "target" | "trailed" | "stopped" | "expired" | "invalidate
 
 /** Static instrument definition (source of truth; mirrored into the `instruments` table by 0002). */
 export interface InstrumentDef {
+  sector: string;
   symbol: string;
   name: string;
   exchange: string;

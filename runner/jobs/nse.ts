@@ -14,18 +14,22 @@ import { roundTo } from "../../worker/src/engine/util.ts";
 
 const IN = INSTRUMENTS.filter((i) => i.market === "IN");
 const STOCKS = new Set(IN.filter((i) => i.assetClass === "equity").map((i) => i.dataSymbol));
-const INDEX_NAMES = new Set(["Nifty 50", "Nifty Bank", "India VIX"]);
-const BY_INDEX: Record<string, string> = { "Nifty 50": "NIFTY", "Nifty Bank": "BANKNIFTY" };
+const INDICES = IN.filter((i) => i.assetClass === "index");
+const BY_INDEX = new Map(INDICES.map((i) => [i.dataSymbol, i.symbol]));
+const INDEX_NAMES = new Set([...BY_INDEX.keys(), "India VIX"]);
+/** A cached day only counts if it was parsed for every symbol we want now. */
+const WANT = [...STOCKS, ...INDEX_NAMES];
+const covers = (have: string[] | undefined) => !!have && WANT.every((w) => have.includes(w));
 const FO = new Set(IN.map((i) => i.foSymbol).filter((x): x is string => !!x));
 
 type Day = { ymd: string; cm: CmRow[] | null; idx: IndexRow[] | null; blocked: boolean };
 
-function istToday(now: Date): string {
+export function istToday(now: Date): string {
   const t = new Date(now.getTime() + 330 * 60000);
   return t.toISOString().slice(0, 10).replace(/-/g, "");
 }
 
-function prevWeekdays(endYmd: string, n: number): string[] {
+export function prevWeekdays(endYmd: string, n: number): string[] {
   const out: string[] = [];
   let t = Date.UTC(+endYmd.slice(0, 4), +endYmd.slice(4, 6) - 1, +endYmd.slice(6, 8));
   while (out.length < n) {
@@ -38,12 +42,12 @@ function prevWeekdays(endYmd: string, n: number): string[] {
 }
 
 const dmy = (ymd: string) => `${ymd.slice(6, 8)}${ymd.slice(4, 6)}${ymd.slice(0, 4)}`;
-const ageDays = (ymd: string, now: Date) => (now.getTime() - Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8))) / 86400000;
+export const ageDays = (ymd: string, now: Date) => (now.getTime() - Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8))) / 86400000;
 
 async function getDay(ymd: string, now: Date): Promise<Day> {
   const key = `nse/day-${ymd}.json`;
-  const hit = cacheGet<{ cm: CmRow[] | null; idx: IndexRow[] | null }>(key);
-  if (hit) return { ymd, ...hit, blocked: false };
+  const hit = cacheGet<{ cm: CmRow[] | null; idx: IndexRow[] | null; want?: string[] }>(key);
+  if (hit && (covers(hit.want) || !hit.cm)) return { ymd, ...hit, blocked: false };
   let blocked = false;
   let cm: CmRow[] | null = null;
   let idx: IndexRow[] | null = null;
@@ -62,14 +66,14 @@ async function getDay(ymd: string, now: Date): Promise<Day> {
     }
   }
   // cache hits and settled holidays (404s older than 4 days); never cache today's not-yet-published file
-  if ((cm && idx) || (!cm && !blocked && ageDays(ymd, now) > 4)) cachePut(key, { cm, idx });
+  if ((cm && idx) || (!cm && !blocked && ageDays(ymd, now) > 4)) cachePut(key, { cm, idx, want: WANT });
   return { ymd, cm, idx, blocked };
 }
 
 async function getFo(ymd: string): Promise<Map<string, FoSummary> | null> {
   const key = `nse/fo-${ymd}.json`;
   const hit = cacheGet<[string, FoSummary][]>(key);
-  if (hit) return new Map(hit);
+  if (hit && [...FO].every((s) => hit.some(([h]) => h === s))) return new Map(hit);
   try {
     const z = unzipFirst(await fetchBuf(foUrl(ymd), {}, 120000), (n) => n.endsWith(".csv"));
     if (!z) return null;
@@ -114,6 +118,8 @@ export async function nseEod(ctx: Ctx): Promise<void> {
   console.log(`  NSE days: ${good.length} (${good[0]?.ymd} … ${latest.ymd}); holidays/missing skipped: ${days.length - days.filter((d) => d.cm).length}`);
 
   // ---- candles + series
+  // Over HTTP only the last two weeks are sent (daily write quota); --backfill N sends N days.
+  const send = new Set((ctx.a.ingestUrl ? good.slice(-Math.max(10, ctx.a.backfill)) : good).map((d) => d.ymd));
   const closes = new Map<string, { date: string; c: number }[]>();
   const vix: [string, number][] = [];
   const pe = new Map<string, [string, number][]>();
@@ -125,7 +131,7 @@ export async function nseEod(ctx: Ctx): Promise<void> {
   };
   for (const d of good) {
     for (const r of d.cm ?? []) {
-      b.candles.push({ symbol: r.symbol, tf: "1D", ...r.candle });
+      if (send.has(d.ymd)) b.candles.push({ symbol: r.symbol, tf: "1D", ...r.candle });
       push(r.symbol, r.date, r.candle.c);
     }
     for (const r of d.idx ?? []) {
@@ -134,9 +140,9 @@ export async function nseEod(ctx: Ctx): Promise<void> {
         lastIdx.set("INDIAVIX", r);
         continue;
       }
-      const sym = BY_INDEX[r.name];
+      const sym = BY_INDEX.get(r.name);
       if (!sym) continue;
-      b.candles.push({ symbol: sym, tf: "1D", ...r.candle });
+      if (send.has(d.ymd)) b.candles.push({ symbol: sym, tf: "1D", ...r.candle });
       push(sym, r.date, r.candle.c);
       lastIdx.set(sym, r);
       if (r.pe !== null) {
@@ -155,7 +161,7 @@ export async function nseEod(ctx: Ctx): Promise<void> {
     b.quotes.push({ symbol: i.symbol, price: last.c, prevClose: prev, changePct: prev ? roundTo(((last.c - prev) / prev) * 100, 3) : null, asOf: asOf(last.date), source: "nse-archives" });
   }
   // ---- India VIX + index fundamentals (merged with previous history)
-  const prevSnaps = await ctx.snapshots<unknown>(["ctx:IN", "fund:NIFTY", "fund:BANKNIFTY", ...IN.map((i) => `deriv:${i.symbol}`)]);
+  const prevSnaps = await ctx.snapshots<unknown>(["ctx:IN", ...INDICES.map((i) => `fund:${i.symbol}`), ...IN.map((i) => `deriv:${i.symbol}`)]);
   const lv = lastIdx.get("INDIAVIX");
   if (lv) {
     const old = (prevSnaps.get("ctx:IN")?.json as VixHistorySnapshot | undefined)?.history ?? [];
@@ -164,7 +170,7 @@ export async function nseEod(ctx: Ctx): Promise<void> {
     b.quotes.push({ symbol: "INDIAVIX", price: lv.candle.c, prevClose: pc, changePct: lv.changePct, asOf: asOf(lv.date), source: "nse-archives" });
     b.snapshots.push({ key: "ctx:IN", json: { label: "India VIX", history: hist, asOf: asOf(lv.date) } satisfies VixHistorySnapshot, asOf: asOf(lv.date), source: "nse-archives" });
   }
-  for (const sym of ["NIFTY", "BANKNIFTY"]) {
+  for (const { symbol: sym } of INDICES) {
     const r = lastIdx.get(sym);
     if (!r) continue;
     const old = (prevSnaps.get(`fund:${sym}`)?.json as IndexFundSnapshot | undefined)?.peHistory ?? [];

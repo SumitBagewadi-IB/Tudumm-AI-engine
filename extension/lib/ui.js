@@ -398,7 +398,7 @@ function buildCardBody(snap, opts) {
   if (snap.status === "sit_out") {
     kids.push(
       cardHead(snap, opts),
-      h("div", { class: "sc-sit" }, h("h3", { class: "sc-sit-title" }, "Sitting out"), statusPill("sit_out")),
+      h("div", { class: "sc-sit" }, h("h3", { class: "sc-sit-title" }, "No call yet"), statusPill("sit_out")),
       h("div", { class: "sc-live" }, h("span", { class: "sc-price mono", "data-price": "" }, snap.priceText), changeEl(snap)),
       freshBadge(snap),
       h("p", { class: "sc-reason" }, snap.thesis),
@@ -629,7 +629,7 @@ export function setupFacts(engine, symbol) {
   const inst = engine.get(symbol);
   const s = inst.signal;
   const rows = [
-    ["Strategy", s.strategy || "None (sitting out)"],
+    ["Strategy", s.strategy || "None"],
     ["Style", s.style ? STYLE_TEXT[s.style] : "—"],
     ["Timeframe", s.timeframe || "—"],
     ["Regime", REGIME_TEXT[s.regime] || s.regime],

@@ -1,6 +1,6 @@
 # Tudumm: AI market-intelligence engine (v0.2 live beta)
 
-> Tudumm reads every layer of a market and turns it into clear trade setups with defined risk. It covers Indian markets (NIFTY, BANKNIFTY and six large NSE stocks), and every call it makes is publicly tracked.
+> Tudumm reads every layer of a market and turns it into clear trade setups with defined risk. It covers Indian markets (four NSE indices and 49 heavily traded NSE stocks, plus a nightly scan of every NSE share), and every call it makes is publicly tracked.
 
 This repo is a **live beta**: a Cloudflare Worker API with real market data, a rule-based signal engine ("engine v0", **not yet calibrated**) and a hash-chained public ledger of every call, plus the web terminal and a Chrome extension. India is realtime via the owner's 5paisa account while the live feed runs (`npm run live`) and end-of-day from the NSE archives otherwise; each instrument is labelled with what actually served it. Orders are only ever placed on the owner's own Zerodha account, after manual confirmation, through `relay/kite-relay.mjs`. Nothing here is investment advice. Trading involves risk of loss.
 

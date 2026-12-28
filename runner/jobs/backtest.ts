@@ -26,7 +26,7 @@ import type { IndexFundSnapshot, VixHistorySnapshot } from "../../worker/src/mar
 import { jsonList, pruneCandles, stmt, upsertCandles, upsertQuotes, upsertSnapshots } from "../../worker/src/market/store.ts";
 import type { SignalRow } from "../../worker/src/market/service.ts";
 import { runCycle } from "../../worker/src/market/service.ts";
-import { roundTo } from "../../worker/src/engine/util.ts";
+import { adjustSplits, roundTo } from "../../worker/src/engine/util.ts";
 import { emptyBatch, ROOT } from "../lib/sink.ts";
 import { MemDb } from "../lib/memdb.ts";
 import type { BootCI, TTest } from "../lib/stats.ts";
@@ -123,7 +123,8 @@ function costModels(o: Opts): Record<"equity" | "index", CostModel> {
 const IN = INSTRUMENTS.filter((i) => i.market === "IN");
 const IN_SYMBOLS = IN.map((i) => i.symbol);
 const STOCKS = new Set(IN.filter((i) => i.assetClass === "equity").map((i) => i.dataSymbol));
-const BY_INDEX: Record<string, string> = { "Nifty 50": "NIFTY", "Nifty Bank": "BANKNIFTY" };
+const INDEX_DEFS = IN.filter((i) => i.assetClass === "index");
+const BY_INDEX: Record<string, string> = Object.fromEntries(INDEX_DEFS.map((i) => [i.dataSymbol, i.symbol]));
 const KIND = new Map(IN.map((i) => [i.symbol, i.assetClass === "index" ? ("index" as const) : ("equity" as const)]));
 
 interface DayFile {
@@ -150,6 +151,12 @@ function loadDays(dir: string): { days: DayFile[]; holidays: string[]; noIndex: 
     // look-ahead guard: every row in a day file must belong to that trading day
     for (const r of [...j.cm, ...(j.idx ?? [])]) if (r.date !== date) throw new Error(`${f}: row dated ${r.date}`);
     days.push({ ymd, date, cm: j.cm.filter((r) => STOCKS.has(r.symbol)), idx: j.idx ?? [] });
+  }
+  // share splits: rescale the older prices, as production does
+  for (const sym of STOCKS) {
+    const rows = days.flatMap((d) => d.cm.filter((r) => r.symbol === sym));
+    const adj = adjustSplits(rows.map((r) => r.candle));
+    rows.forEach((r, i) => (r.candle = adj[i] as Candle));
   }
   return { days, holidays, noIndex };
 }
@@ -240,7 +247,7 @@ async function replay(days: DayFile[], o: Opts): Promise<Replay> {
       b.quotes.push({ symbol: "INDIAVIX", price: lv.candle.c, prevClose: pc, changePct: lv.changePct, asOf: asOf(lv.date), source: "nse-archives" });
       b.snapshots.push({ key: "ctx:IN", json: { label: "India VIX", history: vixHist, asOf: asOf(lv.date) } satisfies VixHistorySnapshot, asOf: asOf(lv.date), source: "nse-archives" });
     }
-    for (const sym of ["NIFTY", "BANKNIFTY"]) {
+    for (const { symbol: sym } of INDEX_DEFS) {
       const r = lastIdx.get(sym);
       if (!r) continue;
       const h = mergeHist(peHist.get(sym) ?? [], peToday.get(sym) ?? []);
@@ -263,7 +270,7 @@ async function replay(days: DayFile[], o: Opts): Promise<Replay> {
     const [maxT] = await db.read([stmt(`SELECT MAX(t) AS t FROM candles`)]);
     if (Number(maxT?.[0]?.t) > isoDateToT(d.date)) throw new Error(`look-ahead: DB holds a bar after ${d.date}`);
 
-    const r = await runCycle(db, { now, runBy: "runner", evaluate: IN_SYMBOLS, requireApproval: false });
+    const r = await runCycle(db, { now, runBy: "runner", evaluate: IN_SYMBOLS, requireApproval: false, publishAll: true });
     transitions += r.transitions.length;
     if (!r.evaluated.length) continue;
     const [rows] = await db.read([stmt(`SELECT symbol, view FROM engine_state WHERE symbol IN (SELECT value FROM json_each(?))`, jsonList(r.evaluated))]);

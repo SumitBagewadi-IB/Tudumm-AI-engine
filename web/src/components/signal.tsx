@@ -19,7 +19,7 @@ export const STATUS_LABEL: Record<LiveStatus, string> = {
   active: "Active",
   pending: "Entry pending",
   t1_hit: "T1 hit · stop at breakeven",
-  sit_out: "Sitting out",
+  sit_out: "No call yet",
 };
 export function StatusPill({ status }: { status: LiveStatus }) {
   return (

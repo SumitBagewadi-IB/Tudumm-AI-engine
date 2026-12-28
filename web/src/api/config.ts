@@ -23,8 +23,8 @@ export const NO_CAPS: Capabilities = {
 
 /** Static fallback mirroring worker/src/lib/plans.ts, used only until config loads. */
 export const FALLBACK_PLANS: PlanDef[] = [
-  { id: "free", name: "Free", priceInrPaise: 0, features: ["Every call, with entry, stop and targets", "The evidence behind each call and sit-out", "Position sizer for your capital", "The public ledger, checked in your browser", "5 price or new-call alerts"] },
-  { id: "pro", name: "Pro", priceInrPaise: 19900, features: ["Follow a call and be told when it fills, hits a target or closes", "Analyst notes on open calls", "New-call alerts for your whole watchlist", "Your own results from the calls you followed", "100 alerts"] },
+  { id: "free", name: "Free", priceInrPaise: 0, features: ["Every call, with entry, stop and targets", "Opportunities: the 5 most traded stocks on today's list", "The evidence behind each call", "Position sizer for your capital", "The public ledger, checked in your browser", "5 price or new-call alerts"] },
+  { id: "pro", name: "Pro", priceInrPaise: 19900, features: ["Opportunities: every stock that passes the nightly scan", "Follow a call and be told when it fills, hits a target or closes", "Analyst notes on open calls", "New-call alerts for your whole watchlist", "Your own results from the calls you followed", "100 alerts"] },
   { id: "elite", name: "Elite", priceInrPaise: 199900, features: ["Everything in Pro", "Invest room: long-term ideas, with the risks", "Track your holdings and realised gains", "Told when an analyst updates an idea you hold", "Download every call with its layer scores", "500 alerts"] },
 ];
 

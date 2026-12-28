@@ -17,14 +17,14 @@ export const PLANS: Plan[] = [
     id: "free",
     name: "Free",
     priceInrPaise: 0,
-    features: ["Every call, with entry, stop and targets", "The evidence behind each call and sit-out", "Position sizer for your capital", "The public ledger, checked in your browser", "5 price or new-call alerts"],
+    features: ["Every call, with entry, stop and targets", "Opportunities: the 5 most traded stocks on today's list", "The evidence behind each call", "Position sizer for your capital", "The public ledger, checked in your browser", "5 price or new-call alerts"],
     limits: { alerts: 5 },
   },
   {
     id: "pro",
     name: "Pro",
     priceInrPaise: 19900,
-    features: ["Follow a call and be told when it fills, hits a target or closes", "Analyst notes on open calls", "New-call alerts for your whole watchlist", "Your own results from the calls you followed", "100 alerts"],
+    features: ["Opportunities: every stock that passes the nightly scan", "Follow a call and be told when it fills, hits a target or closes", "Analyst notes on open calls", "New-call alerts for your whole watchlist", "Your own results from the calls you followed", "100 alerts"],
     limits: { alerts: 100 },
   },
   {

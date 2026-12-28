@@ -15,7 +15,7 @@ const LEVEL_FIELDS = [
 
 export function Composer({ item, me, draft, onSaved, onPublished }: { item: DeskItem; me: AnalystMe; draft: Draft | null; onSaved: () => void; onPublished: (r: { id: string; status: string; held: boolean }) => void }) {
   const [f, setF] = useState<Form>(() => (draft ? fromDraft(item, draft.form) : emptyForm(item)));
-  const [draftId, setDraftId] = useState<string | null>(draft?.id ?? null);
+  const [draftId, setDraftId] = useState<string | null>(draft?.id || null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const now = useNow(30_000);

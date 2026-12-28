@@ -17,10 +17,12 @@ const MAX_LIVE_QUOTE_AGE_MS = 120_000;
 const INDEX_NAMES: Record<string, string[]> = {
   NIFTY: ["NIFTY", "NIFTY 50", "NIFTY50", "NIFTY_EQ", "NIFTY 50_EQ"],
   BANKNIFTY: ["BANKNIFTY", "NIFTY BANK", "BANK NIFTY", "BANKNIFTY_EQ", "NIFTY BANK_EQ"],
+  FINNIFTY: ["FINNIFTY", "NIFTY FIN SERVICE", "NIFTY FINANCIAL SERVICES", "FINNIFTY_EQ"],
+  MIDCPNIFTY: ["MIDCPNIFTY", "NIFTY MID SELECT", "NIFTY MIDCAP SELECT", "MIDCPNIFTY_EQ"],
   [VIX]: ["INDIAVIX", "INDIA VIX", "INDIAVIX_EQ", "INDIA VIX_EQ"],
 };
 /** Last-resort index codes widely used with 5paisa's feed. Only used when name matching fails, and logged. */
-const INDEX_FALLBACK: Record<string, number> = { NIFTY: 999920000, BANKNIFTY: 999920005 };
+const INDEX_FALLBACK: Record<string, number> = { NIFTY: 999920000, BANKNIFTY: 999920005, FINNIFTY: 999920041, MIDCPNIFTY: 999920043 };
 
 export function istYmd(ms: number): string {
   return new Date(ms + 330 * 60000).toISOString().slice(0, 10);
@@ -280,15 +282,15 @@ export async function loadScrips(fp: FivePaisa, cacheDir: string, overrides: Rec
 
 /* ---------------- history ---------------- */
 
-export async function backfillDaily(fp: FivePaisa, scrips: Map<string, FpScrip>, nowMs: number, days: number) {
+export async function backfillDaily(fp: FivePaisa, scrips: Map<string, FpScrip>, nowMs: number, days: number | ((symbol: string) => number)) {
   const to = istYmd(nowMs);
-  const from = istYmd(nowMs - days * 86400000);
   const candles: CandleRow[] = [];
   const vixHist: [string, number][] = [];
   const errors: string[] = [];
   const lastTwo = new Map<string, { prev: number | null; last: number; ymd: string }>();
   for (const [symbol, s] of scrips) {
     try {
+      const from = istYmd(nowMs - (typeof days === "number" ? days : days(symbol)) * 86400000);
       const rows = await fp.historical(s, "1d", from, to);
       const closes: { ymd: string; c: number }[] = [];
       for (const [ts, o, h, l, c, v] of rows) {
@@ -403,10 +405,10 @@ export class IndiaBook {
     if (o) this.bars.set(sym, { symbol: sym, tf: "1D", t: dayT(istYmd(nowMs)), o, h: Math.max(h, o), l: Math.min(l, o), c: last, v: volume ?? 0 });
   }
 
-  pendingIntradayCandles(): CandleRow[] {
+  pendingIntradayCandles(due: (symbol: string) => boolean = () => true): CandleRow[] {
     return [...this.dirtyIntraday].flatMap((key) => {
       const bar = this.intradayBars.get(key);
-      return bar ? [bar] : [];
+      return bar && due(bar.symbol) ? [bar] : [];
     });
   }
 
@@ -422,9 +424,10 @@ export class IndiaBook {
     return [...this.bySymbol.keys()].filter((s) => nowMs - (this.lastTickMs.get(s) ?? 0) > quietMs);
   }
 
-  takeQuotes(all: boolean, nowIso: string): QuoteRow[] {
-    const syms = all ? [...this.quotes.keys()] : [...this.dirty];
-    this.dirty.clear();
+  /** `due` limits the push to some symbols; the others stay marked as changed for a later one. */
+  takeQuotes(all: boolean, nowIso: string, due: (symbol: string) => boolean = () => true): QuoteRow[] {
+    const syms = (all ? [...this.quotes.keys()] : [...this.dirty]).filter(due);
+    for (const s of syms) this.dirty.delete(s);
     const nowMs = Date.parse(nowIso);
     return syms
       .map((s) => this.quotes.get(s))

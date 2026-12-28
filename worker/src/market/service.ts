@@ -9,11 +9,11 @@ import { invalidate, stepLifecycle } from "../engine/lifecycle";
 import type { LedgerEntry } from "../engine/ledger";
 import { appendEntry, GENESIS_HASH } from "../engine/ledger";
 import type { InstrumentDef, SignalEvent } from "./types";
-import { BY_SYMBOL, INSTRUMENTS } from "./instruments";
+import { BY_SYMBOL, CORE, INSTRUMENTS } from "./instruments";
 import type { MarketDb, Row, SqlStmt } from "./store";
 import { jsonList, parseJson, readCandlesStmt, readSnapshotsStmt, stmt } from "./store";
 import type { LoadedData } from "./inputs";
-import { auxQuotesFor, barIsFinal, buildEngineInput, completedBars, snapshotKeysFor } from "./inputs";
+import { auxQuotesFor, barIsFinal, buildEngineInput, completedBars, eodInputsAt, snapshotKeysFor } from "./inputs";
 
 export const OPEN = ["pending", "active", "t1_hit"] as const;
 
@@ -33,6 +33,8 @@ export interface CycleInput {
   lifecycleAll?: boolean;
   /** Feature flag require_signal_approval (read by the caller; defaults to off). */
   requireApproval?: boolean;
+  /** Publish engine calls on every instrument, not only the first eight (the backtest replays it this way). */
+  publishAll?: boolean;
 }
 
 export interface CycleResult {
@@ -298,7 +300,7 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
   const [openRows, enabledRows, stateRows, stratRows, headRows, closedRows] = await db.read([
     stmt(`SELECT * FROM live_signals WHERE status IN ('pending', 'active', 't1_hit')`),
     stmt(`SELECT symbol, enabled FROM instruments`),
-    stmt(`SELECT symbol, last_bar_t FROM engine_state WHERE symbol IN (SELECT value FROM json_each(?))`, jsonList(evalDefs.map((i) => i.symbol))),
+    stmt(`SELECT symbol, last_bar_t, json_extract(view, '$.decision') AS decision, json_extract(view, '$.inputsAt') AS inputs_at FROM engine_state WHERE symbol IN (SELECT value FROM json_each(?))`, jsonList(evalDefs.map((i) => i.symbol))),
     stmt(`SELECT strategy, market, enabled FROM strategies`),
     stmt(`SELECT seq, hash FROM live_ledger ORDER BY seq DESC LIMIT 1`),
     stmt(
@@ -309,6 +311,7 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
   const open = (openRows ?? []) as unknown as SignalRow[];
   const disabledInst = new Set((enabledRows ?? []).filter((r) => Number(r.enabled) === 0).map((r) => String(r.symbol)));
   const lastBarT = new Map((stateRows ?? []).map((r) => [String(r.symbol), r.last_bar_t === null ? null : Number(r.last_bar_t)]));
+  const satOutOn = new Map((stateRows ?? []).filter((r) => r.decision === "sit_out").map((r) => [String(r.symbol), r.inputs_at ? String(r.inputs_at) : ""]));
   const stratOn = new Map((stratRows ?? []).map((r) => [`${r.strategy}|${r.market}`, Number(r.enabled) === 1]));
   const lastClosedBar = new Map((closedRows ?? []).map((r) => [String(r.symbol), r.closed_bar_t === null ? null : Number(r.closed_bar_t)]));
   const h0 = headRows?.[0];
@@ -390,6 +393,15 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
   for (const row of open) {
     const i = BY_SYMBOL.get(row.symbol);
     if (!i) continue;
+    // A share split moves the price away from the call's levels at once. Leave the call for a person to close
+    // instead of recording a stop or target nobody traded.
+    const at = priceOf(i);
+    const ref = (row.entry_low + row.entry_high) / 2;
+    if (at !== null && (at / ref < 0.7 || at / ref > 1.5)) {
+      console.warn(`${row.id}: price ${at} is far from its levels (split?); not stepped`);
+      stillOpen.add(row.symbol);
+      continue;
+    }
     const bars = (data.bars.get(row.symbol) ?? []).filter((b) => b.t > row.issued_bar_t);
     const lateBar = partial(i); // not final yet: keep treating it as forming
     const { signal: next, transitions } = stepLifecycle(toLifecycle(row), bars, priceOf(i), nowSec, lateBar ? nowSec - lateBar.t + 1 : i.closeOffsetSec);
@@ -412,7 +424,9 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
     const all = data.bars.get(i.symbol) ?? [];
     const done = completedBars(i, all, nowSec);
     const barT = done.length ? (done[done.length - 1] as Candle).t : null;
-    if (!input.force && barT !== null && lastBarT.get(i.symbol) === barT) {
+    const inputsAt = eodInputsAt(i, data);
+    const newInputs = satOutOn.has(i.symbol) && !stillOpen.has(i.symbol) && (inputsAt ?? "") > (satOutOn.get(i.symbol) as string);
+    if (!input.force && barT !== null && lastBarT.get(i.symbol) === barT && !newInputs) {
       out.unchanged.push(i.symbol);
       continue;
     }
@@ -423,9 +437,10 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
       continue;
     }
     const price = priceOf(i) ?? (done.length ? (done[done.length - 1] as Candle).c : 0);
-    const view: EngineView & { evaluatedAt?: string; blockedBy?: string | null } = evaluate(buildEngineInput(i, done, price, data, nowSec));
+    const view: EngineView & { evaluatedAt?: string; blockedBy?: string | null; inputsAt?: string | null } = evaluate(buildEngineInput(i, done, price, data, nowSec));
     view.evaluatedAt = nowIso;
     view.blockedBy = null;
+    view.inputsAt = inputsAt;
     out.evaluated.push(i.symbol);
     if (view.decision === "trade" && view.levels && view.direction) {
       const closedBar = lastClosedBar.get(i.symbol) ?? null;
@@ -436,6 +451,10 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
         downgrade(view, "cooldown", "Cooling down: the last call on this instrument closed during the current bar. A new call needs at least one more completed bar.");
       } else if (!strategyEnabled) {
         downgrade(view, "strategy_disabled", `The ${view.strategyLabel ?? "strategy"} is paused for ${i.market} by the risk desk, so no new call is published.`);
+      } else if (!input.publishAll && !CORE.has(i.symbol)) {
+        // The rules lost money in the two-year backtest, so outside the first eight instruments the setup is a
+        // suggestion on the analyst desk. No call is stored: a parked one would block the analyst's own.
+        downgrade(view, "needs_analyst", `Enough checks agree with a move ${view.direction === "LONG" ? "up" : "down"}. An analyst decides whether it becomes a call.`);
       } else {
         const id = sigId(i.symbol, now);
         const lv = view.levels;
@@ -532,7 +551,7 @@ function formingFrom(bars: Candle[], barT: number, price: number) {
   return cur ? { forming_t: cur.t, forming_hi: Math.max(cur.h, price), forming_lo: Math.min(cur.l, price) } : { forming_t: null, forming_hi: null, forming_lo: null };
 }
 
-function downgrade(v: EngineView & { blockedBy?: string | null }, reason: "cooldown" | "strategy_disabled", thesis: string): void {
+function downgrade(v: EngineView & { blockedBy?: string | null }, reason: "cooldown" | "strategy_disabled" | "needs_analyst", thesis: string): void {
   v.decision = "sit_out";
   v.sitOutReason = reason;
   v.thesis = thesis;

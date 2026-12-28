@@ -238,7 +238,7 @@ function topSection(list, revealed = []) {
     h("div", { class: "section-head" }, h("span", { class: "eyebrow" }, `Open signals · ${syms.length}`), UI.engineTag({ small: true })),
     syms.length
       ? h("div", { class: `rows${revealed.length ? "" : " stagger"}` }, rows)
-      : UI.emptyState({ icon: false, title: "Sitting out everywhere", body: `No open setups right now. Engine v0 checks every instrument after each completed bar and only issues a call when the layers line up. Search above to see each instrument's reason.` }),
+      : UI.emptyState({ icon: false, title: "No open calls", body: `Tudumm checks every instrument after each close and makes a call only when enough checks agree. Search above to see each instrument's reason.` }),
     more,
   );
 }

@@ -17,7 +17,8 @@ interface Item {
 }
 
 const PAGES: Item[] = [
-  { key: "p-signals", kind: "page", title: "Signals feed", sub: "All live calls and sit-outs", to: "/app" },
+  { key: "p-signals", kind: "page", title: "Signals feed", sub: "Open calls, and where everything else stands", to: "/app" },
+  { key: "p-opps", kind: "page", title: "Opportunities", sub: "Stocks that passed the nightly scan", to: "/app/opportunities" },
   { key: "p-segments", kind: "page", title: "Segments", sub: "Stocks, futures & options, commodity, currency", to: "/app/segments" },
   { key: "p-proof", kind: "page", title: "Proof · track record", sub: "Ledger, stats and chain verification", to: "/app/proof" },
   { key: "p-trade", kind: "page", title: "Trade room", sub: "Follow open calls and read analyst notes", to: "/app/trade" },
@@ -181,7 +182,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                   {s && st && (
                     <span className="cmdk__sig mono">
                       {st === "sit_out" ? (
-                        <span className="c-neutral">SITTING OUT</span>
+                        <span className="c-neutral">NO CALL YET</span>
                       ) : isTrade(s) ? (
                         <span className={s.direction === "LONG" ? "c-long" : "c-short"}>
                           {s.direction === "LONG" ? "▲" : "▼"} {s.direction} {Math.round(s.confidence * 100)}%

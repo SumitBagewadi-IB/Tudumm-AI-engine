@@ -11,6 +11,7 @@ import { useAllTicks, useStatuses, type Tick } from "../../engine/live";
 import { fmtNum, fmtPrice, fmtSignedPct } from "../../engine/format";
 import { useDataset } from "../../engine/universe";
 import { useData } from "../../components/DataProvider";
+import { VerdictTag } from "../../components/Readiness";
 import { FreshnessBadge, LiveUnavailable, fmtAsOf } from "../../components/badges";
 import { useApi } from "../../api/useApi";
 import { marketApi, type FnoRow, type FuturePrices } from "../../api/market";
@@ -18,8 +19,8 @@ import { marketApi, type FnoRow, type FuturePrices } from "../../api/market";
 const SEGMENTS = [
   { id: "stocks", label: "Stocks", where: "on NSE.", note: "Calls and prices for each stock. Every price shows whether it is real-time or end of day." },
   { id: "fno", label: "Futures & Options", where: "with futures and options.", note: "Indices and stocks that trade in F&O, with the nearest expiry's futures and options data." },
-  { id: "commodity", label: "Commodity", where: "on MCX.", note: "Futures prices with their expiry date. Tudumm doesn't make calls on commodities yet." },
-  { id: "currency", label: "Currency", where: "on NSE.", note: "Futures prices with their expiry date. Tudumm doesn't make calls on currencies yet." },
+  { id: "commodity", label: "Commodity", where: "on MCX.", note: "Futures prices with their expiry date. The trend compares the price with its own 20-day average. Tudumm doesn't make calls on commodities yet." },
+  { id: "currency", label: "Currency", where: "on NSE.", note: "Futures prices with their expiry date. The trend compares the price with its own 20-day average. Tudumm doesn't make calls on currencies yet." },
 ] as const;
 type SegmentId = (typeof SEGMENTS)[number]["id"];
 type View = "heatmap" | "table";
@@ -167,8 +168,15 @@ function Futures({ kind, prices, loading, failed, retry }: { kind: "commodity" |
                 {x.name} · {day(x.expiry)}
               </span>
               <span className="tile__px mono">
-                ₹{fmtNum(x.price, x.decimals)} <small>{x.unit}</small>
+                {x.quote ?? "₹"}
+                {fmtNum(x.price, x.decimals)} <small>{x.unit}</small>
               </span>
+              {x.trend && (
+                <span className={`vtag vtag--${x.trend.dir}`}>
+                  <i aria-hidden="true">{x.trend.dir === "up" ? "↗" : x.trend.dir === "down" ? "↘" : "→"}</i>
+                  {x.trend.dir === "up" ? "Uptrend" : x.trend.dir === "down" ? "Downtrend" : "Sideways"} · {fmtSignedPct(x.trend.monthPct)} in 20 days
+                </span>
+              )}
               <dl className="tile__facts">
                 <div>
                   <dt>Day high</dt>
@@ -269,7 +277,7 @@ function FnoTable({ list, ticks, fno }: { list: Instrument[]; ticks: Record<stri
 
 function SignalBadge({ inst, status }: { inst: Instrument; status: LiveStatus }) {
   const s = inst.signal;
-  if (status === "sit_out" || !isTrade(s)) return <span className="sbadge sbadge--sit mono">SITTING OUT</span>;
+  if (status === "sit_out" || !isTrade(s)) return <VerdictTag s={s} />;
   return (
     <span className={`sbadge mono sbadge--${s.direction === "LONG" ? "long" : "short"}`}>
       {s.direction === "LONG" ? "▲" : "▼"} {s.direction} <b>{Math.round(s.confidence * 100)}%</b>
@@ -293,7 +301,7 @@ function Heatmap({ list, ticks, statuses, fno }: { list: Instrument[]; ticks: Re
         <h2 className="serif">{fno ? "NSE F&O" : "NSE stocks"}</h2>
         <span className="hmap__reg serif">{regimeLabel(marketRegime(list))}</span>
         <span className="mono t3 hmap__n">
-          {liveN} open calls · {list.filter((i) => statuses[i.symbol] === "sit_out").length} sitting out
+          {liveN} open calls · {list.filter((i) => statuses[i.symbol] === "sit_out").length} without a call
         </span>
         <SessionChip />
       </header>

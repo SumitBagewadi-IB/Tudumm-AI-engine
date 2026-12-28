@@ -104,6 +104,9 @@ export interface Batch {
   health: { source: SourceId; ok: boolean; error: string | null }[];
 }
 
+/** Instruments judged per request: the Worker has little CPU time and at most 50 queries each. */
+export const ENGINE_CHUNK = 6;
+
 export const emptyBatch = (): Batch => ({ candles: [], quotes: [], snapshots: [], health: [] });
 
 /** POST a batch to /api/internal/ingest in chunks (< 1 MB each), optionally asking for an engine run. */
@@ -123,5 +126,8 @@ export async function postIngest(target: string, job: string, b: Batch, runEngin
   };
   for (let i = 0; i < b.candles.length; i += 1500) await send({ candles: b.candles.slice(i, i + 1500) });
   for (let i = 0; i < b.snapshots.length; i += 8) await send({ snapshots: b.snapshots.slice(i, i + 8) });
-  return send({ quotes: b.quotes.slice(0, 50), health: b.health, runEngine });
+  const first = await send({ quotes: b.quotes.slice(0, 120), health: b.health, runEngine: runEngine.slice(0, ENGINE_CHUNK) });
+  let r = first;
+  for (let i = ENGINE_CHUNK; i < runEngine.length; i += ENGINE_CHUNK) r = await send({ runEngine: runEngine.slice(i, i + ENGINE_CHUNK) });
+  return r;
 }

@@ -105,6 +105,7 @@ export type SitOutReason =
   | "event_risk"
   | "strategy_disabled"
   | "cooldown"
+  | "needs_analyst"
   | "no_data";
 
 export interface IndicatorSnapshot {

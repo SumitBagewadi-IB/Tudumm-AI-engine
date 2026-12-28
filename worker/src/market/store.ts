@@ -53,10 +53,12 @@ export function upsertCandles(rows: CandleRow[]): SqlStmt[] {
     const chunk = rows.slice(i, i + 400).map((r) => [r.symbol, r.tf, r.t, r.o, r.h, r.l, r.c, r.v]);
     out.push(
       stmt(
-        `INSERT OR REPLACE INTO candles (symbol, tf, t, o, h, l, c, v)
+        `INSERT INTO candles (symbol, tf, t, o, h, l, c, v)
          SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'),
                 json_extract(value, '$[4]'), json_extract(value, '$[5]'), json_extract(value, '$[6]'), json_extract(value, '$[7]')
-         FROM json_each(?)`,
+         FROM json_each(?) WHERE true
+         ON CONFLICT (symbol, tf, t) DO UPDATE SET o = excluded.o, h = excluded.h, l = excluded.l, c = excluded.c,
+           v = CASE WHEN excluded.v > 0 THEN excluded.v ELSE candles.v END`, // the broker sends no volume for indices; NSE's file does
         JSON.stringify(chunk),
       ),
     );
