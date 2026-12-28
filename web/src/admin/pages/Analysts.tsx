@@ -50,7 +50,7 @@ export default function Analysts() {
       <PageHead eyebrow="Research" title="Analysts" actions={<Refreshed fetchedAt={q.fetchedAt} refreshing={q.refreshing} onRefresh={q.reload} />}>
         <p className="t2">
           Analysts publish calls at <span className="mono">{url}</span>. They can't see users or anything else in this console. To review calls before they go live, turn on <span className="mono">require_signal_approval</span> in Content, then
-          release them from Engine. That setting also holds engine calls.
+          release them from Engine. The engine only suggests setups; it doesn't publish calls.
         </p>
       </PageHead>
 

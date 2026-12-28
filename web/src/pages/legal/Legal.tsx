@@ -507,16 +507,16 @@ function riskSections(): Section[] {
     },
     {
       id: "engine",
-      title: "Where calls come from: engine v0 and research analysts",
+      title: "Where calls come from: research analysts and engine v0",
       body: (
         <ul>
-          <li>Most live calls come from engine v0: transparent rules on trend, momentum, options and sentiment, applied to free public data.</li>
+          <li>New calls are published by a research analyst. Engine v0 applies fixed rules on trend, momentum, options and sentiment, and suggests setups for them to review. Calls published before 29 December 2026 came straight from engine v0; those name no analyst.</li>
           <li>
-            Its confidence number is a heuristic score, not a measured probability. It hasn't yet been calibrated against enough closed outcomes, so
+            Engine v0's confidence number is a heuristic score, not a measured probability. It hasn't yet been calibrated against enough closed outcomes, so
             read it as a ranking within Tudumm, not as a chance of winning.
           </li>
           <li>
-            Some calls are published by a research analyst. Those show the analyst's name, registration number if they have one, and any disclosure.
+            Analyst calls show the analyst's name, registration number if they have one, and any disclosure.
             Their confidence number is the analyst's own judgement, not a measured probability.
           </li>
           <li>Sitting out is a deliberate outcome. A missing call is not a hidden one.</li>

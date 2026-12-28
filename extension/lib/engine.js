@@ -117,7 +117,7 @@ const SOURCE_TEXT = {
 };
 export const ENGINE_TAG = "ENGINE V0 · UNCALIBRATED";
 export const ENGINE_HELP =
-  "Unless a call names an analyst, it comes from engine v0: fixed rules over price, flow, derivatives, fundamentals and context. Its confidence is a rule score that hasn't been calibrated against outcomes yet, so 70% doesn't mean 7 in 10 calls work out. Read it as a ranking.";
+  "New calls are published by a research analyst. A call that names no analyst came from engine v0: fixed rules over price, flow, derivatives, fundamentals and context. Its confidence is a rule score that hasn't been calibrated against outcomes yet, so 70% doesn't mean 7 in 10 calls work out. Read it as a ranking.";
 
 /** "REAL-TIME · 5PAISA", or null when the API didn't say. */
 export function freshnessText(inst) {

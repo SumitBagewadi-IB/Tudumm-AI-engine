@@ -32,7 +32,7 @@ export default function Proof() {
         </div>
         <div className="proof__intro">
           <p className="phead__note">
-            Engine v0’s live calls are hashed onto an append-only chain when they’re published and again when they close. Recompute it yourself below.
+            Every live call is hashed onto an append-only chain when it’s published and again when it closes. Recompute it yourself below.
           </p>
         </div>
       </header>

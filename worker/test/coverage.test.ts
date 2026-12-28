@@ -78,20 +78,21 @@ test("a bar without volume never wipes the volume already stored", async () => {
   assert.deepEqual({ ...rows![0] }, { c: 1.5, v: 500 });
 });
 
-test("a setup on a newer instrument waits for an analyst, who can publish on it; the first eight publish", async () => {
+test("every setup waits for an analyst, who can publish on it", async () => {
   const db = fresh();
   const price = await load(db, "AXISBANK");
   await load(db, "RELIANCE");
   await db.write([...eod("AXISBANK", iso), ...eod("RELIANCE", iso)]);
   const r = await runCycle(db, { now: evening, runBy: "runner", evaluate: ["AXISBANK", "RELIANCE"] });
-  assert.deepEqual(r.issued, ["RELIANCE"]);
+  assert.deepEqual(r.issued, []);
+  assert.equal((await view(db, "RELIANCE")).sitOutReason, "needs_analyst");
   assert.deepEqual(r.held, []);
   const v = await view(db, "AXISBANK");
   assert.equal(v.sitOutReason, "needs_analyst");
   assert.equal(v.candidate, "LONG");
   assert.equal(v.levels, null);
   const [open] = await db.read([stmt("SELECT symbol FROM live_signals")]);
-  assert.deepEqual(open!.map((x) => x.symbol), ["RELIANCE"]);
+  assert.deepEqual(open, []);
   const s = (await buildUniverse(db, evening.getTime())).instruments.find((x) => x.symbol === "AXISBANK")!.signal as Record<string, unknown>;
   assert.equal(s.status, "sit_out");
   const layer = { score: 40, note: "Evidence for this layer" };
@@ -124,12 +125,13 @@ test("a share split doesn't stop out an open call", async () => {
   const db = fresh();
   const price = await load(db, "RELIANCE");
   await db.write(eod("RELIANCE", iso));
-  await runCycle(db, { now: evening, runBy: "runner", evaluate: ["RELIANCE"] });
+  await runCycle(db, { now: evening, runBy: "runner", evaluate: ["RELIANCE"], publishAll: true });
   const next = new Date((LAST + DAY + 5 * 3600) * 1000);
   await db.write(upsertQuotes([{ symbol: "RELIANCE", price: price / 10, prevClose: price, changePct: -90, asOf: next.toISOString(), source: "5paisa" }], next.toISOString()));
   const r = await runCycle(db, { now: next, runBy: "ingest", evaluate: [] });
   assert.deepEqual(r.transitions, []);
   const [rows] = await db.read([stmt("SELECT status FROM live_signals")]);
+  assert.equal(rows!.length, 1);
   assert.notEqual(rows![0]!.status, "closed");
 });
 
