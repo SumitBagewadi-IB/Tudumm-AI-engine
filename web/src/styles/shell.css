@@ -108,6 +108,8 @@
 .fresh i { width: 5px; height: 5px; border-radius: 50%; background: var(--neutral); }
 .fresh--rt i { background: var(--long); }
 .fresh--delayed i { background: var(--brand); }
+.fresh--old { color: var(--text-2); }
+.fresh--old i { background: var(--text-3); }
 .fresh--proxy { color: var(--text-3); }
 .src-line { color: var(--text-3); font-size: 11px; }
 .rpanel__foot { padding: 10px 14px; }
