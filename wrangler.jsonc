@@ -21,7 +21,7 @@
     {
       "binding": "DB",
       "database_name": "tudumm-db",
-      "database_id": "a23d4201-734e-4b5a-ba3d-1b6100211ef6",
+      "database_id": "b1281c1d-9fb3-418b-87e8-a5b1247181d7",
       "migrations_dir": "worker/migrations"
     }
   ],
