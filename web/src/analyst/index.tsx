@@ -9,6 +9,7 @@ import { ago, dateTime, signed } from "../admin/format";
 import { useApi, useInterval, useMutation, useNow } from "../admin/hooks";
 import { Async, ConfirmDialog, Empty, ErrorNote, Loading, PageHead, Pill, Section, Tabs, type Tone } from "../admin/ui";
 import { Composer } from "./Composer";
+import { CallNotes, Ideas, useRooms } from "./Rooms";
 import type { AnalystMe, Call, DeskItem, Draft } from "./form";
 
 export default function AnalystApp() {
@@ -81,22 +82,25 @@ function Login({ onDone }: { onDone: () => void }) {
 }
 
 function Desk({ me, onSignOut }: { me: AnalystMe; onSignOut: () => void }) {
-  const [tab, setTab] = useState<"new" | "calls">("new");
+  const [tab, setTab] = useState<"new" | "calls" | "notes" | "ideas">("new");
   const [symbol, setSymbol] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [done, setDone] = useState<{ id: string; symbol: string; status: string; held: boolean } | null>(null);
   const desk = useApi<{ items: DeskItem[] }>("/api/analyst/desk");
   const mine = useApi<{ calls: Call[]; drafts: Draft[] }>("/api/analyst/calls");
+  const rooms = useRooms();
   useInterval(() => {
     if (document.visibilityState === "visible") {
       desk.reload();
       if (tab === "calls") mine.reload();
+      if (tab === "notes") rooms.reload();
     }
   }, 60_000);
 
   const refresh = () => {
     desk.reload();
     mine.reload();
+    rooms.reload();
   };
   const pick = (s: string, d: Draft | null = null) => {
     setSymbol(s);
@@ -130,10 +134,10 @@ function Desk({ me, onSignOut }: { me: AnalystMe; onSignOut: () => void }) {
         </button>
       </header>
       <main className="adm-page an-page">
-        <PageHead eyebrow="Research desk" title="Publish a call">
+        <PageHead eyebrow="Research desk" title="Publish research">
           <p className="t2">
-            Score the five research layers, set the levels, then publish. {me.approvalRequired ? "The owner reviews each call before users see it." : "Users see it straight away."} Published calls go on the public ledger and
-            can't be edited, only closed.
+            For a call, score the five research layers and set the levels. {me.approvalRequired ? "The owner reviews each call before users see it." : "Users see it straight away."} Calls go on the public ledger. Nothing you
+            publish can be edited afterwards.
           </p>
         </PageHead>
         <Tabs
@@ -143,6 +147,8 @@ function Desk({ me, onSignOut }: { me: AnalystMe; onSignOut: () => void }) {
           tabs={[
             { key: "new", label: "New call" },
             { key: "calls", label: "My calls and drafts", count: mine.data ? mine.data.calls.length + mine.data.drafts.length : undefined },
+            { key: "notes", label: "Trade room notes" },
+            { key: "ideas", label: "Invest ideas", count: rooms.data?.ideas.length },
           ]}
         />
         {done && (
@@ -183,6 +189,10 @@ function Desk({ me, onSignOut }: { me: AnalystMe; onSignOut: () => void }) {
               </div>
             )}
           </div>
+        ) : tab === "notes" ? (
+          <CallNotes q={rooms} />
+        ) : tab === "ideas" ? (
+          <Ideas q={rooms} me={me} items={desk.data?.items ?? []} />
         ) : (
           <Async q={mine} label="Loading your calls">
             {(d) => <Mine calls={d.calls} drafts={d.drafts} onOpen={(x) => pick(x.symbol, x)} onChange={refresh} />}

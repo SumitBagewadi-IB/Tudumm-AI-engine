@@ -42,3 +42,8 @@
   .an-list { position: sticky; top: 70px; }
   .an-pick { max-height: calc(100vh - 150px); }
 }
+.an-item { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); min-width: 0; }
+.an-item:first-child { padding-top: 0; border-top: 0; }
+.an-posts { display: grid; gap: 8px; padding-left: 12px; border-left: 2px solid var(--line-strong); }
+.an-posts p { margin-top: 3px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.an-todo ul { margin-top: 6px; padding-left: 18px; list-style: disc; color: var(--text-2); line-height: 1.6; }

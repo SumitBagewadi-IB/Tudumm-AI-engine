@@ -1039,6 +1039,192 @@ describe("admin", () => {
     assert.match(plan.actor, /^admin:[0-9a-f]{8}$/);
   });
 
+  test("trade room and invest room: plans, ownership, posts, holdings, moderation, export, deletion", async () => {
+    const key = async (name) => {
+      const made = await admin.post("/api/admin/analysts", { name });
+      const c = new Client(A, { ip: freshIp() });
+      assert.equal((await c.post("/api/analyst/login", { key: made.json.key })).status, 200);
+      return c;
+    };
+    const [an, an2] = [await key("Room Analyst"), await key("Other Analyst")];
+    const user = async (tag, plan) => {
+      const c = await login(A, freshEmail(tag));
+      if (plan) assert.equal((await admin.post(`/api/admin/users/${c.user.id}/plan`, { plan, reason: "room test" })).status, 200);
+      return c;
+    };
+    const [free, pro, elite, elite2] = [await user("free"), await user("pro", "pro"), await user("elite", "elite"), await user("elite2", "elite")];
+    const guest = new Client(A, { ip: freshIp() });
+    const sql = (fn) => {
+      const db = sqliteOf(A);
+      try {
+        return fn(db);
+      } finally {
+        db.close();
+      }
+    };
+    const now = new Date().toISOString();
+    const quote = (sym, px, at = now) => sql((db) => db.prepare("INSERT OR REPLACE INTO quotes (symbol, price, prev_close, as_of, source, updated_at) VALUES (?, ?, ?, ?, 'test', ?)").run(sym, px, px, at, now));
+    quote("TCS", 3000);
+    quote("INFY", 1500);
+    quote("SBIN", 800, "2026-01-01T00:00:00.000Z");
+    // Notifications are sent after the response, so give them a moment.
+    const notes = async (c, re) => {
+      for (let i = 0; i < 20; i++) {
+        const n = (await c.get("/api/v1/notifications?limit=50")).json.items.filter((x) => re.test(x.title));
+        if (n.length) return n;
+        await sleep(100);
+      }
+      return [];
+    };
+
+    /* ---- trade room ---- */
+    const L = (score) => ({ score, note: "Evidence for this layer" });
+    const call = await an.post("/api/analyst/publish", {
+      symbol: "TCS", direction: "LONG", entryLow: 2990, entryHigh: 3010, stop: 2900, target1: 3150, target2: 3300, confidence: 65, expiryBars: 20, pendingBars: 5,
+      layers: { price: L(60), flow: L(30), derivatives: L(20), fundamentals: L(null), context: L(-10) },
+      thesis: "Base breakout with rising delivery volumes and long build-up in futures.", invalidation: "Daily close below 2900", holdsPosition: false,
+    });
+    assert.equal(call.status, 201, call.text);
+    const id = call.json.id;
+    const F = `/api/v1/rooms/trade/${id}/follow`;
+    assert.equal((await guest.post(F, {})).status, 401);
+    const denied = await free.post(F, {});
+    assert.equal(denied.status, 403);
+    assert.equal(denied.json.error, "plan_required");
+    assert.equal((await pro.post("/api/v1/rooms/trade/SIG-NOPE-20260101T0000/follow", {})).status, 404);
+    assert.equal((await pro.post(F, {}, { origin: "https://evil.example" })).status, 403);
+    assert.equal((await pro.post(F, {})).status, 200);
+    assert.equal((await pro.post(F, {})).status, 200, "following twice is harmless");
+    const U = `/api/analyst/rooms/calls/${id}/updates`;
+    assert.equal((await an2.post(U, { body: "Not my call to comment on" })).status, 403);
+    assert.equal((await pro.post(U, { body: "Users can't post" })).status, 401);
+    assert.equal((await an.post(U, { body: "Results due Thursday; SECRETNOTE" })).status, 201);
+    for (const c of [guest, free]) {
+      const r = await c.get("/api/v1/rooms/trade");
+      assert.equal(r.status, 200, r.text);
+      assert.equal(r.json.access, false);
+      assert.equal(r.json.open.find((x) => x.id === id).updateCount, 1);
+      assert.ok(!r.text.includes("SECRETNOTE"), "locked notes never reach the browser");
+    }
+    const tr = await pro.get("/api/v1/rooms/trade");
+    const mine = tr.json.open.find((x) => x.id === id);
+    assert.ok(mine.followedAt);
+    assert.match(mine.updates[0].body, /SECRETNOTE/);
+    assert.equal((await notes(pro, /TCS: note from Room Analyst/)).length, 1);
+    assert.equal((await free.get("/api/v1/notifications?limit=50")).json.items.length, 0);
+    assert.equal((await an.post(`/api/analyst/signals/${id}/close`, { reason: "Thesis broken" })).status, 200);
+    const done = (await pro.get("/api/v1/rooms/trade")).json;
+    assert.equal(done.open.some((x) => x.id === id), false);
+    assert.equal(done.closed[0].id, id, "a followed call keeps its result");
+    assert.equal(typeof done.closed[0].r, "number");
+    assert.ok((await notes(pro, /TCS signal/)).length >= 1, "followers hear that it closed");
+    assert.equal((await an.post(U, { body: "Too late to post" })).json.error, "call_closed");
+    assert.equal((await elite.post(F, {})).json.error, "call_closed");
+
+    /* ---- ideas ---- */
+    const review = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
+    const idea = { symbol: "INFY", stance: "buy", title: "Margin recovery over two years", thesis: `SECRETTHESIS ${"Large deal wins convert to revenue. ".repeat(4)}`, risks: "US clients cut discretionary spending for longer than expected.", invalidation: "Two quarters of falling margins", horizonMonths: 24, reviewBy: review, holdsPosition: false };
+    const I = "/api/analyst/rooms/ideas";
+    for (const [patch, field] of [[{ symbol: "NIFTY" }, "symbol"], [{ symbol: "EURUSD" }, "symbol"], [{ horizonMonths: 1 }, "horizonMonths"], [{ reviewBy: "2020-01-01" }, "reviewBy"], [{ reviewBy: "2027-02-31" }, "reviewBy"], [{ holdsPosition: true }, "disclosure"], [{ risks: "none" }, "risks"]]) {
+      const r = await an.post(I, { ...idea, ...patch });
+      assert.equal(r.status, 400, r.text);
+      assert.equal(r.json.field, field);
+    }
+    assert.equal((await an.post(I, { ...idea, symbol: "SBIN" })).json.error, "stale_price");
+    const pi = await an.post(I, idea);
+    assert.equal(pi.status, 201, pi.text);
+    const iid = pi.json.id;
+    assert.equal((await an.post(I, idea)).json.error, "idea_exists");
+    for (const c of [guest, free, pro]) {
+      const r = await c.get("/api/v1/rooms/invest");
+      const x = r.json.ideas.find((y) => y.id === iid);
+      assert.equal(x.locked, true);
+      assert.equal(x.stance, null);
+      assert.ok(!r.text.includes("SECRETTHESIS"));
+    }
+    assert.equal((await pro.post(`/api/v1/rooms/invest/ideas/${iid}/save`, {})).json.plan, "elite");
+    const ir = (await elite.get("/api/v1/rooms/invest")).json;
+    assert.match(ir.ideas.find((x) => x.id === iid).thesis, /SECRETTHESIS/);
+    assert.equal(ir.ideas.find((x) => x.id === iid).price, 1500);
+    assert.equal((await notes(elite, /New idea on INFY/)).length, 1);
+    assert.equal((await elite.post(`/api/v1/rooms/invest/ideas/${iid}/save`, {})).status, 200);
+    assert.equal((await an2.post(`${I}/${iid}/updates`, { stance: "hold", body: "Someone else's idea entirely", reviewBy: review })).status, 404);
+    assert.equal((await an.post(`${I}/${iid}/updates`, { stance: "hold", body: "Valuation has caught up with the thesis.", reviewBy: review })).status, 201);
+    assert.equal((await notes(elite, /Buy → Hold/)).length, 1);
+    assert.equal((await elite2.get("/api/v1/notifications?limit=50")).json.items.some((x) => /Buy → Hold/.test(x.title)), false, "only savers and holders hear about updates");
+    const now2 = (await elite.get("/api/v1/rooms/invest")).json.ideas.find((x) => x.id === iid);
+    assert.deepEqual([now2.firstStance, now2.stance, now2.updates.length], ["buy", "hold", 1]);
+    sql((db) => {
+      assert.throws(() => db.prepare("UPDATE invest_ideas SET thesis = 'x'").run(), /idea_is_published/);
+      assert.throws(() => db.prepare("DELETE FROM idea_updates").run(), /update_is_published/);
+      assert.throws(() => db.prepare("UPDATE call_updates SET body = 'x'").run(), /update_is_published/);
+    });
+
+    /* ---- holdings ---- */
+    const H = "/api/v1/rooms/invest/holdings";
+    const buy = { symbol: "INFY", qty: 0.3, buyPrice: 1400, boughtOn: "2026-01-10", ideaId: iid };
+    assert.equal((await pro.post(H, buy)).status, 403);
+    assert.equal((await elite.post(H, { ...buy, symbol: "TCS" })).json.field, "ideaId");
+    assert.equal((await elite.post(H, { ...buy, qty: -1 })).json.field, "qty");
+    assert.equal((await elite.post(H, { ...buy, boughtOn: "2099-01-01" })).json.field, "boughtOn");
+    const h = await elite.post(H, buy);
+    assert.equal(h.status, 201, h.text);
+    const hid = h.json.id;
+    for (const r of [await elite2.put(`${H}/${hid}`, buy), await elite2.post(`${H}/${hid}/sell`, { qty: 0.1, sellPrice: 1, soldOn: "2026-02-01" }), await elite2.del(`${H}/${hid}`)]) assert.equal(r.status, 404, "other people's holdings don't exist");
+    assert.equal((await elite2.get("/api/v1/rooms/invest")).json.holdings.length, 0);
+    const sell = { qty: 0.1, sellPrice: 1600, soldOn: "2026-02-01" };
+    assert.equal((await elite.post(`${H}/${hid}/sell`, { ...sell, qty: 1 })).json.field, "qty");
+    assert.equal((await elite.post(`${H}/${hid}/sell`, { ...sell, soldOn: "2026-01-01" })).json.field, "soldOn");
+    const twice = await Promise.all([elite.post(`${H}/${hid}/sell`, { ...sell, qty: 0.2 }), elite.post(`${H}/${hid}/sell`, { ...sell, qty: 0.2 })]);
+    assert.equal(twice.filter((r) => r.status === 200).length, 1, "a double click sells once");
+    let lots = (await elite.get("/api/v1/rooms/invest")).json.holdings;
+    assert.equal(lots.length, 2);
+    assert.equal(lots.find((x) => !x.soldOn).qty, 0.1, "no floating point crumbs");
+    assert.equal(lots.find((x) => x.soldOn).qty, 0.2);
+    // A lapsed plan locks research and new entries, never the person's own records.
+    assert.equal((await admin.post(`/api/admin/users/${elite.user.id}/plan`, { plan: "free", reason: "lapsed" })).status, 200);
+    const lapsed = (await elite.get("/api/v1/rooms/invest")).json;
+    assert.equal(lapsed.access, false);
+    assert.equal(lapsed.holdings.length, 2);
+    assert.equal((await elite.post(H, buy)).status, 403);
+    assert.equal((await elite.post(`${H}/${hid}/sell`, sell)).status, 200);
+    assert.equal((await elite.post(`${H}/${hid}/sell`, sell)).json.error, "already_sold");
+    assert.equal((await elite.put(`${H}/${hid}`, buy)).json.error, "holding_changed");
+
+    /* ---- close + moderation ---- */
+    quote("INFY", 1800);
+    assert.equal((await an.post(`${I}/${iid}/close`, { reason: "Target valuation reached." })).status, 200);
+    assert.equal((await an.post(`${I}/${iid}/updates`, { stance: "buy", body: "Trying to reopen a closed idea", reviewBy: review })).json.error, "idea_closed");
+    const pub = (await guest.get("/api/v1/rooms/invest")).json.ideas.find((x) => x.id === iid);
+    assert.deepEqual([pub.price, pub.closePrice, pub.thesis], [1500, 1800, null], "results are public, research isn't");
+    assert.equal((await an.get("/api/admin/rooms")).status, 401);
+    const posts = (await admin.get("/api/admin/rooms")).json.items;
+    assert.deepEqual([...new Set(posts.map((x) => x.kind))].sort(), ["call_update", "idea", "idea_update"]);
+    const vis = (hidden, target = iid) => admin.post("/api/admin/rooms/visibility", { kind: "idea", id: target, hidden, reason: "Compliance review" });
+    assert.equal((await vis(true)).status, 200);
+    assert.equal((await elite2.get("/api/v1/rooms/invest")).json.ideas.some((x) => x.id === iid), false);
+    assert.equal((await vis(false)).status, 200);
+    assert.equal((await elite2.get("/api/v1/rooms/invest")).json.ideas.some((x) => x.id === iid), true);
+    assert.equal((await vis(true, "00000000-0000-4000-8000-000000000000")).status, 404);
+
+    /* ---- the owner's review switch and market pause ---- */
+    const flag = (enabled) => admin.req("PUT", "/api/admin/flags/require_signal_approval", { body: { enabled } });
+    const on = await flag(true);
+    if (on.status === 200) {
+      assert.equal((await an.post(I, idea)).json.error, "approval_required");
+      assert.equal((await flag(false)).status, 200);
+    } else assert.fail(`flag route: ${on.status} ${on.text}`);
+
+    /* ---- privacy ---- */
+    const ex = await elite.get("/api/v1/me/export");
+    assert.equal(ex.json.holdings.length, 2);
+    assert.equal(ex.json.savedIdeas.length, 1);
+    assert.equal((await elite.del("/api/v1/me", { confirm: "DELETE" })).status, 200);
+    sql((db) => {
+      for (const tb of ["holdings", "idea_saves", "room_follows"]) assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${tb} WHERE user_id = ?`).get(elite.user.id).n, 0, tb);
+    });
+  });
+
   test("audit log is append-only at the database level", async () => {
     const db = sqliteOf(A);
     try {

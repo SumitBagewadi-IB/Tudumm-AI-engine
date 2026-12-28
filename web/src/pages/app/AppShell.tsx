@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowUpRight, Globe2, Search, ShieldCheck, Star, UserRound } from "lucide-react";
+import { Activity, ArrowLeftRight, ArrowUpRight, Globe2, Search, ShieldCheck, Sprout, Star, UserRound } from "lucide-react";
 import { LogoMark, Wordmark } from "../../components/Logo";
 import { CommandPalette } from "../../components/CommandPalette";
 import { Onboarding } from "../../components/Onboarding";
@@ -13,8 +13,10 @@ import { getInstrument, useDataset } from "../../engine/universe";
 import { useTick } from "../../engine/live";
 import { fmtPrice, fmtSignedPct } from "../../engine/format";
 
-const NAV = [
+const NAV: { to: string; label: string; short?: string; icon: typeof Activity; end: boolean }[] = [
   { to: "/app", label: "Signals", icon: Activity, end: true },
+  { to: "/app/trade", label: "Trade room", short: "Trade", icon: ArrowLeftRight, end: false },
+  { to: "/app/invest", label: "Invest room", short: "Invest", icon: Sprout, end: false },
   { to: "/app/markets", label: "Markets", icon: Globe2, end: false },
   { to: "/app/proof", label: "Proof", icon: ShieldCheck, end: false },
   { to: "/app/profile", label: "Profile", icon: UserRound, end: false },
@@ -131,7 +133,7 @@ export function AppShell() {
         {NAV.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} className="tabbar__item">
             <n.icon size={19} aria-hidden="true" />
-            <span>{n.label}</span>
+            <span>{n.short ?? n.label}</span>
           </NavLink>
         ))}
       </nav>

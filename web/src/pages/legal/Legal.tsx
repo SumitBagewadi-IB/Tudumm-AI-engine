@@ -312,6 +312,10 @@ function privacySections(): Section[] {
               <b>Settings and lists:</b> your profile (trading style, markets, capital, currency, risk per trade), watchlist and tracked signals.
             </li>
             <li>
+              <b>Rooms:</b> calls you follow, ideas you save, and holdings you enter by hand (investment, quantity, prices, dates and notes). Analysts and other
+              users can't see these.
+            </li>
+            <li>
               <b>Alerts and notifications:</b> the price and signal alerts you set and the notifications they generated.
             </li>
             <li>
@@ -413,7 +417,7 @@ function privacySections(): Section[] {
             <b>Download my data</b> in Account gives you a JSON file with every row we hold about your account (up to five downloads a day).
           </li>
           <li>
-            <b>Delete account</b> in Account erases your email, profile, watchlist, tracked list, alerts, notifications and sessions straight away.
+            <b>Delete account</b> in Account erases your email, profile, watchlist, tracked list, followed calls, saved ideas, holdings, alerts, notifications and sessions straight away.
             Activity events and support tickets are kept for aggregate statistics and grievance records but are de-linked from you, and your email
             is removed from them.
           </li>

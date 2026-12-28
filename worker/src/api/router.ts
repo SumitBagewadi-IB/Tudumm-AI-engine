@@ -32,6 +32,9 @@ import { eventRoutes } from "./events";
 import { extRoutes } from "./ext";
 import { meRoutes } from "./me";
 import { supportRoutes } from "./support";
+import { adminRoomRoutes } from "../rooms/admin";
+import { analystRoomRoutes } from "../rooms/analyst";
+import { roomRoutes } from "../rooms/user";
 
 interface Compiled extends RouteDef {
   re: RegExp;
@@ -62,6 +65,7 @@ const ROUTES: Compiled[] = [
   ...eventRoutes,
   ...billingRoutes,
   ...extRoutes,
+  ...roomRoutes, // trade room + invest room
   ...adminAuthRoutes,
   ...adminOverviewRoutes,
   ...adminUserRoutes,
@@ -69,7 +73,9 @@ const ROUTES: Compiled[] = [
   ...adminSupportRoutes,
   ...adminEngineRoutes,
   ...adminAnalystRoutes,
+  ...adminRoomRoutes,
   ...analystRoutes, // research analyst desk (own login; no access to users or admin routes)
+  ...analystRoomRoutes,
   ...brokerRoutes, // Zerodha Kite (owner-only admin routes, Kite callback/postback, relay Bearer routes)
 ].map(compile);
 

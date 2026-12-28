@@ -13,8 +13,10 @@ import "./styles/instrument.css";
 import "./styles/landing.css";
 import "./styles/pages.css";
 import "./styles/live.css";
+import "./styles/shell.css";
 import "./styles/account.css";
 import "./styles/ledger-live.css";
+import "./styles/rooms.css";
 import "./styles/demo.css";
 import { App } from "./App";
 
