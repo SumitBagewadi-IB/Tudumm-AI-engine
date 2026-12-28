@@ -9,7 +9,7 @@ import { invalidate, stepLifecycle } from "../engine/lifecycle";
 import type { LedgerEntry } from "../engine/ledger";
 import { appendEntry, GENESIS_HASH } from "../engine/ledger";
 import type { InstrumentDef, SignalEvent } from "./types";
-import { BY_SYMBOL, CORE, INSTRUMENTS } from "./instruments";
+import { BY_SYMBOL, INSTRUMENTS } from "./instruments";
 import type { MarketDb, Row, SqlStmt } from "./store";
 import { jsonList, parseJson, readCandlesStmt, readSnapshotsStmt, stmt } from "./store";
 import type { LoadedData } from "./inputs";
@@ -33,7 +33,7 @@ export interface CycleInput {
   lifecycleAll?: boolean;
   /** Feature flag require_signal_approval (read by the caller; defaults to off). */
   requireApproval?: boolean;
-  /** Publish engine calls on every instrument, not only the first eight (the backtest replays it this way). */
+  /** Publish engine setups as calls. Off on the live site, where analysts decide; the backtest and lifecycle tests use it. */
   publishAll?: boolean;
 }
 
@@ -451,8 +451,8 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
         downgrade(view, "cooldown", "Cooling down: the last call on this instrument closed during the current bar. A new call needs at least one more completed bar.");
       } else if (!strategyEnabled) {
         downgrade(view, "strategy_disabled", `The ${view.strategyLabel ?? "strategy"} is paused for ${i.market} by the risk desk, so no new call is published.`);
-      } else if (!input.publishAll && !CORE.has(i.symbol)) {
-        // The rules lost money in the two-year backtest, so outside the first eight instruments the setup is a
+      } else if (!input.publishAll) {
+        // The rules lost money in the two-year backtest, so a setup is only a
         // suggestion on the analyst desk. No call is stored: a parked one would block the analyst's own.
         downgrade(view, "needs_analyst", `Enough checks agree with a move ${view.direction === "LONG" ? "up" : "down"}. An analyst decides whether it becomes a call.`);
       } else {

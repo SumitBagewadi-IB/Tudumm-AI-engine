@@ -76,7 +76,7 @@ export function HowItDecides() {
           <b>Proof.</b> Do at least {NEED} of 5 checks agree: trend, volume, F&O positions, value and the wider market? If not, it's only leaning.
         </li>
         <li>
-          <b>Call.</b> When all three hold, you get an entry, a stop and two targets.
+          <b>Call.</b> When all three hold, a research analyst reviews it. If they agree, you get an entry, a stop and two targets.
         </li>
       </ol>
     </details>

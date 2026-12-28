@@ -494,7 +494,7 @@ function Strategies() {
       >
         {target && (
           <>
-            <p>{target.enabled ? "No new signals from this strategy. Live signals already issued keep running to their exit." : "The strategy starts issuing signals on the next engine run."}</p>
+            <p>{target.enabled ? "No new signals from this strategy. Live signals already issued keep running to their exit." : "The strategy starts suggesting setups to analysts on the next engine run."}</p>
             <p className="t3">Audit-logged as engine.strategy_set. This endpoint takes no reason field.</p>
           </>
         )}
