@@ -4,6 +4,8 @@
   // Secrets are NOT here — the owner sets them with scripts/set-secrets.sh.
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
   "name": "tudumm-ai-engine",
+  // Pinned so a deploy can never land in another Cloudflare account.
+  "account_id": "5e1917e96a09edc96d123b05c84b43eb",
   "main": "worker/src/index.ts",
   "compatibility_date": "2026-07-29",
   "build": {
@@ -34,7 +36,7 @@
     "AUTH_DEV_CODES": "on",
     "SEC_USER_AGENT": "Tudumm Research admin@tudumm.in",
     "SITE_URL": "https://tudumm.in",
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAF7ppLk3Bdymy03t"
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAHFQcCZYvi-sSc7H"
   },
   "observability": { "enabled": true }
 }

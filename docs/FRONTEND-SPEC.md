@@ -109,7 +109,7 @@ Read first:
   - Crypto ticks come from the Binance stream; never run the random walk in Live.
   - Freshness and engine-v0 badges.
 - **Manifest:**
-  - Extension-page CSP `connect-src 'self' https://tudumm.in https://tudumm-ai-engine.sumitbagewadi6.workers.dev https://data-api.binance.vision wss://data-stream.binance.vision` (plus `http://localhost:*` / `http://127.0.0.1:*` only for dev use).
+  - Extension-page CSP `connect-src 'self' https://tudumm.in https://data-api.binance.vision wss://data-stream.binance.vision` (plus `http://localhost:*` / `http://127.0.0.1:*` only for dev use).
   - Host permissions only for the Tudumm origins.
   - The default webUrl is `https://tudumm.in`; http is allowed for localhost only.
 - **Linking:**

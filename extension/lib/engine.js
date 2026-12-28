@@ -32,7 +32,7 @@ export const SITES = [
 
 export const PRODUCTION_WEB_URL = "https://tudumm.in";
 /** Tudumm web origins the manifest grants host access to (no CORS needed for these). */
-export const TUDUMM_ORIGINS = Object.freeze(["https://tudumm.in", "https://tudumm-ai-engine.sumitbagewadi6.workers.dev"]);
+export const TUDUMM_ORIGINS = Object.freeze(["https://tudumm.in"]);
 
 export const DEFAULT_SETTINGS = Object.freeze({
   webUrl: PRODUCTION_WEB_URL,
