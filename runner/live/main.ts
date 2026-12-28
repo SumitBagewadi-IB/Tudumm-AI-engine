@@ -14,6 +14,9 @@ import type { FpConfig } from "./fivepaisa.ts";
 import { IN_DEFS, IndiaBook, VIX, backfillDaily, dayT, istYmd, loadScripCatalog, loadScrips, vixSnapshot } from "./india.ts";
 import type { ScripRow } from "./india.ts";
 import { IndiaDerivativesBook, selectNseIndexDerivatives } from "./derivatives.ts";
+import { segmentSnapshots, selectSegmentContracts } from "./segments.ts";
+import type { SegmentContract } from "./segments.ts";
+import { segmentSessionOpen } from "../../worker/src/market/segments.ts";
 import { Ingest } from "./push.ts";
 import type { IngestBody, IngestResult } from "./push.ts";
 
@@ -135,6 +138,8 @@ export async function main(argv: string[]): Promise<number> {
   /* ---------- India ---------- */
   const fp = cfg.fp ? new FivePaisa(cfg.fp) : null;
   const book = new IndiaBook();
+  let segContracts: SegmentContract[] = [];
+  const seg = { day: "", nextLoadAt: 0, fails: 0, busy: false };
   let derivativesBook: IndiaDerivativesBook | null = null;
   let derivativeCatalogRows: ScripRow[] = [];
   let derivativesOn = false; // subscribed on the current feed
@@ -363,6 +368,37 @@ export async function main(argv: string[]): Promise<number> {
     }
   };
 
+  /** Commodity and currency futures: latest prices every 15 s while MCX or NSE currency is open. */
+  const segmentsPoll = async (force = false) => {
+    const now = Date.now();
+    if (!fp?.accessToken || seg.busy || (!force && !segmentSessionOpen("commodity", now, 2) && !segmentSessionOpen("currency", now, 2))) return;
+    seg.busy = true;
+    try {
+      const day = istYmd(now);
+      if (seg.day !== day && now >= seg.nextLoadAt) {
+        seg.nextLoadAt = now + 300_000;
+        const { rows } = await loadScripCatalog(fp, join(ROOT, "runner", ".cache"), ["mcx_fo", "ncd_fo"], now);
+        segContracts = selectSegmentContracts(rows, now);
+        seg.day = day;
+        log("segments", segContracts.map((c) => `${c.symbol} ${c.expiry}`).join(", ") || "no contracts found");
+      }
+      if (!segContracts.length) return;
+      const snapshots = segmentSnapshots(segContracts, await fp.marketFeed(segContracts.map((c) => c.scrip)), now, force);
+      if (snapshots.length) await send({ job: "live-segments", snapshots });
+      if (seg.fails >= 4) log("segments", "prices are back");
+      seg.fails = 0;
+    } catch (e) {
+      if (++seg.fails === 4) warn("segments", `${e instanceof Error ? e.message : "failed"} (4 times in a row)`);
+      // After NSE closes nothing else notices a revoked token, so ask for a new login here.
+      if (seg.fails >= 12 && !nseSessionOpen(now) && now - ist.loggedInAt > 1_800_000) {
+        seg.fails = 0;
+        ist.loginDay = "";
+      }
+    } finally {
+      seg.busy = false;
+    }
+  };
+
   /** Daily rhythm (IST, weekdays): 08:45 login + top-up history · 09:00–15:35 stream · 16:01 evaluate. */
   const indiaClock = async () => {
     if (!fp || ist.refusals >= 2) return;
@@ -445,6 +481,7 @@ export async function main(argv: string[]): Promise<number> {
     if (cfg.once && fp?.accessToken) {
       await indiaRest();
       await indiaPush();
+      await segmentsPoll(true);
     }
   }
   if (cfg.once) {
@@ -456,6 +493,8 @@ export async function main(argv: string[]): Promise<number> {
     timers.push(setInterval(indiaTick, 20_000));
     timers.push(setInterval(indiaPush, cfg.pushMsIn));
     timers.push(setInterval(indiaRest, 10_000));
+    timers.push(setInterval(segmentsPoll, 15_000));
+    void segmentsPoll(true); // show the last prices after a start outside market hours too
   }
   log("live", `running (India). Ctrl-C to stop.`);
   return await new Promise<number>(() => {

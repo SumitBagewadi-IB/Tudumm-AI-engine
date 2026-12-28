@@ -113,7 +113,8 @@ export function upsertQuotes(rows: QuoteRow[], now: string): SqlStmt[] {
               json_extract(value, '$[10]'), json_extract(value, '$[11]'), json_extract(value, '$[12]'), json_extract(value, '$[13]'), ?
        FROM json_each(?) WHERE true
        ON CONFLICT (symbol) DO UPDATE SET price = excluded.price, prev_close = excluded.prev_close, change_pct = excluded.change_pct, day_open = excluded.day_open, day_high = excluded.day_high, day_low = excluded.day_low, volume = excluded.volume, bid = excluded.bid, ask = excluded.ask, bid_size = excluded.bid_size, ask_size = excluded.ask_size, as_of = excluded.as_of, source = excluded.source, updated_at = excluded.updated_at
-       WHERE excluded.as_of >= quotes.as_of`,
+       WHERE excluded.as_of > quotes.as_of
+          OR (excluded.as_of = quotes.as_of AND NOT (excluded.source = 'nse-archives' AND quotes.source = '5paisa'))`,
       now,
       JSON.stringify(data),
     ),

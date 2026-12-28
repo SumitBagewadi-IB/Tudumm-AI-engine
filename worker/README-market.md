@@ -70,6 +70,9 @@ async function verify(entries /* ascending seq, from genesis */) {
 ## Public API (all GET, JSON, `Cache-Control: public, max-age=…`)
 Symbols accept any alias (case-insensitive). Unknown symbol → 404 `{"error":"unknown_symbol"}`; bad params → 400 `{"error":"bad_request","detail":…}`; non-GET → 405.
 
+### `GET /api/v1/market/segments` (max-age 10)
+`{ fno[], commodity, currency }` for the Segments page. `fno`: one row per underlying (near future, build-up, PCR, max pain, IV); figures the live feed lacks come from the last NSE close (`eod:SYM`) and `restAsOf` dates them. `commodity` (MCX) and `currency` (NSE) are futures prices only, polled from 5paisa every 15 s by the live runner into `seg:commodity` / `seg:currency`: `{ open, live, asOf, items[] }`. The engine never sees them.
+
 ### `GET /api/v1/market/universe` (max-age 10)
 Shape: `{ meta, markets, layers, instruments[], ledger[] }`.
 The 10-second cache keeps the five-second foreground polling responsive without repeating the full universe read on every poll.

@@ -75,7 +75,7 @@ function InstrumentView({ inst }: { inst: Inst }) {
       <nav className="crumbs mono" aria-label="Breadcrumb">
         <Link to="/app">Signals</Link>
         <ChevronRight size={12} aria-hidden="true" />
-        <Link to="/app/markets">Market</Link>
+        <Link to="/app/segments">Segments</Link>
         <ChevronRight size={12} aria-hidden="true" />
         <span aria-current="page">{inst.symbol}</span>
       </nav>

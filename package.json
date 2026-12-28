@@ -11,7 +11,7 @@
     "db:migrate:local": "wrangler d1 migrations apply tudumm-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply tudumm-db --remote",
     "build:site": "bash scripts/build-site.sh",
-    "test:market": "node --test worker/test/market-engine.test.ts worker/test/market-analytics.test.ts",
+    "test:market": "node --test worker/test/market-routes.test.mjs worker/test/market-engine.test.ts worker/test/market-analytics.test.ts",
     "test:analyst": "node --test worker/test/analyst.test.ts",
     "test:broker": "node --test worker/test/broker.test.ts",
     "test:live": "node --test runner/live/*.test.ts",

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AppShell } from "./pages/app/AppShell";
 import { Signals } from "./pages/app/Signals";
 import { NotFound } from "./pages/NotFound";
@@ -10,7 +10,7 @@ import { track } from "./api/events";
 const Landing = lazy(() => import("./pages/Landing"));
 const DemoChart = lazy(() => import("./pages/DemoChart"));
 const Instrument = lazy(() => import("./pages/app/Instrument"));
-const Markets = lazy(() => import("./pages/app/Markets"));
+const Segments = lazy(() => import("./pages/app/Segments"));
 const TradeRoom = lazy(() => import("./pages/app/TradeRoom"));
 const InvestRoom = lazy(() => import("./pages/app/InvestRoom"));
 const Proof = lazy(() => import("./pages/app/Proof"));
@@ -63,7 +63,8 @@ export function App() {
         >
           <Route index element={<Signals />} />
           <Route path="i/:symbol" element={<Instrument />} />
-          <Route path="markets" element={<Markets />} />
+          <Route path="segments" element={<Segments />} />
+          <Route path="markets" element={<Navigate to="/app/segments" replace />} />
           <Route path="trade" element={<TradeRoom />} />
           <Route path="invest" element={<InvestRoom />} />
           <Route path="proof" element={<Proof />} />

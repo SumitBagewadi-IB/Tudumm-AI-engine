@@ -54,11 +54,11 @@ function makeCtx(a: Args): Ctx {
     },
     async commit(job, b, engineSymbols) {
       const nowIso = new Date().toISOString();
-      b.snapshots.push({ key: `meta:runner:${job}`, json: { job, at: nowIso, candles: b.candles.length, quotes: b.quotes.length, snapshots: b.snapshots.length }, asOf: nowIso, source: job === "us-daily" ? "cboe" : job === "fx-backfill" ? "ecb-frankfurter" : "nse-archives" });
+      b.snapshots.push({ key: `meta:runner:${job}`, json: { job, at: nowIso, candles: b.candles.length, quotes: b.quotes.length, snapshots: b.snapshots.length }, asOf: nowIso, source: "nse-archives" });
       const runEngine = a.noEngine ? [] : engineSymbols;
       if (!db) {
-        const r = await postIngest(a.ingestUrl as string, job, b, runEngine);
-        console.log(`  ✓ posted to ${a.ingestUrl}: ${JSON.stringify(r).slice(0, 400)}`);
+        const r = await postIngest(a.ingestUrl as string, job, b, runEngine, a.dryRun);
+        console.log(`  ✓ ${a.dryRun ? "dry run, nothing sent to" : "posted to"} ${a.ingestUrl}: ${JSON.stringify(r).slice(0, 400)}`);
         return;
       }
       const pairs = [...new Map(b.candles.map((c) => [`${c.symbol}|${c.tf}`, { symbol: c.symbol, tf: c.tf }])).values()];

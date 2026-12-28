@@ -102,3 +102,25 @@ after(() => {
   if (originalTimingSafeEqual) subtle.timingSafeEqual = originalTimingSafeEqual;
   else delete subtle.timingSafeEqual;
 });
+
+test("segments: marks stale or missing prices honestly and hides expired option data", async () => {
+  const { segmentsView } = await import("../src/market/segments.ts");
+  const now = Date.parse("2026-12-28T11:00:00Z"); // 16:30 IST, both markets open
+  const row = (key, json, source = "5paisa") => ({ key, json: JSON.stringify(json), as_of: json.asOf, source });
+  const chain = { expiry: "2026-12-29", futures: { close: 1325, nearExpiry: "2026-12-29" }, futuresMarket: null, buildUp: { label: "Long build-up" }, pcr: 0.9, maxPain: 1320, ivAtm: 20, lotSize: 500, asOf: "2026-12-24T10:00:00.000Z" };
+  const db = { read: async () => [[
+    row("deriv:RELIANCE", chain, "nse-archives"),
+    row("deriv:TCS", { ...chain, expiry: "2026-11-23" }, "nse-archives"),
+    row("deriv:NIFTY", { ...chain, futures: null, buildUp: null, pcr: null, maxPain: null, asOf: "2026-12-28T10:00:00.000Z" }),
+    row("eod:NIFTY", { ...chain, pcr: 1.1, maxPain: 25300 }, "nse-archives"),
+    row("seg:commodity", { kind: "commodity", items: [{ symbol: "GOLD" }], asOf: "2026-12-28T10:40:00.000Z" }),
+  ]] };
+  const v = await segmentsView(db, now);
+  assert.deepEqual(v.fno.map((r) => [r.symbol, r.expired, r.freshness, r.future.price, r.pcr, r.restAsOf]), [
+    ["NIFTY", false, "realtime", 1325, 1.1, "2026-12-24T10:00:00.000Z"], // gaps filled from the last close, with its date
+    ["RELIANCE", false, "eod", 1325, 0.9, null],
+    ["TCS", true, "eod", 1325, 0.9, null],
+  ]);
+  assert.deepEqual([v.commodity.open, v.commodity.live, v.commodity.items.length], [true, false, 1]);
+  assert.deepEqual([v.currency.open, v.currency.live, v.currency.items], [true, false, []]);
+});
