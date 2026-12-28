@@ -1,20 +1,12 @@
-export type MarketId = "IN" | "US" | "EU" | "CRYPTO" | "FX" | "CMDTY";
 export type LayerId = "price" | "flow" | "derivatives" | "fundamentals" | "context";
-export type AssetClass = "index" | "equity" | "etf" | "crypto" | "fx" | "commodity";
+export type AssetClass = "index" | "equity";
 export type SignalStatus = "active" | "pending" | "t1_hit" | "sit_out";
 /** Status as shown at runtime (engine v0 lifecycle). */
 export type LiveStatus = SignalStatus;
 export type Direction = "LONG" | "SHORT";
 export type Style = "intraday" | "swing" | "positional" | "investing";
 export type Regime = "trending-up" | "trending-down" | "range" | "high-vol" | "unknown";
-export type Freshness = "realtime" | "delayed-15m" | "eod" | "daily-ref";
-export type Currency = "INR" | "USD" | "EUR" | "JPY" | "USDT";
-
-export interface Market {
-  id: MarketId;
-  label: string;
-  flag: string;
-}
+export type Freshness = "realtime" | "eod";
 
 export interface Layer {
   id: LayerId;
@@ -71,9 +63,7 @@ export interface Instrument {
   symbol: string;
   name: string;
   exchange: string;
-  market: MarketId;
   assetClass: AssetClass;
-  currency: Currency;
   decimals: number;
   price: number;
   prevClose: number;
@@ -85,8 +75,6 @@ export interface Instrument {
   asOf?: string | null;
   /** The server judged this price too old for its freshness class. */
   stale?: boolean;
-  proxyNote?: string | null;
-  ohlc?: boolean;
   live?: boolean;
 }
 
@@ -96,7 +84,6 @@ export interface LedgerEntry {
   id: string;
   issuedAt: string;
   symbol: string;
-  market: MarketId;
   style: Style;
   strategy: string;
   direction: Direction;
@@ -121,7 +108,6 @@ export interface Universe {
     generatedAt?: string;
     ledgerVersion?: number;
   } | null;
-  markets: Market[];
   layers: Layer[];
   instruments: Instrument[];
 }

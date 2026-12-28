@@ -156,7 +156,7 @@ export async function setStrategyEnabled(env: Env, strategy: string, market: str
 /** Force an engine run now (admin "Run engine" button). Returns a short summary. */
 export async function runEngineNow(env: Env): Promise<{ ok: boolean; summary: string }> {
   try {
-    const r = await runMarketCycle(env, new Date(), { forceFetch: true, runBy: "admin", dailyBudget: 4 });
+    const r = await runMarketCycle(env, new Date(), { runBy: "admin", dailyBudget: 4 });
     return { ok: true, summary: r.summary };
   } catch (e) {
     return { ok: false, summary: `engine run failed: ${e instanceof Error ? e.message.slice(0, 160) : "error"}` };

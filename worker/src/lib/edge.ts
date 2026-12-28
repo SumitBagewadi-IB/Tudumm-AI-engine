@@ -9,8 +9,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  // live crypto ticks/candles stream straight from Binance's public market-data endpoints
-  "connect-src 'self' https://cloudflareinsights.com https://data-api.binance.vision wss://data-stream.binance.vision",
+  "connect-src 'self' https://cloudflareinsights.com",
   "frame-src 'self' https://challenges.cloudflare.com",
   "frame-ancestors 'self'",
   "base-uri 'self'",

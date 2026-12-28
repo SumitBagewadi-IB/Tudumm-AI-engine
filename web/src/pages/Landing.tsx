@@ -9,7 +9,7 @@ import { SessionChip, Toaster, toast } from "../components/ui";
 import { useDocumentTitle, useReducedMotion } from "../components/hooks";
 import { DataProvider, useData } from "../components/DataProvider";
 import { EngineTag, FreshnessBadge, LegalLinks, LiveUnavailable, fmtAsOf, sitOutLabel } from "../components/badges";
-import { instruments, instrumentsIn, sitOutInstruments, tradeInstruments, useDataset, MARKET_LABEL, MARKET_ORDER, LAYER_ORDER, LAYER_LABEL } from "../engine/universe";
+import { instruments, sitOutInstruments, tradeInstruments, useDataset, LAYER_ORDER, LAYER_LABEL } from "../engine/universe";
 import type { Instrument } from "../engine/types";
 import { isTrade } from "../engine/types";
 import { useTick, useStatuses } from "../engine/live";
@@ -18,12 +18,12 @@ import { useCaps, usePlans } from "../api/config";
 import { billingApi } from "../api/endpoints";
 import { errorText } from "../api/client";
 import { track } from "../api/events";
-import { marketApi, type CandlesRes, type LedgerEntryV2 } from "../api/market";
+import { isIndian, marketApi, type CandlesRes, type LedgerEntryV2 } from "../api/market";
 import { useApi } from "../api/useApi";
 import type { PlanDef } from "../api/types";
 import type { CurvePoint } from "../engine/ledger";
 import { fmtPrice, fmtSignedPct, fmtPct, MINUS } from "../engine/format";
-import { MARKET_SESSION } from "../engine/sessions";
+import { NSE_HOURS } from "../engine/sessions";
 import { PERSONAS, updateProfile, type Persona } from "../engine/profile";
 import { LAYER_QUESTION, layerTone } from "../engine/evidence";
 
@@ -48,11 +48,11 @@ function useShowcase(): { picks: Instrument[]; trades: boolean } {
   }, [ds]);
 }
 
-/** Stats over the live ledger's close entries (computed in the browser, never typed in). */
+/** Stats over the live ledger's close entries on covered instruments (computed in the browser, never typed in). */
 function useLiveLedger() {
   const q = useApi<LedgerEntryV2[]>("landing:ledger", () => marketApi.ledgerAll(), { refreshMs: 300_000, staleMs: 60_000 });
   const stats = useMemo(() => {
-    const all = q.data ?? [];
+    const all = (q.data ?? []).filter(isIndian);
     const closes = all.filter((e) => e.type === "close" && typeof e.r === "number" && Number.isFinite(e.r));
     const rs = closes.map((e) => e.r as number);
     const n = rs.length;
@@ -84,7 +84,7 @@ function trackRecordLine(l: ReturnType<typeof useLiveLedger>): string {
 }
 
 export default function Landing() {
-  useDocumentTitle("Tudumm · Every market. One verdict.");
+  useDocumentTitle("Tudumm · Indian markets. One verdict.");
   const { hash } = useLocation();
   useEffect(() => {
     if (!hash) {
@@ -216,10 +216,10 @@ function Hero() {
       <div className="hero__in">
         <div className="hero__copy">
           <p className="eyebrow hero__eyebrow">
-            <span className="hero__dot" aria-hidden="true" /> AI market intelligence · every market
+            <span className="hero__dot" aria-hidden="true" /> AI market intelligence · India
           </p>
           <h1 className="hero__title serif">
-            Every market.
+            Indian markets.
             <br />
             <em>One verdict.</em>
             <span className="hero__title-2">Every call on the record.</span>
@@ -296,14 +296,16 @@ function Ticker() {
   useDataset();
   const items = instruments;
   if (!items.length) return null;
+  // The track slides by half its width, so each half must be wider than the screen.
+  const sets = 2 * Math.ceil(16 / items.length);
   return (
-    <div className="ticker" aria-label="Live prices across markets">
+    <div className="ticker" aria-label="Live prices">
       <span className="ticker__lab mono" aria-hidden="true">
         LIVE
       </span>
       <div className="ticker__track">
-        {[0, 1].map((k) => (
-          <div className="ticker__set" key={k} aria-hidden={k === 1}>
+        {Array.from({ length: sets }, (_, k) => (
+          <div className="ticker__set" key={k} aria-hidden={k > 0}>
             {items.map((i) => (
               <TickerItem key={`${k}-${i.symbol}`} inst={i} />
             ))}
@@ -323,7 +325,7 @@ function TickerItem({ inst }: { inst: Instrument }) {
       <span className={chg >= 0 ? "c-long" : "c-short"}>
         {chg >= 0 ? "▲" : "▼"} {fmtSignedPct(chg)}
       </span>
-      <FreshnessBadge inst={inst} compact showProxy={false} />
+      <FreshnessBadge inst={inst} compact />
     </Link>
   );
 }
@@ -472,7 +474,7 @@ function Anatomy() {
           {inst && !trades && <p className="lsec__lede">No call is open right now, so the card below is a live sit-out; the numbered parts appear on every open call.</p>}
         </header>
         {inst && (
-        <div className="anat" ref={wrap}>
+        <div className={`anat ${trades ? "" : "anat--list"}`} ref={wrap}>
           <div className="anat__col anat__col--l">
             {CALLOUTS.filter((c) => c.side === "l").map((c) => (
               <Callout key={c.key} c={c} n={CALLOUTS.indexOf(c) + 1} top={geo?.pts[c.key]?.top} refCb={(el) => (calloutRefs.current[c.key] = el)} />
@@ -547,7 +549,7 @@ function SitOuts() {
   useDataset();
   const statuses = useStatuses();
   const n = Object.values(statuses).filter((s) => s === "sit_out").length;
-  const shown = sitOutInstruments.slice(0, 6);
+  const shown = sitOutInstruments.slice(0, 4);
   return (
     <section className="lsec lsec--no" id="sit-out">
       <div className="lsec__in">
@@ -644,47 +646,45 @@ function ProofSection() {
   );
 }
 
-/* ---------------- markets ---------------- */
+/* ---------------- coverage ---------------- */
 function MarketsCovered() {
   useDataset();
   const data = useData();
   return (
     <section className="lsec" id="markets">
       <div className="lsec__in">
-        <header className="lsec__head">
-          <p className="eyebrow">05 · Coverage</p>
-          <h2 className="lsec__title serif">
-            Any instrument. <em>Any market.</em>
-          </h2>
-          <p className="lsec__lede">Session status below is computed from the real clock in each exchange’s time zone.</p>
+        <header className="lsec__head lsec__head--split">
+          <div>
+            <p className="eyebrow">05 · Coverage</p>
+            <h2 className="lsec__title serif">
+              NIFTY, Bank Nifty <em>and large NSE stocks.</em>
+            </h2>
+          </div>
+          <div>
+            <p className="lsec__lede">A short list, read closely. NSE trades {NSE_HOURS}.</p>
+            <SessionChip />
+          </div>
         </header>
-        <div className="mkts">
-          {MARKET_ORDER.map((m) => {
-            const list = instrumentsIn(m);
-            const waiting = data.unavailable.filter((u) => u.market === m);
-            return (
-              <article key={m} className="mkt">
-                <header>
-                  <h3 className="mkt__name serif">{MARKET_LABEL[m]}</h3>
-                  <span className="mkt__n mono">{list.length ? `${list.length} live` : data.phase === "ready" ? "no data yet" : "—"}</span>
-                </header>
-                <SessionChip k={MARKET_SESSION[m]} />
-                <p className="mkt__syms mono">
-                  {list.map((i) => (
-                    <Link key={i.symbol} to={`/app/i/${i.symbol}`}>
-                      {i.symbol}
-                    </Link>
-                  ))}
-                  {waiting.map((w) => (
-                    <span key={w.symbol} className="t3" title={w.reason}>
-                      {w.symbol}
-                    </span>
-                  ))}
-                </p>
-              </article>
-            );
-          })}
-        </div>
+        {instruments.length === 0 ? (
+          <LiveUnavailable compact />
+        ) : (
+          <ul className="covers">
+            {instruments.map((i) => (
+              <li key={i.symbol}>
+                <Link to={`/app/i/${i.symbol}`} className="cover">
+                  <b className="mono">{i.symbol}</b>
+                  <span>{i.name}</span>
+                </Link>
+              </li>
+            ))}
+            {data.unavailable.map((u) => (
+              <li key={u.symbol} className="cover cover--na">
+                <b className="mono">{u.symbol}</b>
+                <span>{u.reason}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </section>
   );
@@ -758,7 +758,7 @@ function ExtensionSection() {
             </h2>
           </div>
           <p className="lsec__lede">
-            TradingView, Yahoo Finance, Google Finance, Kite, NSE and Binance: Tudumm spots the symbol and pins the call to the corner of
+            TradingView, Yahoo Finance, Google Finance, Kite and NSE: Tudumm spots the symbol and pins the call to the corner of
             the page. One click opens the full card in a side panel.
           </p>
         </header>
@@ -841,7 +841,7 @@ function BrowserMock({ inst }: { inst: Instrument }) {
   const H = 230;
   const y = (v: number) => 10 + (1 - (v - lo) / (hi - lo || 1)) * (H - 20);
   const bw = W / Math.max(1, bars.length);
-  const exch = (inst.exchange || inst.market).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const exch = (inst.exchange || "NSE").toUpperCase().replace(/[^A-Z0-9]/g, "");
   return (
     <figure className="bmock" aria-label="Preview of the Tudumm chip on a chart site">
       <div className="bmock__bar">
@@ -899,13 +899,9 @@ function BrowserMock({ inst }: { inst: Instrument }) {
 /* ---------------- pricing ---------------- */
 const PLAN_LEAD: Record<PlanDef["id"], string> = {
   free: "Watch the engine work.",
-  pro: "Every call, every market.",
+  pro: "Every call, with the evidence behind it.",
   elite: "For desks and systematic traders.",
 };
-function fmtUsd(cents: number): string {
-  const v = cents / 100;
-  return `$${v.toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
-}
 function fmtInr(paise: number): string {
   return `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 }
@@ -975,7 +971,7 @@ function Pricing() {
           <h2 className="lsec__title serif">
             Pay for edge, <em>not for hope.</em>
           </h2>
-          <p className="lsec__lede">Prices in USD, with rupee pricing for India. Every account starts on Free.</p>
+          <p className="lsec__lede">Prices in rupees. Every account starts on Free.</p>
         </header>
         <div className="plans">
           {plans.map((p) => {
@@ -986,11 +982,10 @@ function Pricing() {
               <article key={p.id} className={`plan ${featured ? "is-featured" : ""}`}>
                 <header>
                   <h3 className="plan__name mono">{p.name}</h3>
-                  {isCurrent ? <span className="chip">Your plan</span> : featured ? <span className="chip chip--brand">Most traders</span> : null}
+                  {isCurrent ? <span className="chip">Your plan</span> : featured ? <span className="chip chip--brand">Recommended</span> : null}
                 </header>
                 <p className="plan__price">
-                  <span className="serif">{fmtUsd(p.priceUsdCents)}</span> <span className="t3">{p.priceUsdCents ? "per month" : "forever"}</span>
-                  {p.priceInrPaise > 0 && <span className="plan__inr mono">{fmtInr(p.priceInrPaise)} / month in India</span>}
+                  <span className="serif">{fmtInr(p.priceInrPaise)}</span> <span className="t3">{p.priceInrPaise ? "per month" : "forever"}</span>
                 </p>
                 <p className="plan__lead serif">{PLAN_LEAD[p.id] ?? ""}</p>
                 <ul className="plan__list">
@@ -1051,13 +1046,13 @@ function LandingFooter() {
       <div className="lfoot__in">
         <div className="lfoot__brand">
           <Wordmark height={34} />
-          <p className="serif lfoot__vision">The world’s most trusted decision engine for traders and investors.</p>
+          <p className="serif lfoot__vision">Calls on Indian markets, with the reasons and the record.</p>
         </div>
         <nav className="lfoot__nav" aria-label="Footer">
           <div>
             <p className="eyebrow">Terminal</p>
             <Link to="/app">Signals</Link>
-            <Link to="/app/markets">Markets</Link>
+            <Link to="/app/markets">Market</Link>
             <Link to="/app/proof">Proof & ledger</Link>
             <Link to="/app/profile">Profile</Link>
           </div>

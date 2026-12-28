@@ -18,9 +18,6 @@
     "test:ext": "for f in extension/tests/*.test.mjs; do node \"$f\" || exit 1; done",
     "ingest": "node --experimental-strip-types runner/ingest.ts",
     "ingest:nse": "node --experimental-strip-types runner/ingest.ts nse-eod",
-    "ingest:us": "node --experimental-strip-types runner/ingest.ts us-daily",
-    "ingest:fx": "node --experimental-strip-types runner/ingest.ts fx-backfill",
-    "ingest:all": "node --experimental-strip-types runner/ingest.ts all",
     "live": "node --env-file-if-exists=runner/live.env --experimental-strip-types runner/live.ts",
     "backtest": "node --experimental-strip-types --disable-warning=ExperimentalWarning runner/backtest.ts"
   },

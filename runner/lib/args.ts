@@ -8,12 +8,11 @@ export interface Args {
   backfill: number;
   noEngine: boolean;
   dryRun: boolean;
-  forceSec: boolean;
   concurrency: number;
 }
 
 export function parseArgs(argv: string[]): Args {
-  const a: Args = { job: "", remote: false, persistTo: null, config: null, ingestUrl: null, date: null, backfill: 0, noEngine: false, dryRun: false, forceSec: false, concurrency: 4 };
+  const a: Args = { job: "", remote: false, persistTo: null, config: null, ingestUrl: null, date: null, backfill: 0, noEngine: false, dryRun: false, concurrency: 4 };
   for (let i = 0; i < argv.length; i++) {
     const x = argv[i] as string;
     const val = () => {
@@ -31,7 +30,6 @@ export function parseArgs(argv: string[]): Args {
     else if (x === "--concurrency") a.concurrency = Math.max(1, Math.min(4, Number(val())));
     else if (x === "--no-engine") a.noEngine = true;
     else if (x === "--dry-run") a.dryRun = true;
-    else if (x === "--force-sec") a.forceSec = true;
     else if (!x.startsWith("-") && !a.job) a.job = x;
     else throw new Error(`unknown argument ${x}`);
   }

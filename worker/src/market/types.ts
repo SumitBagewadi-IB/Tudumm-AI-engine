@@ -1,7 +1,7 @@
 // Shared market/engine types. Data/engine agent owns and may EXTEND (not rename) these.
 
 export type SignalStatus = "pending" | "active" | "t1_hit" | "sit_out" | "closed" | "held" | "invalidated";
-export type Freshness = "realtime" | "delayed-15m" | "eod" | "daily-ref";
+export type Freshness = "realtime" | "eod";
 
 export interface SignalEvent {
   type: "issued" | "activated" | "t1_hit" | "closed" | "invalidated" | "held" | "released";
@@ -14,7 +14,7 @@ export interface SignalEvent {
 }
 
 export interface SourceHealth {
-  source: string; // "binance" | "cboe" | "nse-eod" | "ecb" | ...
+  source: string; // "5paisa" | "nse-archives"
   ok: boolean;
   lastSuccessAt: string | null;
   lastError: string | null;
@@ -54,11 +54,11 @@ export interface StrategyRow {
 
 /* ---------------- extensions (data + engine agent) ---------------- */
 
-export type MarketId = "IN" | "US" | "EU" | "CRYPTO" | "FX" | "CMDTY";
-export type AssetClass = "index" | "equity" | "etf" | "crypto" | "fx" | "commodity";
-export type Currency = "INR" | "USD" | "EUR" | "JPY" | "USDT";
-export type SourceId = "binance" | "binance-futures" | "bybit" | "alternative-me" | "cboe" | "sec-edgar" | "nse-archives" | "ecb-frankfurter" | "5paisa";
-export type DerivKind = "option_chain" | "perp" | "futures" | "none";
+export type MarketId = "IN";
+export type AssetClass = "index" | "equity";
+export type Currency = "INR";
+export type SourceId = "nse-archives" | "5paisa";
+export type DerivKind = "option_chain" | "none";
 export type CandleTf = "15m" | "1H" | "4H" | "1D" | "1W";
 export type Outcome = "target" | "trailed" | "stopped" | "expired" | "invalidated";
 
@@ -75,8 +75,8 @@ export interface InstrumentDef {
   source: SourceId; // primary price source
   freshness: Freshness;
   proxyNote: string | null;
-  ohlc: boolean; // false => close-only series (ECB reference rates): draw a line
-  dataSymbol: string; // provider symbol (PAXGUSDT for XAUUSD, USO for CL, "Nifty 50" for NIFTY ...)
+  ohlc: boolean; // false => close-only series: draw a line
+  dataSymbol: string; // provider symbol ("Nifty 50" for NIFTY ...)
   style: "swing" | "positional";
   tf: "4H" | "1D";
   tfSec: number;
@@ -86,10 +86,9 @@ export interface InstrumentDef {
   /** seconds after a daily bar's 00:00 UTC open when that session's bar is final (daily instruments) */
   closeOffsetSec: number;
   derivKind: DerivKind;
-  flowMode: "book" | "volume" | "none";
+  flowMode: "volume" | "none";
   venueLabel: string;
-  benchmark: string | null; // SPY / NIFTY for single stocks (context layer)
-  cik: string | null; // SEC EDGAR CIK (10 digits) for US filers
+  benchmark: string | null; // NIFTY for single stocks (context layer)
   foSymbol: string | null; // NSE F&O TckrSymb
 }
 
@@ -123,7 +122,7 @@ export interface QuoteRow {
 }
 
 export interface SnapshotRow {
-  key: string; // deriv:SYM | depth:SYM | fund:SYM | ctx:CRYPTO | ctx:US | ctx:IN | ctx:USD | perp:SYM
+  key: string; // deriv:SYM | fund:SYM | ctx:IN
   json: unknown;
   asOf: string;
   source: SourceId;

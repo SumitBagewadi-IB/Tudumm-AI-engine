@@ -23,7 +23,7 @@ export interface CycleInput {
   /** Symbols to evaluate when they have a new completed bar (or always with force). */
   evaluate: string[];
   force?: boolean;
-  /** In-memory bars (engine tf, may include the forming bar) — e.g. freshly fetched Binance klines. */
+  /** In-memory bars (engine tf, may include the forming bar). */
   memBars?: Record<string, Candle[]>;
   /** Fresh snapshots fetched this run (key -> {json, asOf}); override stored ones. */
   memSnapshots?: Record<string, { json: unknown; asOf: string }>;

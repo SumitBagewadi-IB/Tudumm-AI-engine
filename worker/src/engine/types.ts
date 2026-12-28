@@ -8,7 +8,7 @@ export type Style = "intraday" | "swing" | "positional" | "investing";
 export type EngineTf = "4H" | "1D";
 export type Outcome = "target" | "trailed" | "stopped" | "expired" | "invalidated";
 
-/** One OHLCV bar. t = bar OPEN time, unix seconds UTC. tb = taker-buy base volume (Binance only). */
+/** One OHLCV bar. t = bar OPEN time, unix seconds UTC. */
 export interface Candle {
   t: number;
   o: number;
@@ -16,7 +16,6 @@ export interface Candle {
   l: number;
   c: number;
   v: number;
-  tb?: number;
 }
 
 export interface LayerResult {
@@ -25,22 +24,6 @@ export interface LayerResult {
 }
 
 /* ---------- inputs the layer scorers consume (all optional: missing => null layer + reason) ---------- */
-
-export interface DepthInput {
-  bids: [number, number][]; // [price, qty], best first
-  asks: [number, number][];
-  asOf: string;
-  venue: string;
-}
-
-export interface PerpInput {
-  fundingRate: number | null; // fraction per interval (0.0001 = 0.01%)
-  fundingIntervalHours: number;
-  oiChange24hPct: number | null;
-  priceChange24hPct: number | null;
-  venue: string;
-  asOf: string;
-}
 
 export type BuildUpClass = "long_buildup" | "short_buildup" | "short_covering" | "long_unwinding" | "flat";
 
@@ -55,7 +38,7 @@ export interface ChainSummaryInput {
   callDOI: number | null; // summed OI change, ladder
   putDOI: number | null;
   expiry: string;
-  convention: "india" | "us"; // PCR reading differs by market (see README-market.md)
+  convention: "india"; // NSE reading of PCR: option writers dominate (see README-market.md)
 }
 
 export interface FuturesBuildUpInput {
@@ -75,10 +58,8 @@ export interface FundamentalsInput {
 }
 
 export interface ContextInput {
-  fearGreed?: { value: number; prev: number | null } | null;
   vix?: { value: number; change5dPct: number | null; label: string; calm: number; elevated: number } | null;
   benchmark?: { symbol: string; aboveEma200: boolean; ema50Rising: boolean } | null;
-  usdTrend?: { eurusdChange20dPct: number } | null; // for gold: USD weaker => supportive
 }
 
 export interface EngineInput {
@@ -94,16 +75,14 @@ export interface EngineInput {
   lastPrice: number;
   nowSec: number;
   staleAfterSec: number; // max age of the last completed bar's CLOSE before we sit out
-  venueLabel: string; // e.g. "Binance", "NSE", "Cboe (delayed)"
-  depth?: DepthInput | null;
-  perp?: PerpInput | null;
+  venueLabel: string; // e.g. "NSE"
   chain?: ChainSummaryInput | null;
   futures?: FuturesBuildUpInput | null;
   fundamentals?: FundamentalsInput | null;
   context?: ContextInput | null;
   /** Reasons for layers that have no source at all for this instrument (fixed, honest). */
   naReasons?: Partial<Record<LayerId, string>>;
-  flowMode: "book" | "volume" | "none";
+  flowMode: "volume" | "none";
 }
 
 export interface Levels {

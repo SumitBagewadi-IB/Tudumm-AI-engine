@@ -12,7 +12,7 @@ import type { Candle, Direction, EngineInput, EngineView, LayerId, LayerResult, 
 import { AGREE, LAYER_IDS } from "./types";
 import { swingLevels } from "./indicators";
 import { classifyBuildUp } from "./options";
-import { computeSeries, scoreChain, scoreContext, scoreFlowBook, scoreFlowVolume, scoreFundamentals, scorePerp, scorePrice, snapshot } from "./layers";
+import { computeSeries, scoreChain, scoreContext, scoreFlowVolume, scoreFundamentals, scorePrice, snapshot } from "./layers";
 import { clamp, fmt, levelDecimals, median, roundTo } from "./util";
 
 export const MIN_BARS = 60;
@@ -110,14 +110,11 @@ export function evaluate(input: EngineInput): EngineView {
   const res: Record<LayerId, LayerResult> = {
     price: scorePrice(bars, s, d, dec),
     flow:
-      input.flowMode === "book"
-        ? scoreFlowBook(bars, input.depth, d)
-        : input.flowMode === "volume"
-          ? scoreFlowVolume(bars, d, `EOD volume proxy from ${input.venueLabel}; no tape on free data`)
-          : { score: null, note: input.naReasons?.flow ?? "No order-flow data on free sources." },
-    derivatives: input.perp
-      ? scorePerp(input.perp, d, input.perp.oiChange24hPct !== null && input.perp.priceChange24hPct !== null ? classifyBuildUp(input.perp.priceChange24hPct, input.perp.oiChange24hPct) : null)
-      : input.chain || input.futures
+      input.flowMode === "volume"
+        ? scoreFlowVolume(bars, d, `EOD volume proxy from ${input.venueLabel}; no tape on free data`)
+        : { score: null, note: input.naReasons?.flow ?? "No order-flow data on free sources." },
+    derivatives:
+      input.chain || input.futures
         ? scoreChain(input.chain, input.futures, d, close, a, dec)
         : { score: null, note: input.naReasons?.derivatives ?? "No derivatives snapshot yet." },
     fundamentals: input.fundamentals ? scoreFundamentals(input.fundamentals, d) : { score: null, note: input.naReasons?.fundamentals ?? "No fundamentals snapshot yet." },

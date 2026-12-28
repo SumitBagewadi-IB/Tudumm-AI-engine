@@ -5,8 +5,7 @@ import { isTrade } from "./types";
 
 /**
  * Price + status store. Nothing here is simulated:
- * - prices come from the universe poll (every 5 s while visible) and, for crypto + the PAXG gold proxy,
- *   from the Binance public WebSocket; statuses come from engine v0 via the universe.
+ * - prices come from the universe poll (every 5 s while visible); statuses come from engine v0 via the universe.
  * - sparkline history only contains prices actually received in this session.
  */
 
@@ -22,14 +21,6 @@ export interface Tick {
   at?: number;
 }
 
-function roundTo(v: number, d: number): number {
-  const f = 10 ** d;
-  return Math.round(v * f) / f;
-}
-
-/** A streamed price wins over the poll only while the stream is really delivering. */
-const STREAM_FRESH_MS = 15_000;
-
 /** When the price itself was made, not when this page received it. */
 function priceTime(inst: Instrument): number {
   const t = inst.asOf ? Date.parse(inst.asOf) : NaN;
@@ -41,7 +32,6 @@ type Listener = () => void;
 export class LiveStore {
   private bySym = new Map<string, Instrument>();
   private ticks = new Map<string, Tick>();
-  private streamedAt = new Map<string, number>();
   private statuses: Record<string, LiveStatus> = {};
   private revealedAt = new Map<string, number>();
   private all: Record<string, Tick> = {};
@@ -57,10 +47,6 @@ export class LiveStore {
       this.all[inst.symbol] = t;
       this.statuses[inst.symbol] = inst.signal.status;
     }
-  }
-
-  instrument(symbol: string): Instrument | undefined {
-    return this.bySym.get(symbol);
   }
 
   private write(symbol: string, price: number, t: Tick, at?: number) {
@@ -82,27 +68,11 @@ export class LiveStore {
 
   /* ---------- inputs ---------- */
 
-  /** A real price (Binance stream or universe poll). */
-  pushPrice(symbol: string, price: number, at = Date.now()) {
-    if (!(price > 0)) return;
-    const t = this.ticks.get(symbol);
-    const inst = this.bySym.get(symbol);
-    if (!t || !inst) return;
-    this.streamedAt.set(symbol, Date.now());
-    const p = roundTo(price, Math.max(inst.decimals, 2));
-    if (p === t.price && t.seq > 0) {
-      this.ticks.set(symbol, { ...t, at });
-      return;
-    }
-    this.write(symbol, p, t, at);
-    this.flush([symbol]);
-  }
-
   /**
-   * Swap in a new poll of the universe. Keeps tick history; updates prices for
-   * instruments that aren't streamed, statuses for all. Returns symbols whose signal id changed.
+   * Swap in a new poll of the universe. Keeps tick history; updates prices and statuses.
+   * Returns symbols whose signal id changed.
    */
-  applyUniverse(next: Instrument[], streamed: Set<string>): { symbol: string; inst: Instrument }[] {
+  applyUniverse(next: Instrument[]): { symbol: string; inst: Instrument }[] {
     const changedSignals: { symbol: string; inst: Instrument }[] = [];
     const prevBy = this.bySym;
     this.bySym = new Map(next.map((i) => [i.symbol, i]));
@@ -124,7 +94,6 @@ export class LiveStore {
         continue;
       }
       const at = priceTime(inst);
-      if (streamed.has(inst.symbol) && (now - (this.streamedAt.get(inst.symbol) ?? 0) < STREAM_FRESH_MS || at < (t.at ?? 0))) continue;
       if (inst.price === t.price) this.ticks.set(inst.symbol, { ...t, at });
       else {
         this.write(inst.symbol, inst.price, t, at);

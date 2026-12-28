@@ -1,7 +1,6 @@
 // Live (engine v0) evidence per layer. Every number on this screen comes from the market API;
 // when a source has nothing for an instrument we show the API's own reason — never a generated value.
 import type { ReactNode } from "react";
-import { Info } from "lucide-react";
 import type { Instrument, LayerId } from "../engine/types";
 import { isTrade } from "../engine/types";
 import { marketApi, type ContextRes, type DepthRes, type DerivativesRes, type FundamentalsRes } from "../api/market";
@@ -13,7 +12,6 @@ import { NAState, SourceLine, fmtAsOf } from "./badges";
 
 const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const signed = (v: number, dp = 2) => `${v > 0 ? "+" : v < 0 ? MINUS : ""}${Math.abs(v).toFixed(dp)}`;
-const isBookable = (inst: Instrument) => inst.assetClass === "crypto" || inst.symbol === "XAUUSD";
 
 export function LiveLayer({ inst, layer }: { inst: Instrument; layer: LayerId }) {
   const s = inst.signal;
@@ -91,122 +89,10 @@ function PriceLive({ inst }: { inst: Instrument }) {
 
 /* ---------------- order flow ---------------- */
 function FlowLive({ inst }: { inst: Instrument }) {
-  const bookable = isBookable(inst);
-  const q = useApi<DepthRes>(`mkt:depth:${inst.symbol}`, () => marketApi.depth(inst.symbol), { refreshMs: bookable ? 15_000 : 0, staleMs: 5_000 });
+  const q = useApi<DepthRes>(`mkt:depth:${inst.symbol}`, () => marketApi.depth(inst.symbol), { staleMs: 120_000 });
   if (q.error && !q.data) return <Failed err={q.error} retry={() => void q.reload()} />;
   if (!q.data) return <Loading what="the order book" />;
-  const d = q.data;
-  if (!d.available) {
-    const tob = (d as DepthRes & { topOfBook?: { bid: number | null; ask: number | null; bidSize: number | null; askSize: number | null; asOf: string | null } | null }).topOfBook;
-    return (
-      <>
-        <NAState title="No depth ladder for this instrument" reason={d.reason} />
-        {tob && (n(tob.bid) !== null || n(tob.ask) !== null) && (
-          <Block title="Top of book · delayed" foot={<SourceLine source="cboe" asOf={tob.asOf} />}>
-            <dl className="stat-grid stat-grid--4 mono">
-              <div>
-                <dt>Bid</dt>
-                <dd className="c-long">{n(tob.bid) !== null ? fmtLevel(inst, tob.bid as number) : "—"}</dd>
-              </div>
-              <div>
-                <dt>Bid size</dt>
-                <dd>{n(tob.bidSize) !== null ? fmtCompact(tob.bidSize as number) : "—"}</dd>
-              </div>
-              <div>
-                <dt>Ask</dt>
-                <dd className="c-short">{n(tob.ask) !== null ? fmtLevel(inst, tob.ask as number) : "—"}</dd>
-              </div>
-              <div>
-                <dt>Ask size</dt>
-                <dd>{n(tob.askSize) !== null ? fmtCompact(tob.askSize as number) : "—"}</dd>
-              </div>
-            </dl>
-          </Block>
-        )}
-      </>
-    );
-  }
-  const rows = Math.min(12, d.bids.length, d.asks.length);
-  const maxSize = Math.max(1e-12, ...d.bids.slice(0, rows).map((b) => b[1]), ...d.asks.slice(0, rows).map((a) => a[1]));
-  const imb = n(d.imbalance);
-  const bidPct = imb === null ? null : ((imb + 1) / 2) * 100;
-  const dp = Math.max(2, inst.decimals);
-  const sz = (v: number) => (v >= 1000 ? fmtCompact(v) : v.toFixed(v >= 10 ? 2 : 4));
-  return (
-    <div className="ev__cols">
-      <Block
-        title={`Order book · top ${rows} levels${inst.symbol === "XAUUSD" ? " · proxy" : ""}`}
-        foot={<SourceLine source={d.source ?? "binance"} asOf={d.asOf} extra="refreshes every 15 s" />}
-      >
-        <div className="scroll-x">
-          <table className="depth mono">
-            <thead>
-              <tr>
-                <th className="r">Bid size</th>
-                <th className="r">Bid</th>
-                <th>Ask</th>
-                <th>Ask size</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: rows }, (_, i) => {
-                const b = d.bids[i];
-                const a = d.asks[i];
-                return (
-                  <tr key={i}>
-                    <td className="depth__sz depth__sz--bid r">
-                      <i style={{ width: `${(b[1] / maxSize) * 100}%` }} />
-                      <span>{sz(b[1])}</span>
-                    </td>
-                    <td className="r c-long">{fmtNum(b[0], dp, inst.currency)}</td>
-                    <td className="c-short">{fmtNum(a[0], dp, inst.currency)}</td>
-                    <td className="depth__sz depth__sz--ask">
-                      <i style={{ width: `${(a[1] / maxSize) * 100}%` }} />
-                      <span>{sz(a[1])}</span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Block>
-      <Block title="Book pressure within ±1% of mid">
-        {bidPct !== null && (
-          <div className="imb" aria-label={`Bid/ask imbalance: ${bidPct.toFixed(0)}% bids`}>
-            <div className="imb__labels mono">
-              <span className="c-long">Bids {bidPct.toFixed(0)}%</span>
-              <span className="eyebrow">Imbalance</span>
-              <span className="c-short">{(100 - bidPct).toFixed(0)}% Asks</span>
-            </div>
-            <div className="imb__bar">
-              <i className="imb__bid" style={{ width: `${bidPct}%` }} />
-              <i className="imb__mid" />
-            </div>
-          </div>
-        )}
-        <dl className="stat-grid mono">
-          <div>
-            <dt>Mid</dt>
-            <dd>{n(d.mid) !== null ? fmtNum(d.mid as number, dp, inst.currency) : "—"}</dd>
-          </div>
-          <div>
-            <dt>Spread</dt>
-            <dd>{n(d.spreadBps) !== null ? `${(d.spreadBps as number).toFixed(1)} bps` : "—"}</dd>
-          </div>
-          <div>
-            <dt>Imbalance</dt>
-            <dd className={imb !== null ? (imb > 0.1 ? "c-long" : imb < -0.1 ? "c-short" : "") : ""}>{imb !== null ? signed(imb, 2) : "—"}</dd>
-          </div>
-          <div>
-            <dt>Bid / ask qty</dt>
-            <dd>{n(d.bidAskRatio) !== null ? `${(d.bidAskRatio as number).toFixed(2)}×` : "—"}</dd>
-          </div>
-        </dl>
-        <p className="ev__fine">A thin order book can flip in seconds.</p>
-      </Block>
-    </div>
-  );
+  return <NAState title="No order book for this instrument" reason={q.data.reason} />;
 }
 
 /* ---------------- derivatives ---------------- */
@@ -218,17 +104,16 @@ function DerivLive({ inst }: { inst: Instrument }) {
   if (!q.data) return <Loading what="derivatives" />;
   const d = q.data;
   if (!d.available) return <NAState title="No derivatives data" reason={d.reason} />;
-  if (d.kind === "perp") return <PerpLive inst={inst} d={d} />;
   const rows = d.rows ?? [];
   const maxOI = Math.max(1, ...rows.map((r) => Math.max(r.callOI ?? 0, r.putOI ?? 0)));
-  const ltp = (v: number | null) => (v === null ? "—" : fmtNum(v, v >= 100 ? 1 : 2, inst.currency));
+  const ltp = (v: number | null) => (v === null ? "—" : fmtNum(v, v >= 100 ? 1 : 2));
   const oi = (v: number | null) => (v === null ? "—" : fmtCompact(v));
   const doi = (v: number | null) => (v === null ? <span className="t3">—</span> : <span className={v >= 0 ? "c-long" : "c-short"}>{`${v >= 0 ? "+" : MINUS}${fmtCompact(Math.abs(v))}`}</span>);
   const iv = (v: number | null) => (v === null ? "—" : v.toFixed(1));
   const spot = n(d.spot) ?? t.price;
   const pcr = n(d.pcr);
   const bu = d.buildUp;
-  const ext = d as DerivativesRes & { pcrVolume?: number | null; skew?: number | null; lotSize?: number | null; tradeDate?: string | null; convention?: string };
+  const ext = d as DerivativesRes & { pcrVolume?: number | null; skew?: number | null; lotSize?: number | null; tradeDate?: string | null };
   const oiAvailable = ext.oiAvailable !== false;
   const coverage = ext.quoteCoverage;
   const partialCoverage = !!coverage && coverage.selected !== coverage.listed;
@@ -281,11 +166,7 @@ function DerivLive({ inst }: { inst: Instrument }) {
         </div>
       </dl>
       {pcr !== null && (
-        <p className="ev__fine">
-          {ext.convention === "india"
-            ? "India convention: PCR is read from the option writers' side, so a high PCR (heavy put writing) is read as support."
-            : "US convention: a high PCR means more puts outstanding (hedging or bearish positioning)."}
-        </p>
+        <p className="ev__fine">PCR is read from the option writers' side, so a high PCR (heavy put writing) is read as support.</p>
       )}
       <Block
         title={
@@ -374,75 +255,13 @@ function BuildUp({ bu }: { bu: NonNullable<DerivativesRes["buildUp"]> }) {
   );
 }
 
-interface PerpRaw {
-  markPrice?: number | null;
-  indexPrice?: number | null;
-  premiumPct?: number | null;
-  funding?: { rate?: number | null; ratePct?: number | null; intervalHours?: number | null; annualizedPct?: number | null; nextFundingTime?: string | null } | null;
-  openInterest?: { contracts?: number | null; usd?: number | null; change24hPct?: number | null; window?: string | null } | null;
-  priceChange24hPct?: number | null;
-}
-
-function PerpLive({ inst, d }: { inst: Instrument; d: DerivativesRes }) {
-  const p = d as unknown as PerpRaw;
-  const f = p.funding && typeof p.funding === "object" ? p.funding : null;
-  const oi = p.openInterest && typeof p.openInterest === "object" ? p.openInterest : null;
-  const fr = n(f?.ratePct);
-  return (
-    <>
-      <Block title={`${d.venue ?? "Perpetual futures"}`} foot={<SourceLine source={d.source} asOf={d.asOf} />}>
-        <dl className="stat-grid stat-grid--4 mono">
-          <div>
-            <dt>Mark</dt>
-            <dd>{n(p.markPrice) !== null ? fmtLevel(inst, p.markPrice as number) : "—"}</dd>
-          </div>
-          <div>
-            <dt>Index</dt>
-            <dd>{n(p.indexPrice) !== null ? fmtLevel(inst, p.indexPrice as number) : "—"}</dd>
-          </div>
-          <div>
-            <dt>Premium</dt>
-            <dd>{n(p.premiumPct) !== null ? `${signed(p.premiumPct as number, 3)}%` : "—"}</dd>
-          </div>
-          <div>
-            <dt>24h price</dt>
-            <dd className={(n(p.priceChange24hPct) ?? 0) >= 0 ? "c-long" : "c-short"}>{n(p.priceChange24hPct) !== null ? `${signed(p.priceChange24hPct as number)}%` : "—"}</dd>
-          </div>
-          <div>
-            <dt>Funding / {f?.intervalHours ?? 8}h</dt>
-            <dd className={fr !== null ? (fr > 0 ? "c-short" : "c-long") : ""} title="Positive funding: longs pay shorts">
-              {fr !== null ? `${signed(fr, 4)}%` : "—"}
-            </dd>
-          </div>
-          <div>
-            <dt>Annualised</dt>
-            <dd>{n(f?.annualizedPct) !== null ? `${signed(f?.annualizedPct as number, 1)}%` : "—"}</dd>
-          </div>
-          <div>
-            <dt>Open interest</dt>
-            <dd>{n(oi?.usd) !== null ? `$${fmtCompact(oi?.usd as number)}` : n(oi?.contracts) !== null ? fmtCompact(oi?.contracts as number) : "—"}</dd>
-          </div>
-          <div>
-            <dt>OI {oi?.window ?? "24h"}</dt>
-            <dd className={(n(oi?.change24hPct) ?? 0) >= 0 ? "c-long" : "c-short"}>{n(oi?.change24hPct) !== null ? `${signed(oi?.change24hPct as number)}%` : "—"}</dd>
-          </div>
-        </dl>
-        {f?.nextFundingTime && <p className="ev__fine">Next funding {fmtAsOf(f.nextFundingTime, { date: true })}. Positive funding means longs pay shorts.</p>}
-        {d.notes?.length ? <p className="ev__fine">{d.notes.join(" ")}</p> : null}
-      </Block>
-      {d.buildUp && <BuildUp bu={d.buildUp} />}
-    </>
-  );
-}
-
 /* ---------------- fundamentals ---------------- */
-function fmtMetric(v: number | string | null, unit: string | null | undefined, currency: string): string {
+function fmtMetric(v: number | string | null, unit: string | null | undefined): string {
   if (v === null || v === undefined) return "—";
   if (typeof v === "string") return v;
   switch (unit) {
-    case "USD":
     case "INR":
-      return `${unit === "INR" ? "₹" : currency === "USD" || unit === "USD" ? "$" : ""}${Math.abs(v) >= 1e4 ? fmtCompact(v, 2) : v.toFixed(2)}`;
+      return `₹${Math.abs(v) >= 1e4 ? fmtCompact(v, 2) : v.toFixed(2)}`;
     case "%":
       return `${v.toFixed(1)}%`;
     case "x":
@@ -460,7 +279,7 @@ function FundLive({ inst }: { inst: Instrument }) {
   const q = useApi<FundamentalsRes>(`mkt:fund:${inst.symbol}`, () => marketApi.fundamentals(inst.symbol), { staleMs: 120_000 });
   if (q.error && !q.data) return <Failed err={q.error} retry={() => void q.reload()} />;
   if (!q.data) return <Loading what="fundamentals" />;
-  const d = q.data as FundamentalsRes & { kind?: string; basis?: string; periodEnd?: string; filed?: string; form?: string; entity?: string; currency?: string; note?: string | null };
+  const d = q.data as FundamentalsRes & { kind?: string; basis?: string; periodEnd?: string; filed?: string; form?: string; entity?: string; note?: string | null };
   if (!d.available || !d.metrics?.length) return <NAState title="No fundamentals" reason={d.reason ?? "No free licensed source covers this instrument yet."} />;
   return (
     <Block
@@ -477,7 +296,7 @@ function FundLive({ inst }: { inst: Instrument }) {
         {d.metrics.map((m) => (
           <div key={m.key}>
             <dt>{m.label}</dt>
-            <dd className={typeof m.value === "number" && /Growth|growth/.test(m.label) ? (m.value >= 0 ? "c-long" : "c-short") : ""}>{fmtMetric(m.value, m.unit, d.currency ?? "USD")}</dd>
+            <dd className={typeof m.value === "number" && /Growth|growth/.test(m.label) ? (m.value >= 0 ? "c-long" : "c-short") : ""}>{fmtMetric(m.value, m.unit)}</dd>
           </div>
         ))}
       </dl>
@@ -504,11 +323,6 @@ function ContextLive({ inst }: { inst: Instrument }) {
           </li>
         ))}
       </ul>
-      {inst.assetClass === "crypto" && (
-        <p className="ev__fine">
-          <Info size={11} aria-hidden="true" /> Engine v0 reads Fear &amp; Greed contrarian: extreme fear leans long, extreme greed leans short.
-        </p>
-      )}
     </Block>
   );
 }

@@ -1,5 +1,6 @@
 // Trade room and invest room (worker/src/rooms/user.ts).
-import type { Currency, Direction, LiveStatus, TradeSignal } from "../engine/types";
+import type { Direction, LiveStatus, TradeSignal } from "../engine/types";
+import { isCovered } from "../engine/universe";
 import { api } from "./client";
 import { useSession } from "./session";
 import { useApi } from "./useApi";
@@ -62,7 +63,6 @@ export interface Idea {
 export interface Holding {
   id: string;
   symbol: string;
-  currency: Currency;
   ideaId: string | null;
   qty: number;
   buyPrice: number;
@@ -88,10 +88,13 @@ export const roomsApi = {
   remove: (id: string) => api(`${R}/invest/holdings/${enc(id)}`, { method: "DELETE" }),
 };
 
+/** Older entries can be on symbols Tudumm no longer covers. */
+const covered = <X extends { symbol: string }>(list: X[]): X[] => list.filter((x) => isCovered(x.symbol));
+
 /** Keyed by user, so signing in or out never shows someone else's room. Waits for the session check. */
-function useRoom<T>(room: "trade" | "invest", refreshMs: number) {
+function useRoom<T>(room: "trade" | "invest", refreshMs: number, clean: (d: T) => T) {
   const s = useSession();
-  return useApi<T>(s.status === "unknown" ? null : `me:rooms:${room}:${s.me?.user.id ?? "guest"}`, () => api<T>(`${R}/${room}`), { refreshMs });
+  return useApi<T>(s.status === "unknown" ? null : `me:rooms:${room}:${s.me?.user.id ?? "guest"}`, () => api<T>(`${R}/${room}`).then(clean), { refreshMs });
 }
-export const useTradeRoom = () => useRoom<TradeRoomData>("trade", 30_000);
-export const useInvestRoom = () => useRoom<InvestRoomData>("invest", 60_000);
+export const useTradeRoom = () => useRoom<TradeRoomData>("trade", 30_000, (d) => ({ ...d, open: covered(d.open), closed: covered(d.closed) }));
+export const useInvestRoom = () => useRoom<InvestRoomData>("invest", 60_000, (d) => ({ ...d, ideas: covered(d.ideas), holdings: covered(d.holdings) }));

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowLeftRight, ArrowUpRight, Globe2, Search, ShieldCheck, Sprout, Star, UserRound } from "lucide-react";
+import { Activity, ArrowLeftRight, ArrowUpRight, LayoutGrid, Search, ShieldCheck, Sprout, Star, UserRound } from "lucide-react";
 import { LogoMark, Wordmark } from "../../components/Logo";
 import { CommandPalette } from "../../components/CommandPalette";
 import { Onboarding } from "../../components/Onboarding";
@@ -17,7 +17,7 @@ const NAV: { to: string; label: string; short?: string; icon: typeof Activity; e
   { to: "/app", label: "Signals", icon: Activity, end: true },
   { to: "/app/trade", label: "Trade room", short: "Trade", icon: ArrowLeftRight, end: false },
   { to: "/app/invest", label: "Invest room", short: "Invest", icon: Sprout, end: false },
-  { to: "/app/markets", label: "Markets", icon: Globe2, end: false },
+  { to: "/app/markets", label: "Market", icon: LayoutGrid, end: false },
   { to: "/app/proof", label: "Proof", icon: ShieldCheck, end: false },
   { to: "/app/profile", label: "Profile", icon: UserRound, end: false },
 ];
@@ -89,10 +89,8 @@ export function AppShell() {
             <span className="top__search-text">Search symbols, names, aliases…</span>
             <kbd className="kbd">{isMac ? "⌘K" : "Ctrl K"}</kbd>
           </button>
-          <div className="top__clocks" aria-label="Market sessions">
-            <SessionChip k="NSE" />
-            <SessionChip k="NYSE" />
-            <SessionChip k="CRYPTO" />
+          <div className="top__clocks" aria-label="Market session">
+            <SessionChip />
           </div>
           <div className="top__right">
             <EngineTag className="top__engine" />
@@ -139,7 +137,7 @@ export function AppShell() {
       </nav>
 
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
-      {showOnboarding && <Onboarding initialStep={profile.onboarded && consentDue ? 3 : fromPersona ? 1 : 0} onDone={() => undefined} />}
+      {showOnboarding && <Onboarding initialStep={profile.onboarded && consentDue ? 2 : fromPersona ? 1 : 0} onDone={() => undefined} />}
       <Toaster />
     </div>
   );

@@ -11,8 +11,6 @@ import * as v from "../lib/validate";
 import type { Ctx, RouteDef } from "../api/context";
 import { param, requireAnalyst } from "../api/context";
 import { AGREE, LAYER_IDS, type Candle, type LayerId } from "../engine/types";
-import { fetchKlines } from "../data/binance";
-import { fetchBybitKlines } from "../data/bybit";
 import { ANALYST_STRATEGY, CallError, MAX_BARS, MIN_AGREE, publishAnalystCall, type AnalystCall } from "../market/analyst";
 import { BY_SYMBOL } from "../market/instruments";
 import { dispatchOutbox } from "../market/outbox";
@@ -183,20 +181,6 @@ function parseCall(body: Record<string, unknown>, def: InstrumentDef): AnalystCa
   };
 }
 
-/** Crypto bars come straight from the venue so the forming bar's range is current. */
-async function freshBars(def: InstrumentDef): Promise<Candle[] | undefined> {
-  if (def.source !== "binance") return undefined;
-  try {
-    return await fetchKlines(def.dataSymbol, "4h", 3);
-  } catch {
-    try {
-      return await fetchBybitKlines(def.dataSymbol, "4H", 3);
-    } catch {
-      return []; // both venues refused us: stored bars miss the last minutes, so skip the current bar instead
-    }
-  }
-}
-
 async function publish(c: Ctx): Promise<Response> {
   const a = requireAnalyst(c);
   const body = await readJsonObject(c.req);
@@ -204,7 +188,7 @@ async function publish(c: Ctx): Promise<Response> {
   const call = parseCall(body, def);
   const draftId = body.draftId === undefined || body.draftId === null ? null : v.uuid(body.draftId, "draftId");
   const db = d1Db(c.env.DB);
-  const [requireApproval, bars] = await Promise.all([readFlag(db, "require_signal_approval", false), freshBars(def)]);
+  const requireApproval = await readFlag(db, "require_signal_approval", false);
   let out: Awaited<ReturnType<typeof publishAnalystCall>>;
   try {
     out = await publishAnalystCall(db, {
@@ -213,7 +197,6 @@ async function publish(c: Ctx): Promise<Response> {
       analyst: { id: a.id, name: a.name, regNo: a.regNo },
       now: new Date(),
       requireApproval,
-      bars,
       extra: (id) => [
         ...(draftId ? [stmt("DELETE FROM analyst_drafts WHERE id = ? AND analyst_id = ?", draftId, a.id)] : []),
         stmt(

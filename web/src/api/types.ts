@@ -26,7 +26,6 @@ export interface Announcement {
 export interface PlanDef {
   id: "free" | "pro" | "elite";
   name: string;
-  priceUsdCents: number;
   priceInrPaise: number;
   features: string[];
   limits?: { alerts: number };
@@ -62,7 +61,7 @@ export interface ServerProfile {
   persona: "intraday" | "swing" | "options" | "investor";
   markets: string[];
   capital: number;
-  currency: "INR" | "USD" | "EUR" | "USDT" | "JPY";
+  currency: string;
   riskPct: number;
   onboarded: boolean;
   updatedAt: string | null;

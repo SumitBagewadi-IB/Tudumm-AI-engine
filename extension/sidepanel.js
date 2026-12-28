@@ -1,7 +1,6 @@
-// Side panel: "This page" (follows the active tab), "Feed" (all signals with
-// market filters), "Watchlist" (with the Tudumm account link that syncs it),
+// Side panel: "This page" (follows the active tab), "Feed" (all signals), "Watchlist" (with the Tudumm account link that syncs it),
 // and a detail view with sizer.
-// Data: live universe + Binance ticks (lib/live.js); an explicit offline state
+// Data: live universe (lib/live.js); an explicit offline state
 // with a retry when it can't load.
 import { formatR, formatPct } from "./lib/engine.js";
 import { createDataSession } from "./lib/live.js";
@@ -18,12 +17,10 @@ const live = UI.createLive();
 let data = null;
 let engine = null;
 let acctPanel = null;
-let tickStatus = "off";
 let settings = null;
 let watch = [];
 let tab = "page"; // page | feed | watch
 let detail = null; // symbol shown in detail view (feed / watchlist)
-let market = "ALL";
 let pageDet = null;
 let components = [];
 let unsubscribe = null;
@@ -45,7 +42,7 @@ function renderTabs() {
   const defs = [
     ["page", "This page", pageDet && pageDet.symbol ? h("i", { class: "live-dot", "aria-hidden": "true" }) : null],
     ["feed", "Feed", h("span", { class: "count" }, String(engine ? engine.instruments.length : 0))],
-    ["watch", "Watchlist", h("span", { class: "count" }, String(watch.length))],
+    ["watch", "Watchlist", h("span", { class: "count" }, String(coveredWatch().length))],
   ];
   $tabs.replaceChildren(
     ...defs.map(([id, label, extra]) =>
@@ -97,6 +94,8 @@ function mount(list) {
 
 // ----------------------------------------------------------------- helpers --
 
+/** Starred symbols Tudumm still covers; older ones are left out. */
+const coveredWatch = () => watch.filter((s) => engine && engine.get(s));
 const statusOf = (s, now) => engine.signalState(s, now).status;
 
 function hostOf(url) {
@@ -163,7 +162,7 @@ function viewPage(list) {
         head,
         UI.emptyState({
           title: `${d.ticker} isn't covered yet`,
-          body: `Tudumm covers ${engine.instruments.length} instruments across six markets. The feed shows every one of them.`,
+          body: `Tudumm covers NIFTY, BANKNIFTY and selected NSE stocks. The feed shows all ${engine.instruments.length}.`,
           actions: [UI.button("Browse the feed", { kind: "primary", small: true, onClick: () => setTab("feed") })],
         }),
       ),
@@ -186,20 +185,9 @@ function viewPage(list) {
 }
 
 function viewFeed(list, revealed = []) {
-  const counts = { ALL: engine.instruments.length };
-  for (const i of engine.instruments) counts[i.market] = (counts[i.market] || 0) + 1;
-  const chips = [{ id: "ALL", label: "All" }, ...engine.markets].map((m) =>
-    h(
-      "button",
-      { type: "button", class: "fchip", "aria-pressed": market === m.id ? "true" : "false", onclick: () => { market = m.id; render(); } },
-      m.id === "ALL" ? "All" : m.label === "United States" ? "US" : m.label,
-      h("span", { class: "n" }, String(counts[m.id] || 0)),
-    ),
-  );
   const now = Date.now();
-  const inMarket = engine.instruments.filter((i) => market === "ALL" || i.market === market);
-  const liveSigs = inMarket.filter((i) => ["active", "pending", "t1_hit"].includes(statusOf(i.symbol, now))).sort((a, b) => b.signal.confidence - a.signal.confidence);
-  const sits = inMarket.filter((i) => i.signal.status === "sit_out");
+  const liveSigs = engine.instruments.filter((i) => ["active", "pending", "t1_hit"].includes(statusOf(i.symbol, now))).sort((a, b) => b.signal.confidence - a.signal.confidence);
+  const sits = engine.instruments.filter((i) => i.signal.status === "sit_out");
   let idx = 0;
   const rowsFor = (arr) =>
     arr.map((i) => {
@@ -210,7 +198,6 @@ function viewFeed(list, revealed = []) {
     });
   const animate = !revealed.length;
   return [
-    h("div", { class: "filters", role: "group", "aria-label": "Filter by market" }, chips),
     liveMeta(),
     liveSigs.length
       ? h(
@@ -228,7 +215,6 @@ function viewFeed(list, revealed = []) {
           h("div", { class: `rows${animate ? " stagger" : ""}` }, rowsFor(sits)),
         )
       : null,
-    !liveSigs.length && !sits.length ? UI.emptyState({ icon: false, title: "Nothing in this market", body: "Pick another market above." }) : null,
     ledgerPanel(),
     UI.disclaimer(),
   ];
@@ -238,13 +224,10 @@ function viewFeed(list, revealed = []) {
 function liveMeta() {
   const p = data.payload;
   const at = p && p.fetchedAt ? new Date(p.fetchedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—";
-  const ticks =
-    tickStatus === "live" ? "streaming live" : tickStatus === "retrying" ? "live stream reconnecting" : tickStatus === "paused" ? "live stream paused while hidden" : tickStatus === "connecting" ? "connecting to the live stream" : null;
   return h(
     "p",
     { class: "feed-meta mono", id: "feed-meta" },
     `Signals and prices refreshed ${at} · every 60 s`,
-    ticks ? ` · crypto + PAXG ${ticks}` : "",
     p && p.stale ? " · last refresh failed, showing the previous data" : "",
   );
 }
@@ -266,7 +249,7 @@ function ledgerPanel() {
       kpi("Expectancy", judged ? formatR(st.expectancy) : "—"),
     ),
     st.tooFew ? h("p", { class: "ledger-head", style: { margin: 0 } }, `${st.count} closed call${st.count === 1 ? "" : "s"} — too few to judge. Win rate and expectancy show from 30.`) : null,
-    h("p", { class: "ledger-head", style: { margin: 0 } }, `Hash-chained (SHA-256) · ${st.entries} entries · head ${st.head ? st.head.slice(0, 12) : "—"}…`),
+    h("p", { class: "ledger-head", style: { margin: 0 } }, `Hash-chained (SHA-256) · ${st.entries} entries for Indian markets · chain head ${st.head ? st.head.slice(0, 12) : "—"}…`),
     UI.button("Verify the chain in the terminal", { small: true, icon: "↗", onClick: () => P.openTerminal(null, "/app/proof") }),
   );
 }
@@ -282,7 +265,7 @@ function accountBlock() {
 }
 
 function viewWatch(list) {
-  const items = watch.filter((s) => engine.get(s));
+  const items = coveredWatch();
   const linked = !!(acctPanel && acctPanel.state && acctPanel.state.linked);
   if (!items.length) {
     return [
@@ -307,7 +290,6 @@ function viewWatch(list) {
       h("div", { class: "section-head" }, h("span", { class: "eyebrow" }, "Watchlist"), h("span", { class: "eyebrow-aux mono" }, `${items.length} starred`)),
       h("div", { class: "rows stagger" }, rows),
     ),
-    watch.length > items.length ? h("p", { class: "feed-meta" }, `${watch.length - items.length} more starred in your account aren't covered by this data set.`) : null,
     accountBlock(),
     UI.disclaimer(),
   ];
@@ -320,7 +302,7 @@ function viewDetail(list) {
       "div",
       { class: "detail-bar" },
       h("button", { type: "button", class: "btn btn--ghost btn--sm", onclick: closeDetail, "aria-label": `Back to ${tab === "watch" ? "watchlist" : "feed"}` }, UI.iconBack(), tab === "watch" ? "Watchlist" : "Feed"),
-      h("span", { class: "eyebrow" }, `${inst.exchange} · ${inst.market}`),
+      h("span", { class: "eyebrow" }, inst.exchange),
     ),
     ...detailBlock(detail, list),
     UI.disclaimer(),
@@ -389,11 +371,6 @@ async function init() {
       if (!engine) return renderOffline();
       if (!booted) return ready();
       if (modeChanged || UI.isLive()) render({ keepScroll: true });
-    },
-    onTickStatus: (s) => {
-      tickStatus = s;
-      const el = document.getElementById("feed-meta");
-      if (el && engine && engine.live) el.replaceWith(liveMeta());
     },
   });
   try {

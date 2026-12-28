@@ -3,7 +3,6 @@
 import type { BuildUpClass, Candle } from "../engine/types";
 import type { ChainRow, OptionLeg } from "../engine/options";
 import { BUILDUP_EXPLAIN, BUILDUP_LABEL, classifyBuildUp, ivAtm, ladder, maxPain, oiWalls, pcrOI, pcrVolume, skew, toRows } from "../engine/options";
-import { bookImbalance } from "../engine/orderbook";
 import { percentileRank, roundTo } from "../engine/util";
 import type { SourceId } from "./types";
 
@@ -47,7 +46,7 @@ export interface ChainSnapshot {
   futures: { nearExpiry: string; close: number; prevClose: number; oi: number; oiChange: number } | null;
   lotSize: number | null;
   lotNote: string;
-  convention: "india" | "us";
+  convention: "india";
   notes: string[];
   source: SourceId;
   asOf: string;
@@ -67,7 +66,7 @@ export interface ChainSnapshot {
 /**
  * Build the compact chain snapshot from the available legs of one expiry. Callers with partial
  * contract coverage must withhold aggregates that imply a complete expiry. `prev` (yesterday's
- * snapshot) supplies ΔOI when the provider doesn't (Cboe) and the IV history used for IV rank.
+ * snapshot) supplies the IV history used for IV rank.
  */
 export function buildChainSnapshot(a: {
   symbol: string;
@@ -77,7 +76,7 @@ export function buildChainSnapshot(a: {
   dte: number;
   tradeDate: string;
   legs: OptionLeg[];
-  convention: "india" | "us";
+  convention: "india";
   source: SourceId;
   asOf: string;
   lotSize: number | null;
@@ -88,20 +87,6 @@ export function buildChainSnapshot(a: {
   const all = toRows(a.legs);
   const lad = ladder(all, a.spot, 15);
   const notes: string[] = [];
-  // ΔOI from the previous snapshot when the source doesn't report it (same expiry only)
-  const prevRows = a.prev && a.prev.expiry === a.expiry ? new Map(a.prev.rows.map((r) => [r.strike, r])) : null;
-  if (a.convention === "us") {
-    if (prevRows) {
-      for (const r of lad) {
-        const p = prevRows.get(r.strike);
-        if (p) {
-          r.callDOI = r.callOI - p.callOI;
-          r.putDOI = r.putOI - p.putOI;
-        }
-      }
-      notes.push(`ΔOI is versus the previous runner snapshot (${a.prev?.tradeDate ?? "earlier"}).`);
-    } else notes.push("ΔOI appears after the second daily snapshot of this expiry (Cboe doesn't publish OI change).");
-  }
   const steps = lad.slice(1).map((r, i) => roundTo(r.strike - (lad[i] as ChainRow).strike, 4));
   const step = steps.length ? (steps.sort((x, y) => x - y)[steps.length >> 1] ?? null) : null;
   const walls = oiWalls(lad, a.spot);
@@ -144,88 +129,11 @@ export function buildChainSnapshot(a: {
     buildUp: fut ? buildUpOf(fut.priceChangePct, fut.oiChangePct, "futures OI, all expiries (NSE F&O bhavcopy)") : null,
     futures: fut ? { nearExpiry: fut.nearExpiry, close: fut.close, prevClose: fut.prevClose, oi: fut.oi, oiChange: fut.oiChange } : null,
     lotSize: a.lotSize,
-    lotNote:
-      a.convention === "india"
-        ? `OI in contracts${a.lotSize ? `; current lot size ${a.lotSize}` : ""}. Lot sizes are revised periodically by NSE.`
-        : "OI in contracts (100 shares each).",
+    lotNote: `OI in contracts${a.lotSize ? `; current lot size ${a.lotSize}` : ""}. Lot sizes are revised periodically by NSE.`,
     convention: a.convention,
     notes,
     source: a.source,
     asOf: a.asOf,
-  };
-}
-
-/* ---------------- crypto perp ---------------- */
-export interface PerpSnapshot {
-  kind: "perp";
-  symbol: string;
-  venue: string;
-  markPrice: number | null;
-  indexPrice: number | null;
-  premiumPct: number | null;
-  fundingRate: number | null; // fraction per interval
-  fundingPct: number | null; // percent per interval
-  fundingIntervalHours: number;
-  fundingAnnualizedPct: number | null;
-  nextFundingTime: string | null;
-  openInterest: { contracts: number | null; usd: number | null; change24hPct: number | null; window: string | null };
-  priceChange24hPct: number | null;
-  buildUp: BuildUp | null;
-  oiSamples: [number, number][]; // [unix sec, contracts], newest last, ≤ 100 (for OI change when only a spot value is available)
-  longShortRatio: null;
-  liquidations: null;
-  notes: string[];
-  source: SourceId;
-  asOf: string;
-}
-
-/** OI change over ~24h from our own samples (Bybit fallback path). */
-export function oiChangeFromSamples(samples: [number, number][], nowSec: number): { pct: number | null; window: string | null } {
-  const cur = samples[samples.length - 1];
-  if (!cur) return { pct: null, window: null };
-  const target = nowSec - 86400;
-  let best: [number, number] | null = null;
-  for (const s of samples) if (s[0] <= target + 1800 && (!best || Math.abs(s[0] - target) < Math.abs(best[0] - target))) best = s;
-  if (!best) {
-    const first = samples[0] as [number, number];
-    if (cur[0] - first[0] < 3600) return { pct: null, window: null };
-    best = first;
-  }
-  if (!(best[1] > 0)) return { pct: null, window: null };
-  const hours = Math.round((cur[0] - best[0]) / 3600);
-  return { pct: roundTo(((cur[1] - best[1]) / best[1]) * 100, 2), window: `${hours}h` };
-}
-
-/* ---------------- depth ---------------- */
-export interface DepthSnapshot {
-  symbol: string;
-  venue: string;
-  bids: [number, number][];
-  asks: [number, number][];
-  mid: number;
-  spread: number;
-  spreadBps: number;
-  imbalance: number;
-  bidAskRatio: number | null;
-  bandPct: number;
-  asOf: string;
-}
-
-export function buildDepthSnapshot(symbol: string, venue: string, bids: [number, number][], asks: [number, number][], asOf: string, keep = 25): DepthSnapshot | null {
-  const im = bookImbalance(bids, asks, 1);
-  if (!im) return null;
-  return {
-    symbol,
-    venue,
-    bids: bids.slice(0, keep),
-    asks: asks.slice(0, keep),
-    mid: im.mid,
-    spread: im.spread,
-    spreadBps: roundTo(im.spreadBps, 2),
-    imbalance: roundTo(im.imbalance, 4),
-    bidAskRatio: im.ratio === null ? null : roundTo(im.ratio, 3),
-    bandPct: 1,
-    asOf,
   };
 }
 
@@ -242,23 +150,13 @@ export interface IndexFundSnapshot {
   asOf: string;
 }
 
-export interface FngSnapshot {
-  points: { value: number; label: string; t: number }[]; // newest first
-  asOf: string;
-}
-
 export interface VixHistorySnapshot {
   label: string;
   history: [string, number][]; // oldest first, ≤ 260
   asOf: string;
 }
 
-export interface UsdSnapshot {
-  eurusdChange20dPct: number;
-  asOf: string;
-}
-
-/** Benchmark trend for the context layer (SPY / NIFTY), from daily bars. */
+/** Benchmark trend for the context layer (NIFTY), from daily bars. */
 export function benchmarkTrend(symbol: string, bars: Candle[]): { symbol: string; aboveEma200: boolean; ema50Rising: boolean } | null {
   if (bars.length < 210) return null;
   const closes = bars.map((b) => b.c);

@@ -21,16 +21,15 @@ import { entryMid } from "../engine/universe";
 import type { Bar } from "../api/market";
 import { C, EntryBand } from "./PriceChart";
 
-export const TF_SECONDS: Record<string, number> = { "15m": 900, "1H": 3600, "4H": 14400, "1D": 86400, "1W": 604800 };
+export const TF_SECONDS: Record<string, number> = { "15m": 900, "1D": 86400, "1W": 604800 };
 
 /**
- * Chart of real bars from GET /api/v1/market/candles. Close-only sources (ECB FX) draw a line.
- * For real-time instruments the last bar follows the Binance stream; nothing is simulated.
+ * Chart of real bars from GET /api/v1/market/candles.
+ * For real-time instruments the last bar follows the live price; nothing is simulated.
  */
 export function LiveChart({
   inst,
   bars,
-  line,
   tfSec,
   tickable,
   showEma,
@@ -40,7 +39,6 @@ export function LiveChart({
 }: {
   inst: Instrument;
   bars: Bar[];
-  line: boolean;
   tfSec: number;
   tickable: boolean;
   showEma: boolean;
@@ -50,7 +48,7 @@ export function LiveChart({
 }) {
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
-  const main = useRef<ISeriesApi<"Candlestick"> | ISeriesApi<"Line"> | null>(null);
+  const main = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const vol = useRef<ISeriesApi<"Histogram"> | null>(null);
   const e20 = useRef<ISeriesApi<"Line"> | null>(null);
   const e50 = useRef<ISeriesApi<"Line"> | null>(null);
@@ -66,7 +64,7 @@ export function LiveChart({
     const m = main.current;
     profileLines.current.forEach((priceLine) => m?.removePriceLine(priceLine));
     profileLines.current = [];
-    if (!c || !m || line || !showProfileRef.current || !data.current.length) return;
+    if (!c || !m || !showProfileRef.current || !data.current.length) return;
     const range = c.timeScale().getVisibleLogicalRange();
     const from = range ? Math.max(0, Math.floor(range.from)) : Math.max(0, data.current.length - 130);
     const to = range ? Math.min(data.current.length - 1, Math.ceil(range.to)) : data.current.length - 1;
@@ -80,12 +78,11 @@ export function LiveChart({
     add(profile.val, C.short, "VAL*");
   };
 
-  // create once per instrument / series kind
+  // create once per instrument and timeframe
   useEffect(() => {
     if (!el.current) return;
     const host = el.current;
     const s = inst.signal;
-    const loc = inst.currency === "INR" ? "en-IN" : "en-US";
     const c = createChart(host, {
       autoSize: false,
       width: host.clientWidth || 1,
@@ -105,7 +102,7 @@ export function LiveChart({
         vertLine: { color: "#4a5263", labelBackgroundColor: "#20252E" },
         horzLine: { color: "#4a5263", labelBackgroundColor: "#20252E" },
       },
-      localization: { priceFormatter: (p: number) => p.toLocaleString(loc, { minimumFractionDigits: inst.decimals, maximumFractionDigits: inst.decimals }) },
+      localization: { priceFormatter: (p: number) => p.toLocaleString("en-IN", { minimumFractionDigits: inst.decimals, maximumFractionDigits: inst.decimals }) },
     });
     let lastWidth = host.clientWidth || 1;
     let lastHeight = host.clientHeight || 1;
@@ -125,24 +122,19 @@ export function LiveChart({
       if (!res || !lvls.length) return res;
       return { ...res, priceRange: { minValue: Math.min(res.priceRange.minValue, ...lvls), maxValue: Math.max(res.priceRange.maxValue, ...lvls) } };
     };
-    const m = line
-      ? c.addSeries(LineSeries, { color: "#EEEAE0", lineWidth: 2, priceLineColor: "#EEEAE0", priceLineStyle: LineStyle.Dotted, autoscaleInfoProvider: autoscale })
-      : c.addSeries(CandlestickSeries, {
-          upColor: C.long,
-          downColor: C.short,
-          borderVisible: false,
-          wickUpColor: C.long,
-          wickDownColor: C.short,
-          priceLineColor: "#EEEAE0",
-          priceLineStyle: LineStyle.Dotted,
-          autoscaleInfoProvider: autoscale,
-        });
-    m.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: line ? 0.08 : 0.24 } });
-    if (!line) {
-      const vs = c.addSeries(HistogramSeries, { priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
-      c.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-      vol.current = vs;
-    }
+    const m = c.addSeries(CandlestickSeries, {
+      upColor: C.long,
+      downColor: C.short,
+      borderVisible: false,
+      wickUpColor: C.long,
+      wickDownColor: C.short,
+      priceLineColor: "#EEEAE0",
+      priceLineStyle: LineStyle.Dotted,
+      autoscaleInfoProvider: autoscale,
+    });
+    m.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.24 } });
+    vol.current = c.addSeries(HistogramSeries, { priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
+    c.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
     e20.current = c.addSeries(LineSeries, { color: C.ema20, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
     e50.current = c.addSeries(LineSeries, { color: C.ema50, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
     vwap.current = c.addSeries(LineSeries, { color: C.brand, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
@@ -162,13 +154,10 @@ export function LiveChart({
       lines.current = [];
       profileLines.current = [];
     };
-  }, [inst.symbol, line, tfSec]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [inst.symbol, tfSec]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pushBar = (b: Bar) => {
-    const m = main.current;
-    if (!m) return;
-    if (line) (m as ISeriesApi<"Line">).update({ time: b.t as UTCTimestamp, value: b.c });
-    else (m as ISeriesApi<"Candlestick">).update({ time: b.t as UTCTimestamp, open: b.o, high: b.h, low: b.l, close: b.c });
+    main.current?.update({ time: b.t as UTCTimestamp, open: b.o, high: b.h, low: b.l, close: b.c });
   };
   const emaTail = () => {
     const arr = data.current;
@@ -187,8 +176,7 @@ export function LiveChart({
     if (!m || !chart.current) return;
     const arr = bars.filter((b) => Number.isFinite(b.t) && Number.isFinite(b.c)).map((b) => ({ ...b }));
     data.current = arr;
-    if (line) (m as ISeriesApi<"Line">).setData(arr.map((k) => ({ time: k.t as UTCTimestamp, value: k.c })));
-    else (m as ISeriesApi<"Candlestick">).setData(arr.map((k) => ({ time: k.t as UTCTimestamp, open: k.o, high: k.h, low: k.l, close: k.c })));
+    m.setData(arr.map((k) => ({ time: k.t as UTCTimestamp, open: k.o, high: k.h, low: k.l, close: k.c })));
     vol.current?.setData(arr.map((k) => ({ time: k.t as UTCTimestamp, value: k.v ?? 0, color: k.c >= k.o ? "rgba(61, 214, 140, 0.32)" : "rgba(255, 92, 77, 0.32)" })));
     const closes = arr.map((k) => k.c);
     const toLine = (vals: number[]) => vals.map((v, i) => ({ time: arr[i].t as UTCTimestamp, value: v })).filter((p) => Number.isFinite(p.value));
@@ -202,9 +190,9 @@ export function LiveChart({
     if (arr.length > 0 && first) viewSet.current = { chart: chart.current, view };
     if (arr.length > 0 && first) chart.current.timeScale().setVisibleLogicalRange({ from: Math.max(-2, arr.length - 130), to: arr.length + 4 });
     refreshProfile();
-  }, [bars, line]);
+  }, [bars]);
 
-  // real-time: the last bar follows the stream (and rolls over when a new bar opens)
+  // real-time: the last bar follows the live price (and rolls over when a new bar opens)
   useEffect(() => {
     if (!tickable) return;
     const store = activeLive();
@@ -229,21 +217,21 @@ export function LiveChart({
       vwap.current?.setData(sessionVwap(arr).map((p) => ({ time: p.t as UTCTimestamp, value: p.value })));
       refreshProfile();
     });
-  }, [inst.symbol, tickable, tfSec, line]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [inst.symbol, tickable, tfSec]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     e20.current?.applyOptions({ visible: showEma });
     e50.current?.applyOptions({ visible: showEma });
-  }, [showEma, inst.symbol, line, tfSec]);
+  }, [showEma, inst.symbol, tfSec]);
 
   useEffect(() => {
     vwap.current?.applyOptions({ visible: showVwap && tfSec === 900 });
-  }, [showVwap, tfSec, inst.symbol, line]);
+  }, [showVwap, tfSec, inst.symbol]);
 
   useEffect(() => {
     showProfileRef.current = showProfile;
     refreshProfile();
-  }, [showProfile, bars, inst.symbol, line, tfSec]);
+  }, [showProfile, bars, inst.symbol, tfSec]);
 
   // signal levels
   useEffect(() => {
@@ -259,7 +247,7 @@ export function LiveChart({
     if (status === "t1_hit") add(entryMid(s), C.brand, "SL → BE", LineStyle.Solid);
     add(s.target1, C.long, "T1");
     add(s.target2, C.long, "T2");
-  }, [status, inst, line, tfSec]);
+  }, [status, inst, tfSec]);
 
   return <div ref={el} className="chart" />;
 }

@@ -1,5 +1,7 @@
 # Tudumm — Design Brief (design system + product rules)
 
+> **December 2026:** Tudumm covers Indian markets only (NIFTY, BANKNIFTY and six NSE stocks). Mentions of US, EU, crypto, FX or commodity markets below are history, not scope.
+
 ## Product
 Tudumm reads every layer of a market (price and structure, order flow, derivatives, fundamentals, context and sentiment) and turns it into clear trade setups with defined risk. Each setup gives the direction, entry zone, stop, T1/T2, R:R, a confidence score, a plain-language "why," and the condition that cancels it. Every call goes on a public, hash-chained ledger. Audience: sophisticated traders and investors worldwide (Indian F&O, US equities and options, crypto, FX, commodities, long-term investors) who distrust "90% accuracy" tip channels.
 

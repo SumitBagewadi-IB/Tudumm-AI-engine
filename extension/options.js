@@ -1,8 +1,8 @@
 // Options: Tudumm account link, web app URL (where live data comes from),
-// capital/currency/risk, chip master + per-site toggles.
+// capital/risk, chip master + per-site toggles.
 // Saved to chrome.storage.sync (preview: in-memory, mirrored to localStorage).
 // The account key never touches this page: the background owns it.
-import { DEFAULT_SETTINGS, mergeSettings, SITES, CAPITAL_CURRENCIES, safeWebUrl, webUrlProblem, terminalUrl, formatMoney } from "./lib/engine.js";
+import { DEFAULT_SETTINGS, mergeSettings, SITES, safeWebUrl, webUrlProblem, terminalUrl, formatMoney } from "./lib/engine.js";
 import { createAccountPanel } from "./lib/accountui.js";
 import * as P from "./lib/platform.js";
 import * as UI from "./lib/ui.js";
@@ -22,7 +22,6 @@ function validate(d) {
   if (!safeWebUrl(d.webUrl)) errors.webUrl = webUrlProblem(d.webUrl) || "Enter an https:// address, e.g. https://tudumm.in";
   if (!(Number(d.capital) > 0)) errors.capital = "Capital must be more than 0.";
   if (!(Number(d.riskPct) >= 0.05 && Number(d.riskPct) <= 10)) errors.riskPct = "Use between 0.05% and 10% per trade.";
-  if (!CAPITAL_CURRENCIES.includes(d.currency)) errors.currency = "Pick a currency.";
   return errors;
 }
 
@@ -32,9 +31,9 @@ let refs = {};
 
 function version() {
   try {
-    return globalThis.chrome?.runtime?.getManifest?.().version || "0.2.0";
+    return globalThis.chrome?.runtime?.getManifest?.().version || "0.2.1";
   } catch {
-    return "0.2.0";
+    return "0.2.1";
   }
 }
 
@@ -82,11 +81,6 @@ function build() {
     draft.capital = capital.value === "" ? "" : Number(capital.value);
     update();
   });
-  const currency = h("select", { name: "currency" }, CAPITAL_CURRENCIES.map((c) => h("option", { value: c, selected: c === draft.currency }, c)));
-  currency.addEventListener("change", () => {
-    draft.currency = currency.value;
-    update();
-  });
   const risk = h("input", { type: "number", class: "mono-in", name: "riskPct", min: "0.05", max: "10", step: "0.05", inputmode: "decimal", value: String(draft.riskPct) });
   risk.addEventListener("input", () => {
     draft.riskPct = risk.value === "" ? "" : Number(risk.value);
@@ -94,7 +88,6 @@ function build() {
   });
   refs.capital = capital;
   refs.riskPct = risk;
-  refs.currency = currency;
   const readout = h("div", { class: "readout", "aria-live": "polite" });
   refs.readout = readout;
 
@@ -156,7 +149,7 @@ function build() {
     section(
       "Position sizing",
       "Prefills the side panel's position sizer. You can still adjust it per trade there.",
-      h("div", { class: "ogrid" }, field("Capital", capital, null, "capital"), field("Currency", currency, null, "currency"), field("Risk per trade (%)", risk, null, "riskPct")),
+      h("div", { class: "ogrid" }, field("Capital (₹)", capital, null, "capital"), field("Risk per trade (%)", risk, null, "riskPct")),
       readout,
     ),
     section(
@@ -197,7 +190,7 @@ function setStatus(kind, text) {
 
 function update() {
   const errors = validate(draft);
-  for (const key of ["webUrl", "capital", "riskPct", "currency"]) {
+  for (const key of ["webUrl", "capital", "riskPct"]) {
     const err = refs[`err-${key}`];
     if (!err) continue;
     err.hidden = !errors[key];
@@ -230,9 +223,13 @@ function update() {
 }
 
 async function refreshWatch() {
-  const list = await P.getWatchlist();
+  // Stars for instruments Tudumm no longer covers are left out (when the list is known).
+  const data = await P.loadData().catch(() => null);
+  const known = data && data.universe ? new Set(data.universe.instruments.map((i) => i.symbol)) : null;
+  const all = await P.getWatchlist();
+  const list = known ? all.filter((s) => known.has(s)) : all;
   refs.watchInfo.textContent = list.length ? `Watchlist: ${list.length} instrument${list.length === 1 ? "" : "s"} (${list.join(", ")}).` : "Your watchlist is empty. Star signals in the side panel or popup.";
-  refs.clearWatch.disabled = !list.length;
+  refs.clearWatch.disabled = !all.length;
 }
 
 async function doSave(e) {

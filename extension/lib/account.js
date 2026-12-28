@@ -31,7 +31,7 @@ const SYNC_TTL_MS = 60_000;
 export const KEYS = Object.freeze({
   auth: "auth", // local: { token, origin, sessionId, expiresAt, linkedAt }   (secret)
   account: "account", // local: public account summary for the UI
-  watchlist: "watchlist", // local: ["BTCUSDT", …]
+  watchlist: "watchlist", // local: ["RELIANCE", …]
   tracked: "tracked", // local: [{ symbol, signalId|null }]
   linkDevice: "linkDevice", // session: { deviceToken, origin }   (secret, until claimed)
   linkState: "linkState", // session: { status, userCode, verifyUrl, expiresAt, interval, origin, error? }
@@ -85,7 +85,7 @@ function sanitizeSymbols(list) {
  * store: { get(area, keys) → obj, set(area, obj), remove(area, keys) } over "local" and "session".
  * getSettings() → { webUrl, … }.  openTab(url) opens a browser tab (background: chrome.tabs.create).
  */
-export function createAccountService({ fetchImpl = globalThis.fetch, store, getSettings, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), openTab = () => {} }) {
+export function createAccountService({ fetchImpl = globalThis.fetch, store, getSettings, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), openTab = () => {}, covered = async () => null }) {
   let caps = null; // { origin, at, value }
   let polling = false;
   let lastSync = 0;
@@ -331,6 +331,15 @@ export function createAccountService({ fetchImpl = globalThis.fetch, store, getS
     }
   }
 
+  /** Symbols Tudumm covers now, or null when that isn't known. Old stars for others aren't sent up. */
+  async function coveredSymbols() {
+    try {
+      return (await covered()) || null;
+    } catch {
+      return null;
+    }
+  }
+
   /** Pull /me, /watchlist and /tracked. On the first sync, local stars are merged up (union). */
   async function refresh({ force = false, firstSync = false } = {}) {
     const auth = await get1("local", KEYS.auth);
@@ -343,7 +352,8 @@ export function createAccountService({ fetchImpl = globalThis.fetch, store, getS
     if (firstSync && wl.ok) {
       const local = sanitizeSymbols(await get1("local", KEYS.watchlist));
       const server = sanitizeSymbols(wl.data && wl.data.symbols);
-      const extra = local.filter((s) => !server.includes(s));
+      const known = await coveredSymbols();
+      const extra = local.filter((s) => !server.includes(s) && (!known || known.includes(s)));
       if (extra.length) {
         const put = await authedFetch("/api/v1/watchlist", { method: "PUT", body: { symbols: [...server, ...extra].slice(0, 200) } });
         if (put.ok) wl = put;

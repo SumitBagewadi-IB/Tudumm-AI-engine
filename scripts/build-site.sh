@@ -12,10 +12,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SITE_URL="${SITE_URL:-https://tudumm.in}"
 case "$SITE_URL" in https://*) ;; *) echo "SITE_URL must start with https://" >&2; exit 1 ;; esac
 
-echo "▸ ledger + seed"
-node "$ROOT/scripts/verify-ledger.mjs"
-bash "$ROOT/scripts/sync-seed.sh"
-
 echo "▸ web build"
 cd "$ROOT/web"
 if [[ ! -d node_modules ]]; then npm ci --no-audit --no-fund; fi

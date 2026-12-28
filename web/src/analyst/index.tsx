@@ -221,7 +221,7 @@ function Picker({ items, value, onPick }: { items: DeskItem[]; value: string | n
               <span className="t3 an-pick__n">{i.name}</span>
             </span>
             <span className="an-pick__r">
-              <span className="mono">{i.price === null ? "no price" : i.price.toLocaleString("en-US", { minimumFractionDigits: Math.min(i.decimals, 2), maximumFractionDigits: i.decimals })}</span>
+              <span className="mono">{i.price === null ? "no price" : i.price.toLocaleString("en-IN", { minimumFractionDigits: Math.min(i.decimals, 2), maximumFractionDigits: i.decimals })}</span>
               {i.openCall ? <Pill tone="info">{i.openCall.mine ? "your call open" : `${i.openCall.by} call open`}</Pill> : i.paused ? <Pill tone="warn">paused</Pill> : i.price === null ? null : i.stale ? <Pill tone="warn">old price</Pill> : <Pill tone="ok">available</Pill>}
             </span>
           </button>

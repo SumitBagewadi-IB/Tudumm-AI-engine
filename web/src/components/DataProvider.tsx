@@ -1,16 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EMPTY_UNIVERSE, setDataset } from "../engine/universe";
-import { LiveStore, setActiveLive, activeLive } from "../engine/live";
-import type { Instrument } from "../engine/types";
+import { LiveStore, setActiveLive } from "../engine/live";
 import { marketApi, normalizeUniverse, type UnavailableInstrument } from "../api/market";
 import { ApiError } from "../api/client";
 import { useConfig } from "../api/config";
 import { toast } from "./ui";
 
 /**
- * Live market data for the whole app: GET /api/v1/market/universe, polled every 5 s while the tab is visible (60 s hidden), plus the
- * Binance public stream for crypto and the PAXG gold proxy. There is no fallback dataset: until
- * the API answers (or while it can't), `phase` is "loading" / "unavailable" and the UI says so.
+ * Live market data for the whole app: GET /api/v1/market/universe, polled every 5 s while the tab is visible
+ * (60 s hidden). There is no fallback dataset: until the API answers (or while it can't), `phase` is "loading" / "unavailable" and the UI says so.
  */
 export interface DataState {
   phase: "loading" | "ready" | "unavailable";
@@ -45,13 +43,6 @@ const POLL_VISIBLE_MS = 5_000;
 const POLL_HIDDEN_MS = 60_000;
 const pollMs = () => (typeof document !== "undefined" && document.visibilityState === "hidden" ? POLL_HIDDEN_MS : POLL_VISIBLE_MS);
 
-/** Binance spot stream symbol for a live instrument (crypto + the PAXG gold proxy). */
-export function binanceStreamSymbol(inst: Instrument): string | null {
-  if (inst.symbol === "XAUUSD") return "PAXGUSDT";
-  if (inst.source === "binance" || (inst.assetClass === "crypto" && inst.freshness === "realtime")) return inst.symbol;
-  return null;
-}
-
 async function fetchUniverse() {
   const ctrl = new AbortController();
   const t = window.setTimeout(() => ctrl.abort(), 10_000);
@@ -69,14 +60,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const liveFlagOff = cfg.status === "ready" && cfg.config?.capabilities.liveData === false;
   const [state, setState] = useState<Core>({ phase: "loading", reason: null, unavailable: [], lastPollAt: null, stale: false, nextRetryAt: null });
   const storeRef = useRef<LiveStore | null>(null);
-  const streamed = useRef<Set<string>>(new Set());
   const retryNotBefore = useRef(0);
   const [nonce, setNonce] = useState(0);
   const retry = useCallback(() => {
     retryNotBefore.current = 0;
     setNonce((n) => n + 1);
   }, []);
-  const [streamKey, setStreamKey] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -86,7 +75,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
       storeRef.current = null;
       setDataset(EMPTY_UNIVERSE);
       setActiveLive(new LiveStore([]));
-      setStreamKey("");
       return reason;
     };
     const schedule = (ms: number) => {
@@ -121,21 +109,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
           return;
         }
         const insts = u.universe.instruments;
-        const streamSet = new Set(insts.filter((i) => binanceStreamSymbol(i)).map((i) => i.symbol));
-        streamed.current = streamSet;
         setDataset(u.universe);
         if (!storeRef.current) {
           const store = new LiveStore(insts);
           storeRef.current = store;
           setActiveLive(store);
         } else {
-          const fresh = storeRef.current.applyUniverse(insts, streamSet);
+          const fresh = storeRef.current.applyUniverse(insts);
           for (const f of fresh.slice(0, 3)) {
             const s = f.inst.signal as { direction?: string };
             toast(`New signal: ${f.symbol} ${s.direction === "SHORT" ? "▼ SHORT" : "▲ LONG"}`);
           }
         }
-        setStreamKey([...streamSet].sort().join(","));
         setState({ phase: "ready", reason: null, unavailable: u.unavailable, lastPollAt: Date.now(), stale: false, nextRetryAt: schedule(pollMs()) ?? null });
       } catch (err) {
         if (!alive) return;
@@ -185,100 +170,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [liveFlagOff, nonce]);
-
-  // Binance public stream for crypto + PAXG, closed while the tab is hidden
-  useEffect(() => {
-    const store = storeRef.current;
-    if (!store || !streamKey) return;
-    const map = new Map<string, string>(); // stream symbol -> our symbol
-    for (const sym of streamed.current) {
-      const inst = store.instrument(sym);
-      const ss = inst ? binanceStreamSymbol(inst) : null;
-      if (ss) map.set(ss.toLowerCase(), sym);
-    }
-    if (!map.size) return;
-    let ws: WebSocket | null = null;
-    let backoff = 1000;
-    let retryT = 0;
-    let lastMsg = 0;
-    const url = `wss://data-stream.binance.vision/stream?streams=${[...map.keys()].map((s) => `${s}@miniTicker`).join("/")}`;
-    const open = () => {
-      if (document.visibilityState === "hidden" || ws) return;
-      try {
-        ws = new WebSocket(url);
-      } catch {
-        schedule();
-        return;
-      }
-      const sock = ws;
-      lastMsg = Date.now();
-      sock.onopen = () => {
-        backoff = 1000;
-        lastMsg = Date.now();
-      };
-      sock.onmessage = (ev) => {
-        if (ws !== sock) return;
-        lastMsg = Date.now();
-        try {
-          const msg = JSON.parse(String(ev.data)) as { data?: { s?: string; c?: string; E?: number } };
-          const d = msg.data;
-          if (!d?.s || !d.c) return;
-          const sym = map.get(d.s.toLowerCase());
-          const px = Number(d.c);
-          if (sym && Number.isFinite(px)) activeLive().pushPrice(sym, px, d.E ?? Date.now());
-        } catch {
-          /* ignore malformed frames */
-        }
-      };
-      sock.onclose = () => {
-        if (ws !== sock) return; // an older socket we already replaced or closed
-        ws = null;
-        schedule();
-      };
-      sock.onerror = () => {
-        try {
-          sock.close();
-        } catch {
-          /* ignore */
-        }
-      };
-    };
-    // open but silent (sleep, network change), or stuck connecting: start again
-    const watchdog = window.setInterval(() => {
-      if (!ws || Date.now() - lastMsg < 45_000) return;
-      const dead = ws;
-      ws = null;
-      try {
-        dead.close();
-      } catch {
-        /* ignore */
-      }
-      schedule();
-    }, 10_000);
-    const schedule = () => {
-      window.clearTimeout(retryT);
-      retryT = window.setTimeout(open, backoff);
-      backoff = Math.min(30_000, backoff * 2);
-    };
-    const close = () => {
-      window.clearTimeout(retryT);
-      const old = ws;
-      ws = null;
-      try {
-        old?.close();
-      } catch {
-        /* ignore */
-      }
-    };
-    const onVis = () => (document.visibilityState === "hidden" ? close() : open());
-    document.addEventListener("visibilitychange", onVis);
-    open();
-    return () => {
-      document.removeEventListener("visibilitychange", onVis);
-      window.clearInterval(watchdog);
-      close();
-    };
-  }, [streamKey]);
 
   const value = useMemo<DataState>(() => ({ ...state, retry }), [state, retry]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

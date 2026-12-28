@@ -1,4 +1,5 @@
-// Transactional email via the Resend HTTP API — only when RESEND_API_KEY and EMAIL_FROM exist.
+// Transactional email: Cloudflare Email Sending (the EMAIL binding) first, the Resend HTTP API as the
+// fallback. Nothing is sent until EMAIL_FROM is set; setting it also turns off on-screen sign-in codes.
 // Every function reports failure by return value; nothing here throws or logs addresses.
 import type { Env } from "../env";
 import { logError } from "./log";
@@ -10,8 +11,10 @@ export interface EmailMessage {
   html?: string;
 }
 
-export function emailConfigured(env: Pick<Env, "RESEND_API_KEY" | "EMAIL_FROM">): boolean {
-  return !!(env.RESEND_API_KEY && env.EMAIL_FROM);
+type MailEnv = Pick<Env, "EMAIL" | "RESEND_API_KEY" | "EMAIL_FROM">;
+
+export function emailConfigured(env: MailEnv): boolean {
+  return !!(env.EMAIL_FROM && (env.EMAIL || env.RESEND_API_KEY));
 }
 
 export function escapeHtml(s: string): string {
@@ -29,8 +32,25 @@ function payload(env: Pick<Env, "EMAIL_FROM">, m: EmailMessage) {
   return { from: env.EMAIL_FROM, to: [m.to], subject: m.subject, text: m.text, html: m.html ?? simpleHtml(m.text) };
 }
 
-export async function sendEmail(env: Pick<Env, "RESEND_API_KEY" | "EMAIL_FROM">, m: EmailMessage): Promise<boolean> {
+/** One message through the Cloudflare binding. False when there's no binding or Cloudflare refuses it. */
+async function viaCloudflare(env: MailEnv, m: EmailMessage): Promise<boolean> {
+  if (!env.EMAIL || !env.EMAIL_FROM) return false;
+  try {
+    const named = /^\s*(.*?)\s*<([^<>\s]+)>\s*$/.exec(env.EMAIL_FROM); // "Tudumm <hello@tudumm.in>"
+    const from = named ? { name: named[1] as string, email: named[2] as string } : env.EMAIL_FROM;
+    await env.EMAIL.send({ from, to: m.to, subject: m.subject, text: m.text, html: m.html ?? simpleHtml(m.text) });
+    return true;
+  } catch (err) {
+    // log the code only: the message can contain the address
+    logError("email.cloudflare", new Error(String((err as { code?: unknown } | null)?.code ?? "send failed").slice(0, 80)));
+    return false;
+  }
+}
+
+export async function sendEmail(env: MailEnv, m: EmailMessage): Promise<boolean> {
   if (!emailConfigured(env)) return false;
+  if (await viaCloudflare(env, m)) return true;
+  if (!env.RESEND_API_KEY) return false;
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -46,10 +66,21 @@ export async function sendEmail(env: Pick<Env, "RESEND_API_KEY" | "EMAIL_FROM">,
   }
 }
 
-/** Up to 100 messages in ONE subrequest (Resend batch API). Extra messages are dropped. */
-export async function sendEmailBatch(env: Pick<Env, "RESEND_API_KEY" | "EMAIL_FROM">, msgs: EmailMessage[]): Promise<number> {
+/** Up to 100 messages. What Cloudflare doesn't take goes to Resend in ONE request. Extra messages are dropped. */
+export async function sendEmailBatch(env: MailEnv, msgs: EmailMessage[]): Promise<number> {
   if (!emailConfigured(env) || msgs.length === 0) return 0;
-  const batch = msgs.slice(0, 100);
+  const all = msgs.slice(0, 100);
+  let batch = all;
+  let sent = 0;
+  // if the first one is refused (plan, domain), don't try the rest one by one
+  if (env.EMAIL && (await viaCloudflare(env, all[0] as EmailMessage))) {
+    const rest = all.slice(1);
+    const ok: boolean[] = [];
+    for (let i = 0; i < rest.length; i += 10) ok.push(...(await Promise.all(rest.slice(i, i + 10).map((m) => viaCloudflare(env, m)))));
+    batch = rest.filter((_, i) => !ok[i]);
+    sent = all.length - batch.length;
+  }
+  if (!batch.length || !env.RESEND_API_KEY) return sent;
   try {
     const res = await fetch("https://api.resend.com/emails/batch", {
       method: "POST",
@@ -59,12 +90,12 @@ export async function sendEmailBatch(env: Pick<Env, "RESEND_API_KEY" | "EMAIL_FR
     });
     if (!res.ok) {
       logError("email.batch", new Error(`resend status ${res.status}`), { count: batch.length });
-      return 0;
+      return sent;
     }
-    return batch.length;
+    return sent + batch.length;
   } catch (err) {
     logError("email.batch", err, { count: batch.length });
-    return 0;
+    return sent;
   }
 }
 

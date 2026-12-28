@@ -6,7 +6,7 @@
 // background service worker, the extension pages, preview mode and Node (tests).
 //
 // There is no made-up data anywhere: prices change only when real data
-// arrives (a universe refresh or a Binance tick). No data → an honest "—".
+// arrives (a universe refresh). No data → an honest "—".
 
 export const LAYERS = [
   { id: "price", label: "Price & Structure", short: "Price" },
@@ -25,8 +25,7 @@ export const SITES = [
   { key: "google", label: "Google Finance", host: "www.google.com", path: "/finance", match: "https://www.google.com/finance/*", mode: "url", example: "https://www.google.com/finance/quote/RELIANCE:NSE" },
   { key: "kite", label: "Zerodha Kite", host: "kite.zerodha.com", match: "https://kite.zerodha.com/*", mode: "url", example: "https://kite.zerodha.com/chart/ext/ciq/NSE/RELIANCE/738561" },
   { key: "nse", label: "NSE India", host: "www.nseindia.com", match: "https://www.nseindia.com/*", mode: "url", example: "https://www.nseindia.com/get-quotes/equity?symbol=RELIANCE" },
-  { key: "binance", label: "Binance", host: "www.binance.com", match: "https://www.binance.com/*", mode: "url", example: "https://www.binance.com/en/trade/BTC_USDT" },
-  { key: "investing", label: "Investing.com", host: "www.investing.com", match: "https://www.investing.com/*", mode: "title", example: "https://www.investing.com/equities/apple-computer-inc" },
+  { key: "investing", label: "Investing.com", host: "www.investing.com", match: "https://www.investing.com/*", mode: "title", example: "https://www.investing.com/equities/reliance-industries" },
   { key: "moneycontrol", label: "Moneycontrol", host: "www.moneycontrol.com", match: "https://www.moneycontrol.com/*", mode: "title", example: "https://www.moneycontrol.com/india/stockpricequote/refineries/relianceindustries/RI" },
 ];
 
@@ -45,11 +44,15 @@ export const DEFAULT_SETTINGS = Object.freeze({
 
 export function mergeSettings(stored) {
   // `dataMode` (Live/Demo) was a v0.2 draft setting: there is no demo mode, so a stored value is dropped.
+  // Capital is in rupees: an amount saved in another currency goes back to the default.
   const { dataMode: _legacy, ...s } = stored && typeof stored === "object" ? stored : {};
+  const rupees = !s.currency || s.currency === "INR";
   return {
     ...DEFAULT_SETTINGS,
     ...s,
-    sites: { ...DEFAULT_SETTINGS.sites, ...(s.sites || {}) },
+    currency: "INR",
+    capital: rupees ? (s.capital ?? DEFAULT_SETTINGS.capital) : DEFAULT_SETTINGS.capital,
+    sites: Object.fromEntries(SITES.map(({ key }) => [key, s.sites?.[key] ?? true])),
   };
 }
 
@@ -101,55 +104,27 @@ export const FRESHNESS_TEXT = {
   realtime: "REAL-TIME",
   "delayed-15m": "DELAYED 15M",
   eod: "END OF DAY",
-  "daily-ref": "DAILY REF",
 };
-export const FRESHNESS_SHORT = { realtime: "RT", "delayed-15m": "15M", eod: "EOD", "daily-ref": "REF" };
+export const FRESHNESS_SHORT = { realtime: "RT", "delayed-15m": "15M", eod: "EOD" };
 export const FRESHNESS_HELP = {
-  realtime: "Streams in real time from the exchange's public feed.",
+  realtime: "The latest price from Tudumm's live feed. Refreshed here every minute.",
   "delayed-15m": "Quotes are delayed by about 15 minutes.",
   eod: "End-of-day data, published after the session closes.",
-  "daily-ref": "One reference rate per business day (no intraday ticks).",
 };
 const SOURCE_TEXT = {
-  binance: "BINANCE",
-  "binance-futures": "BINANCE",
-  bybit: "BYBIT",
-  cboe: "CBOE",
   "nse-archives": "NSE",
-  "ecb-frankfurter": "ECB",
-  "sec-edgar": "SEC",
-  "alternative-me": "ALTERNATIVE.ME",
+  "5paisa": "5PAISA",
 };
-const PROXY_TEXT = { XAUUSD: "PAXG PROXY FOR GOLD", CL: "USO ETF PROXY FOR WTI", ASML: "ASML ADR (NASDAQ)" };
-
 export const ENGINE_TAG = "ENGINE V0 · UNCALIBRATED";
 export const ENGINE_HELP =
   "Unless a call names an analyst, it comes from engine v0: fixed rules over price, flow, derivatives, fundamentals and context. Its confidence is a rule score that hasn't been calibrated against outcomes yet, so 70% doesn't mean 7 in 10 calls work out. Read it as a ranking.";
 
-/** "REAL-TIME · BINANCE", or null when the API didn't say. */
+/** "REAL-TIME · 5PAISA", or null when the API didn't say. */
 export function freshnessText(inst) {
   if (!inst || !inst.freshness) return null;
   const f = FRESHNESS_TEXT[inst.freshness] || String(inst.freshness).toUpperCase().slice(0, 16);
   const src = SOURCE_TEXT[inst.source] || (inst.source ? String(inst.source).toUpperCase().slice(0, 16) : "");
   return src ? `${f} · ${src}` : f;
-}
-
-export function proxyText(inst) {
-  if (inst && inst.symbol === "XAUUSD" && inst.source === "bybit") return "XAUT PROXY FOR GOLD";
-  return (inst && PROXY_TEXT[inst.symbol]) || null;
-}
-
-const PAXG_NOTE = "PAXG (Paxos Gold) on Binance: tokenized gold used as a proxy for spot gold.";
-
-/** The Binance pair a live instrument streams from, or null (crypto in real time, and gold via PAXG). */
-export function binanceStreamPair(inst) {
-  if (!inst || !inst.live) return null;
-  if (inst.symbol === "XAUUSD") return "PAXGUSDT";
-  if (inst.source === "binance" || (inst.assetClass === "crypto" && inst.freshness === "realtime")) {
-    const pair = String(inst.dataSymbol || inst.symbol).toUpperCase();
-    return /^[A-Z0-9]{5,20}$/.test(pair) ? pair : null;
-  }
-  return null;
 }
 
 /** "as of 14:32" today, "as of 7 Nov" otherwise. */
@@ -174,12 +149,7 @@ export function terminalUrl(webUrl, symbol, path) {
 
 const CURRENCIES = {
   INR: { prefix: "₹", suffix: "", locale: "en-IN" },
-  USD: { prefix: "$", suffix: "", locale: "en-US" },
-  EUR: { prefix: "€", suffix: "", locale: "en-US" },
-  JPY: { prefix: "¥", suffix: "", locale: "en-US" },
-  USDT: { prefix: "", suffix: " USDT", locale: "en-US" },
 };
-export const CAPITAL_CURRENCIES = ["INR", "USD", "EUR", "JPY", "USDT"];
 
 const nfCache = new Map();
 function nf(locale, d) {
@@ -285,23 +255,26 @@ export function naReason(inst, layerId) {
 
 const upper = (s) => String(s || "").trim().toUpperCase();
 const compact = (s) => upper(s).replace(/[^A-Z0-9]/g, "");
+// Plain tickers and names: letters, digits and separators, no exchange, suffix or futures marks.
+const PLAIN = /^[A-Z0-9][A-Z0-9 _&-]*$/;
 const isTickerLike = (s) => /^[A-Z0-9^.][A-Z0-9._\-!^=&:/ ]{0,24}$/.test(upper(s));
 
-// Extra phrases for title-only sites. These are matching hints, not market data.
+// Full names used in page titles besides the instrument's own name. Matching hints, not market data.
 const TITLE_HINTS = {
-  BANKNIFTY: ["BANK NIFTY"],
-  XAUUSD: ["XAU/USD", "GOLD SPOT", "GOLD FUTURES"],
-  CL: ["CRUDE OIL WTI", "WTI CRUDE", "CRUDE OIL"],
-  BTCUSDT: ["BTC/USD", "BTC/USDT", "BTC USD"],
-  ETHUSDT: ["ETH/USD", "ETH/USDT", "ETH USD"],
-  SOLUSDT: ["SOL/USD", "SOL/USDT"],
-  EURUSD: ["EUR/USD"],
-  USDINR: ["USD/INR"],
-  USDJPY: ["USD/JPY"],
-  SPY: ["SPDR S&P 500"],
-  RELIANCE: ["RELIANCE INDUSTRIES"],
-  SBIN: ["SBI"],
+  NIFTY: ["NIFTY 50"],
+  BANKNIFTY: ["BANK NIFTY", "NIFTY BANK"],
 };
+// Short names title-only sites use. On their own they also start other companies' names
+// ("SBI Cards", "Reliance Power"), so they need "share", "stock", "live" or "index" right after.
+const TITLE_SHORT = { SBIN: ["SBI"] };
+
+const INDIAN_EXCHANGES = new Set(["NSE", "BSE", "BOM", "INDEXNSE", "INDEXBOM"]);
+// Tickers that can also mean a listing outside India (INFY is Infosys's US listing).
+// Without an exchange on the page they aren't matched.
+const SHARED_TICKERS = new Set(["INFY", "TCS", "SBIN"]);
+// A title or path about a listing outside India (HDB and IBN are HDFC Bank and ICICI Bank in the US).
+const FOREIGN_TITLE = /\b(ADR|GDR|NYSE|NASDAQ|OTC|LONDON|FRANKFURT|XETRA|HDB|IBN)\b/;
+const FOREIGN_PATH = /[-/](adr|gdr)(?=[-/.]|$)|\/us-markets?(\/|$)/i;
 
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -368,7 +341,7 @@ export function createEngine(universe, options = {}) {
   const instruments = (universe.instruments || []).map((i) => ({ ...i, live: true, signal: normalizeSignal(i.signal, i) }));
   const bySymbol = new Map(instruments.map((i) => [i.symbol, i]));
 
-  // Quotes change only when real data arrives: a universe refresh or a Binance tick.
+  // Quotes change only when real data arrives: a universe refresh.
   const liveQ = new Map();
   for (const i of instruments) liveQ.set(i.symbol, { price: fin(i.price) && i.price > 0 ? i.price : null, prev: null, tick: 0, at: Date.parse(i.asOf) || null });
   function setQuote(symbol, { price, at = Date.now(), source = null } = {}) {
@@ -376,12 +349,8 @@ export function createEngine(universe, options = {}) {
     const inst = bySymbol.get(symbol);
     if (!q || !inst || !(fin(price) && price > 0)) return false;
     if (q.at && at < q.at) return false; // never overwrite a newer price with an older one
-    // The badge names the venue that served the latest price (e.g. a Binance tick
-    // on top of a Bybit-sourced universe quote).
-    if (source && typeof source === "string" && source !== inst.source) {
-      inst.source = source.slice(0, 32);
-      if (symbol === "XAUUSD") inst.proxyNote = inst.source === "binance" ? PAXG_NOTE : inst.proxyNote;
-    }
+    // The badge names the source of the latest price.
+    if (source && typeof source === "string") inst.source = source.slice(0, 32);
     q.at = at;
     inst.asOf = new Date(at).toISOString();
     inst.stale = false;
@@ -414,41 +383,51 @@ export function createEngine(universe, options = {}) {
   for (const inst of instruments) {
     for (const a of [inst.symbol, inst.name, ...(inst.aliases || [])]) {
       if (!exact.has(upper(a))) exact.set(upper(a), inst.symbol);
-      if (!compactIdx.has(compact(a))) compactIdx.set(compact(a), inst.symbol);
+      if (PLAIN.test(upper(a)) && !compactIdx.has(compact(a))) compactIdx.set(compact(a), inst.symbol);
     }
   }
 
-  // Phrases for scanning page titles: names, aliases (3+ chars), hints.
+  // Phrases for scanning page titles: full names count anywhere, short names and tickers only before "share", "live"…
   const phrases = [];
   for (const inst of instruments) {
-    const set = new Set([inst.name, inst.symbol, ...(inst.aliases || []), ...(TITLE_HINTS[inst.symbol] || [])].map(upper));
-    for (const p of set) {
-      if (p.replace(/[^A-Z0-9]/g, "").length < 3) continue;
-      phrases.push({ symbol: inst.symbol, phrase: p, re: new RegExp(`(^|[^A-Z0-9])${escapeRe(p)}(?![A-Z0-9])`) });
+    const full = new Set([inst.name, ...(TITLE_HINTS[inst.symbol] || [])].map(upper));
+    const short = new Set([inst.symbol, ...(inst.aliases || []), ...(TITLE_SHORT[inst.symbol] || [])].map(upper));
+    for (const p of new Set([...full, ...short])) {
+      if (compact(p).length < 3) continue;
+      const isFull = full.has(p);
+      phrases.push({ symbol: inst.symbol, phrase: p, full: isFull, re: new RegExp(`(^|[^A-Z0-9])${escapeRe(p)}${isFull ? "(?![A-Z0-9])" : "(?=\\s+(?:SHARE|STOCK|LIVE|INDEX)\\b)"}`) });
     }
   }
-  phrases.sort((a, b) => b.phrase.length - a.phrase.length);
 
+  /** Symbol for a ticker, name or alias. When an exchange is given it must be an Indian one. */
   function resolve(candidate) {
     if (!candidate) return null;
     const c = upper(candidate);
-    if (exact.has(c)) return exact.get(c);
-    if (compactIdx.has(compact(c))) return compactIdx.get(compact(c));
     if (c.includes(":")) {
-      for (const part of c.split(":")) {
-        if (exact.has(part)) return exact.get(part);
-      }
+      const parts = c.split(":");
+      if (parts.length !== 2) return null;
+      if (INDIAN_EXCHANGES.has(parts[0])) return resolvePlain(parts[1]);
+      if (INDIAN_EXCHANGES.has(parts[1])) return resolvePlain(parts[0]);
+      return null;
     }
-    const stripped = c.replace(/\.(NS|BO|AS)$/, "").replace(/-EQ$/, "");
+    return resolvePlain(c);
+  }
+
+  function resolvePlain(c) {
+    if (exact.has(c)) return exact.get(c);
+    if (PLAIN.test(c) && compactIdx.has(compact(c))) return compactIdx.get(compact(c));
+    const stripped = c.replace(/\.(NS|BO)$/, "").replace(/-EQ$/, "");
     if (stripped !== c && exact.has(stripped)) return exact.get(stripped);
     return null;
   }
 
-  function scanTitle(title) {
+  function scanTitle(title, { fullOnly = false } = {}) {
     if (!title) return null;
     const t = upper(title);
+    if (FOREIGN_TITLE.test(t)) return null;
     let best = null;
     for (const p of phrases) {
+      if (fullOnly && !p.full) continue;
       const m = p.re.exec(t);
       if (!m) continue;
       const start = m.index + m[1].length;
@@ -464,13 +443,20 @@ export function createEngine(universe, options = {}) {
     if (!ext.site) return { site: null, siteLabel: null, symbol: null, ticker: null, via: null };
     for (const cand of ext.candidates) {
       const sym = resolve(cand);
-      if (sym) return { site: ext.site.key, siteLabel: ext.site.label, symbol: sym, ticker: sym, via: ext.via || "url" };
+      const exchangeKnown = cand.includes(":") || cand.startsWith("^");
+      if (sym && (exchangeKnown || ext.bare === "all" || (ext.bare === "distinct" && !SHARED_TICKERS.has(sym)))) return { site: ext.site.key, siteLabel: ext.site.label, symbol: sym, ticker: sym, via: ext.via || "url" };
     }
     if (ext.scanTitle) {
-      const sym = scanTitle(title);
+      const sym = scanTitle(title, { fullOnly: ext.fullOnly });
       if (sym) return { site: ext.site.key, siteLabel: ext.site.label, symbol: sym, ticker: sym, via: "title" };
     }
-    const ticker = ext.candidates.length ? displayTicker(ext.candidates[0]) : null;
+    // Not covered. If the ticker looks like a covered one, name the exchange, or show nothing when it isn't known.
+    let ticker = null;
+    if (ext.candidates.length) {
+      const [first] = ext.candidates;
+      ticker = displayTicker(first);
+      if (resolve(ticker)) ticker = first.includes(":") ? first.slice(0, 18) : null;
+    }
     return { site: ext.site.key, siteLabel: ext.site.label, symbol: null, ticker, via: ext.via || null };
   }
 
@@ -593,8 +579,7 @@ export function createEngine(universe, options = {}) {
       freshness: inst.freshness || null,
       freshnessText: freshnessText(inst),
       freshnessShort: FRESHNESS_SHORT[inst.freshness] || null,
-      freshnessHelp: [FRESHNESS_HELP[inst.freshness], inst.proxyNote].filter(Boolean).join(" ") || null,
-      proxyText: proxyText(inst),
+      freshnessHelp: FRESHNESS_HELP[inst.freshness] || null,
       asOfText: asOfText(q.at ?? inst.asOf, t),
       stale: !!inst.stale,
       hasPrice: q.price != null,
@@ -641,51 +626,27 @@ export function createEngine(universe, options = {}) {
 
   // ------------------------------------------------------- Position sizing --
 
-  function perUsd(code, t) {
-    if (code === "USD" || code === "USDT") return 1;
-    if (code === "INR") return priceAt("USDINR", t);
-    if (code === "JPY") return priceAt("USDJPY", t);
-    if (code === "EUR") return 1 / priceAt("EURUSD", t);
-    return 1;
-  }
-
-  function convert(amount, from, to, t = Date.now()) {
-    if (from === to) return amount;
-    return (amount / perUsd(from, t)) * perUsd(to, t);
-  }
-
-  function sizePosition(symbol, { capital, currency, riskPct }, t = Date.now()) {
+  function sizePosition(symbol, { capital, currency, riskPct }) {
     const inst = bySymbol.get(symbol);
     const sig = inst.signal;
     const g = geometry(sig);
     if (!g || !(capital > 0) || !(riskPct > 0)) return null;
     const riskCap = capital * (riskPct / 100);
-    const riskInst = convert(riskCap, currency, inst.currency, t);
-    if (!(Number.isFinite(riskInst) && riskInst > 0)) {
-      return { unavailable: `No live ${currency}→${inst.currency} rate yet, so Tudumm can't convert your capital. Set the capital currency to ${inst.currency === "USDT" ? "USD" : inst.currency} in Options to size this trade.` };
-    }
+    if (currency !== inst.currency) return { unavailable: `This trade is priced in ${inst.currency}, so your capital has to be in ${inst.currency} too.` };
     const perUnit = g.risk;
-    let qty = riskInst / perUnit;
-    const fractional = inst.assetClass === "crypto";
-    qty = fractional ? Math.floor(qty * 1000) / 1000 : Math.floor(qty);
+    const qty = Math.floor(riskCap / perUnit);
     const entry = g.mid;
     const notional = qty * entry;
-    const fxNote =
-      currency === inst.currency || (currency === "USD" && inst.currency === "USDT") || (currency === "USDT" && inst.currency === "USD")
-        ? null
-        : `Converted ${currency}→${inst.currency} at the latest ECB reference rate.`;
     return {
       riskCap,
-      riskInst,
       qty,
-      qtyText: fractional ? qty.toFixed(3) : new Intl.NumberFormat("en-US").format(qty),
-      unit: inst.assetClass === "fx" ? "units" : inst.assetClass === "crypto" ? inst.symbol.replace(/USDT$/, "") : inst.assetClass === "commodity" ? "units" : inst.assetClass === "index" ? "index units" : "shares",
+      qtyText: new Intl.NumberFormat("en-IN").format(qty),
+      unit: inst.assetClass === "index" ? "index units" : "shares",
       entry,
       notional,
       maxLoss: qty * perUnit,
       rewardT1: qty * Math.abs(sig.target1 - entry),
       rewardT2: qty * Math.abs(sig.target2 - entry),
-      fxNote,
       indexNote: inst.assetClass === "index" ? "Trade via futures/options; lot sizes vary." : null,
       tooSmall: qty <= 0,
     };
@@ -693,8 +654,11 @@ export function createEngine(universe, options = {}) {
 
   function ledgerStats() {
     const all = Array.isArray(universe.ledger) ? universe.ledger : [];
+    // The full hash chain is kept because it verifies only as a whole. Its older entries for
+    // markets Tudumm no longer covers aren't counted.
+    const indian = all.filter((e) => e && e.market === "IN");
     // Live ledger v2 mixes "issue" and "close" entries: stats come from closed calls only.
-    const L = all.filter((e) => e && e.type === "close" && fin(e.r) != null);
+    const L = indian.filter((e) => e && e.type === "close" && fin(e.r) != null);
     const wins = L.filter((e) => e.r > 0);
     const losses = L.filter((e) => e.r <= 0);
     const sum = (a) => a.reduce((s, e) => s + e.r, 0);
@@ -718,7 +682,7 @@ export function createEngine(universe, options = {}) {
       totalR: cum,
       maxDrawdown: mdd,
       head: all.length ? all[all.length - 1].hash : null,
-      entries: all.length,
+      entries: indian.length,
       live,
       tooFew: L.length < 30,
     };
@@ -746,7 +710,6 @@ export function createEngine(universe, options = {}) {
     snapshot,
     issuedText,
     sizePosition,
-    convert,
     ledgerStats,
   };
 }
@@ -772,90 +735,86 @@ function dec(s) {
   }
 }
 
+/** "NASDAQ:AMZN" → "AMZN" (candidates put the exchange first). */
 function displayTicker(c) {
-  let t = upper(c);
-  if (t.includes(":")) {
-    const parts = t.split(":").filter(Boolean);
-    const exch = /^(NSE|BSE|NASDAQ|NYSE|AMEX|NYSEARCA|BINANCE|OANDA|FX|FX_IDC|TVC|COMEX|NYMEX|EURONEXT|INDEXNSE|INDEXSP|INDEXDJX|LON|ETR|AMS|CURRENCY|MCX|CBOE)$/;
-    t = parts.find((p) => !exch.test(p)) || parts[parts.length - 1];
-  }
-  return t.slice(0, 18);
+  return upper(c).split(":").filter(Boolean).pop()?.slice(0, 18) || null;
 }
 
-/** Pull symbol candidates out of a supported site's URL (and title when allowed). */
+/**
+ * Pull symbol candidates out of a supported site's URL (and title when allowed).
+ * Candidates are "EXCHANGE:TICKER" when the site gives the exchange. `bare` says whether a
+ * ticker without one can be Indian: "all", "distinct" (unless it's shared with a listing
+ * elsewhere) or "none".
+ */
 export function extractCandidates(url, title) {
   const site = siteFor(url);
-  if (!site) return { site: null, candidates: [], scanTitle: false };
+  if (!site) return { site: null, candidates: [], scanTitle: false, fullOnly: false, bare: "none" };
   const u = new URL(url);
   const path = u.pathname;
   const out = [];
   const push = (v) => {
-    const s = dec(v).trim();
+    const s = upper(dec(v));
     if (s && isTickerLike(s) && !out.includes(s)) out.push(s);
   };
   let scanTitle = false;
+  let fullOnly = false;
+  let bare = "none";
   let via = "url";
 
   switch (site.key) {
     case "tradingview": {
+      bare = "distinct";
       const q = u.searchParams.get("symbol") || u.searchParams.get("tvwidgetsymbol");
       if (q) push(q);
       const m = path.match(/^\/symbols\/([^/]+)\/?/i);
       if (m) {
         const seg = dec(m[1]);
         const dash = seg.indexOf("-");
-        if (dash > 0) push(`${seg.slice(0, dash)}:${seg.slice(dash + 1)}`);
-        push(seg);
+        push(dash > 0 ? `${seg.slice(0, dash)}:${seg.slice(dash + 1)}` : seg);
       }
       if (!out.length && title && /^\/chart\//.test(path)) {
         const first = String(title).trim().split(/\s+/)[0];
         if (first && /^[A-Z0-9][A-Z0-9_.!:\-&]{0,20}$/.test(first)) push(first);
-        scanTitle = true;
         via = "title";
       }
       break;
     }
     case "yahoo": {
+      // Indian listings end in .NS or .BO; a ticker without a suffix is a US listing.
       const m = path.match(/^\/quote\/([^/?#]+)/i);
-      if (m) push(m[1]);
-      else {
-        const p = u.searchParams.get("p");
-        if (p) push(p);
-      }
+      const q = m ? dec(m[1]) : u.searchParams.get("p");
+      if (q) push(q.trim().replace(/^([^:]+)\.NS$/i, "NSE:$1").replace(/^([^:]+)\.BO$/i, "BSE:$1"));
       break;
     }
     case "google": {
       const m = path.match(/^\/finance\/quote\/([^/?#]+)/i);
-      if (m) push(m[1]);
+      if (m) push(dec(m[1]).split(":").reverse().join(":")); // Google writes TICKER:EXCHANGE
       break;
     }
     case "kite": {
       const m = path.match(/^\/chart\/(?:ext|web)\/(?:ciq|tvc)\/([^/]+)\/([^/]+)/i);
-      if (m) {
-        push(`${dec(m[1])}:${dec(m[2])}`);
-        push(m[2]);
-      }
+      if (m) push(`${dec(m[1])}:${dec(m[2])}`);
       break;
     }
     case "nse": {
+      bare = "all";
       const q = u.searchParams.get("symbol");
       if (q) push(q);
       break;
     }
-    case "binance": {
-      const m = path.match(/^\/(?:[a-z]{2}(?:-[A-Za-z]{2,4})?\/)?(?:trade|futures|margin)\/([^/?#]+)/i);
-      if (m) push(m[1]);
-      const pm = path.match(/^\/(?:[a-z]{2}(?:-[A-Za-z]{2,4})?\/)?price\/([a-z0-9-]+)/i);
-      if (pm) push(pm[1].replace(/-/g, " "));
-      break;
-    }
     case "investing":
     case "moneycontrol":
-      scanTitle = true;
+      scanTitle = !FOREIGN_PATH.test(path);
+      if (site.key === "investing") {
+        // A global site: "TCS" or "Reliance" alone can be another company, so only full names count.
+        fullOnly = true;
+        // ?cid= picks another exchange's listing of the same company.
+        if (u.searchParams.has("cid") && !/\b(NSE|BSE)\b/i.test(title || "")) scanTitle = false;
+      }
       via = "title";
       break;
     default:
       break;
   }
-  return { site, candidates: out, scanTitle, via };
+  return { site, candidates: out, scanTitle, fullOnly, bare, via };
 }

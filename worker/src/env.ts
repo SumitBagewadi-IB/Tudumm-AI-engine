@@ -8,7 +8,6 @@ export interface Env {
   // vars (wrangler.jsonc)
   APP_ENV: string; // "production" | "development"
   AUTH_DEV_CODES?: string; // "on" => if no email provider, OTP codes are returned to the client (UAT only)
-  SEC_USER_AGENT?: string; // SEC EDGAR fair-access User-Agent
   SITE_URL?: string;
 
   // secrets (set by the owner with scripts/set-secrets.sh — never committed)
@@ -16,7 +15,8 @@ export interface Env {
   SESSION_PEPPER?: string; // extra HMAC key for token/OTP hashing (optional hardening)
   UAT_PASSWORD?: string; // optional Basic-auth gate for /app, /extension, /downloads
   INGEST_TOKEN?: string; // bearer token for runner -> /api/internal/ingest
-  RESEND_API_KEY?: string; // email delivery
+  EMAIL?: SendEmail; // Cloudflare Email Sending (tudumm.in)
+  RESEND_API_KEY?: string; // fallback email delivery
   EMAIL_FROM?: string; // e.g. "Tudumm <hello@tudumm.in>"
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET?: string;

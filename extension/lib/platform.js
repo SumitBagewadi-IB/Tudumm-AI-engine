@@ -156,7 +156,7 @@ export async function toggleWatch(symbol) {
 // ----------------------------------------------------------- Market data --
 
 /**
- * Preview only: `?universe=tests/fixtures/universe-live.json` loads a recorded live
+ * Preview only: `?universe=tests/fixtures/universe-live.json` loads a sample
  * universe from the same server, so the live UI (badges, engine tag, no random
  * walk) can be reviewed without an API. Same-origin relative paths only.
  */

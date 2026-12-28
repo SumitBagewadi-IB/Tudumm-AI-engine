@@ -1,5 +1,7 @@
 # Tudumm v0.2 — Frontend integration spec (web app, admin portal, extension)
 
+> **December 2026:** Tudumm covers Indian markets only (NIFTY, BANKNIFTY and six NSE stocks). Mentions of US, EU, crypto, FX or commodity markets below are history, not scope.
+
 Read first:
 - `docs/DESIGN-BRIEF.md` (design system and rules)
 - `worker/README.md` (core and admin API; the code in `worker/src/api`, `worker/src/admin` and `worker/src/lib` is the source of truth)

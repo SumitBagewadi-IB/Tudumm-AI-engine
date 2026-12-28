@@ -10,18 +10,18 @@ import { EmptyState, toast } from "../../components/ui";
 import { fmtDate, fmtLevel, fmtMoney, fmtSignedPct } from "../../engine/format";
 import { lotGain, totals } from "../../engine/holdings";
 import { useAllTicks, useNow } from "../../engine/live";
-import type { Currency, Instrument } from "../../engine/types";
+import type { Instrument } from "../../engine/types";
 import { getInstrument, instruments, useDataset } from "../../engine/universe";
 
 type Tab = "ideas" | "saved" | "holdings" | "past";
 type Act = { kind: "add"; idea: Idea | null } | { kind: "edit" | "sell"; h: Holding };
 
-const investable = (i: Instrument) => i.assetClass !== "fx" && i.assetClass !== "index";
-const px = (inst: Instrument | undefined, v: number) => (inst ? fmtLevel(inst, v) : v.toLocaleString("en-US", { maximumFractionDigits: 6 }));
-/** Always two decimals (none for yen), so amounts line up side by side. */
-const money = (v: number, c: Currency) => fmtMoney(v, c, c === "JPY" ? 0 : 2);
+const investable = (i: Instrument) => i.assetClass === "equity";
+const px = (inst: Instrument | undefined, v: number) => (inst ? fmtLevel(inst, v) : v.toLocaleString("en-IN", { maximumFractionDigits: 2 }));
+/** Always two decimals, so amounts line up side by side. */
+const money = (v: number) => fmtMoney(v, 2);
 const tone = (v: number, dp: number) => (Number(v.toFixed(dp)) === 0 ? "" : v > 0 ? "c-long" : "c-short");
-const qtyText = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 8 });
+const qtyText = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits: 8 });
 function localToday(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -256,7 +256,7 @@ function Holdings({ data, ideas, access, act, setAct, run }: { data: Holding[]; 
           {h.soldOn && <span className="room__note t3">{fmtDate(h.soldOn)}</span>}
         </td>
         <td className={`r mono ${g ? tone(g.gain, 2) : ""}`}>
-          {g ? money(g.gain, h.currency) : "—"}
+          {g ? money(g.gain) : "—"}
           {g && <span className="room__note">{fmtSignedPct(g.pct, 1)}</span>}
         </td>
         <td className="r">
@@ -323,28 +323,24 @@ function Holdings({ data, ideas, access, act, setAct, run }: { data: Holding[]; 
           </div>
         )
       )}
-      {sums.length > 0 && (
-        <div className="room__sums">
-          {sums.map((t) => (
-            <dl key={t.currency} className="panel room__sum">
-              <div>
-                <dt>Value now</dt>
-                <dd className="mono">{money(t.value, t.currency as Currency)}</dd>
-              </div>
-              <div>
-                <dt>Gain or loss</dt>
-                <dd className={`mono ${tone(t.gain, 2)}`}>
-                  {money(t.gain, t.currency as Currency)} {t.gainPct !== null && <small>{fmtSignedPct(t.gainPct, 1)}</small>}
-                </dd>
-              </div>
-              <div>
-                <dt>From sales</dt>
-                <dd className="mono">{money(t.realised, t.currency as Currency)}</dd>
-              </div>
-              {t.unpriced > 0 && <p className="t3">{t.unpriced} left out: no price yet</p>}
-            </dl>
-          ))}
-        </div>
+      {data.length > 0 && (
+        <dl className="panel room__sum">
+          <div>
+            <dt>Value now</dt>
+            <dd className="mono">{money(sums.value)}</dd>
+          </div>
+          <div>
+            <dt>Gain or loss</dt>
+            <dd className={`mono ${tone(sums.gain, 2)}`}>
+              {money(sums.gain)} {sums.gainPct !== null && <small>{fmtSignedPct(sums.gainPct, 1)}</small>}
+            </dd>
+          </div>
+          <div>
+            <dt>From sales</dt>
+            <dd className="mono">{money(sums.realised)}</dd>
+          </div>
+          {sums.unpriced > 0 && <p className="t3">{sums.unpriced} left out: no price yet</p>}
+        </dl>
       )}
       {anyOld && (
         <p className="room__old" role="note">
@@ -377,7 +373,6 @@ function LotForm({ act, onClose, run }: { act: Act; onClose: () => void; run: (p
   const [on, setOn] = useState(act.kind === "edit" && h ? h.boughtOn : localToday());
   const [note, setNote] = useState(h?.note ?? "");
   const [busy, setBusy] = useState(false);
-  const inst = getInstrument(symbol);
   const n = Number(qty);
   const p = Number(price);
   const problem = !(n > 0) || !(p > 0) || !on ? "Fill in quantity, price and date." : selling && h && n > h.qty ? `You hold ${qtyText(h.qty)}.` : selling && h && on < h.boughtOn ? "The sale can't be before you bought it." : on > localToday() ? "The date can't be in the future." : null;
@@ -417,8 +412,7 @@ function LotForm({ act, onClose, run }: { act: Act; onClose: () => void; run: (p
         </label>
         <label className="field">
           <span>
-            {selling ? "Sale price each" : "Price paid each"}
-            {inst ? ` (${inst.currency})` : ""}
+            {selling ? "Sale price each" : "Price paid each"} (₹)
           </span>
           <input className="input mono" type="number" inputMode="decimal" min={0} step="any" value={price} onChange={(e) => setPrice(e.target.value)} required />
         </label>
@@ -433,7 +427,6 @@ function LotForm({ act, onClose, run }: { act: Act; onClose: () => void; run: (p
           </label>
         )}
       </div>
-      {inst?.proxyNote && act.kind === "add" && <p className="t3">{inst.proxyNote}</p>}
       <div className="room__cf">
         <button type="submit" className="btn btn--primary" disabled={busy || problem !== null}>
           {busy ? "Saving…" : selling ? "Record sale" : act.kind === "edit" ? "Save" : "Add holding"}

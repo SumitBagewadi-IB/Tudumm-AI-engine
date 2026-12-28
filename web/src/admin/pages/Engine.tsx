@@ -6,14 +6,15 @@ import { useApi, useDebounced, useMutation, useNow } from "../hooks";
 import { Async, AuditReceipt, ConfirmDialog, CopyButton, Empty, ErrorNote, PageHead, Pill, Refreshed, Section, type Tone } from "../ui";
 import type { AdminSignalRow, EngineHealth, LedgerHead, SourceHealth, StrategyRow } from "../types";
 
-const MARKETS = ["IN", "US", "EU", "CRYPTO", "FX", "CMDTY"] as const;
+/** The admin API still takes a market; India is the only one. */
+const MARKET = "IN";
 // "sit_out" is accepted by the route validator but market/admin.ts listSignals() has no filter for it
 // (it would silently return every signal), so it isn't offered here.
 const STATUSES = ["active", "pending", "t1_hit", "held", "invalidated", "closed"] as const;
 const PAGE = 50;
 
 /** Seconds after which a source counts as stale, by its freshness class. */
-const STALE_AFTER: Record<string, number> = { realtime: 45 * 60, "delayed-15m": 90 * 60, eod: 36 * 3600, "daily-ref": 4 * 86400 };
+const STALE_AFTER: Record<string, number> = { realtime: 45 * 60, eod: 36 * 3600 };
 
 function sourceState(s: SourceHealth): { tone: Tone; label: "ok" | "stale" | "error" } {
   if (!s.ok) return { tone: "bad", label: "error" };
@@ -90,7 +91,7 @@ export default function Engine() {
                 <dd className="mono">{health.data ? int(health.data.liveSignals) : "…"}</dd>
               </div>
               <div>
-                <dt>Ledger entries</dt>
+                <dt>Ledger entries (whole chain)</dt>
                 <dd className="mono">{health.data ? int(health.data.ledgerEntries) : "…"}</dd>
               </div>
               <div className="adm-stats__wide">
@@ -199,11 +200,10 @@ export default function Engine() {
 
 function Signals({ onLedgerChange }: { onLedgerChange: () => void }) {
   const [status, setStatus] = useState("");
-  const [market, setMarket] = useState("");
   const [qRaw, setQ] = useState("");
   const [offset, setOffset] = useState(0);
   const q = useDebounced(qRaw.replace(/[^A-Za-z0-9 ._:-]/g, ""), 300);
-  const res = useApi<{ items: AdminSignalRow[]; total: number }>(`/api/admin/engine/signals${qs({ status, market, q: q.trim(), limit: PAGE, offset })}`);
+  const res = useApi<{ items: AdminSignalRow[]; total: number }>(`/api/admin/engine/signals${qs({ status, market: MARKET, q: q.trim(), limit: PAGE, offset })}`);
   const [target, setTarget] = useState<{ row: AdminSignalRow; kind: "hold" | "release" | "invalidate" } | null>(null);
   const [receipt, setReceipt] = useState<{ id: string; action: string; key: number } | null>(null);
   const now = useNow(60_000);
@@ -244,17 +244,6 @@ function Signals({ onLedgerChange }: { onLedgerChange: () => void }) {
             ))}
           </select>
         </label>
-        <label className="adm-sel">
-          <span className="eyebrow">Market</span>
-          <select className="select" value={market} onChange={(e) => onFilter(() => setMarket(e.target.value))}>
-            <option value="">All</option>
-            {MARKETS.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
 
       {receipt && (
@@ -266,8 +255,8 @@ function Signals({ onLedgerChange }: { onLedgerChange: () => void }) {
       <Async q={res} label="Loading signals">
         {(d) =>
           d.items.length === 0 ? (
-            <Empty title={status || market || q ? "No signals match." : "No signals yet."}>
-              {status || market || q ? "Clear a filter to widen the list." : "The engine hasn't issued anything. Use Run engine now, or wait for the */15 cron."}
+            <Empty title={status || q ? "No signals match." : "No signals yet."}>
+              {status || q ? "Clear a filter to widen the list." : "The engine hasn't issued anything. Use Run engine now, or wait for the */15 cron."}
             </Empty>
           ) : (
             <>
@@ -276,7 +265,6 @@ function Signals({ onLedgerChange }: { onLedgerChange: () => void }) {
                   <thead>
                     <tr>
                       <th>Signal</th>
-                      <th>Market</th>
                       <th>Call</th>
                       <th>Status</th>
                       <th>Strategy</th>
@@ -299,7 +287,6 @@ function Signals({ onLedgerChange }: { onLedgerChange: () => void }) {
                               <span className="mono t3">{s.id}</span>
                             </span>
                           </td>
-                          <td className="mono t2">{s.market}</td>
                           <td>
                             {s.direction === "LONG" ? (
                               <span className="adm-dir adm-dir--long mono">▲ LONG</span>
@@ -407,7 +394,7 @@ function Signals({ onLedgerChange }: { onLedgerChange: () => void }) {
         {target && (
           <>
             <p className="mono t2">
-              {target.row.id} · {target.row.market} · {target.row.direction ?? "no direction"} · {target.row.status}
+              {target.row.id} · {target.row.direction ?? "no direction"} · {target.row.status}
             </p>
             {target.kind === "invalidate" ? (
               <p>Closes the signal early with outcome “invalidated”. It's appended to the public ledger as an event and can't be undone.</p>
@@ -429,19 +416,13 @@ function Strategies() {
   const res = useApi<{ items: StrategyRow[] }>("/api/admin/engine/strategies");
   const [target, setTarget] = useState<StrategyRow | null>(null);
   const [receipt, setReceipt] = useState<{ id: string; key: number } | null>(null);
-  const m = useMutation(async (r: StrategyRow) => api("/api/admin/engine/strategies", { method: "POST", body: { strategy: r.strategy, market: r.market, enabled: !r.enabled } }));
+  const m = useMutation(async (r: StrategyRow) => api("/api/admin/engine/strategies", { method: "POST", body: { strategy: r.strategy, market: MARKET, enabled: !r.enabled } }));
 
-  const grid = useMemo(() => {
-    const items = res.data?.items ?? [];
-    const strategies = [...new Set(items.map((i) => i.strategy))].sort();
-    const markets = MARKETS.filter((mk) => items.some((i) => i.market === mk));
-    const extra = [...new Set(items.map((i) => i.market))].filter((mk) => !(MARKETS as readonly string[]).includes(mk));
-    const cell = new Map(items.map((i) => [`${i.strategy}|${i.market}`, i]));
-    return { strategies, markets: [...markets, ...extra], cell };
-  }, [res.data]);
+  // Older rows for markets Tudumm no longer covers aren't shown.
+  const rows = useMemo(() => (res.data?.items ?? []).filter((i) => i.market === MARKET).sort((a, b) => a.strategy.localeCompare(b.strategy)), [res.data]);
 
   return (
-    <Section title="Strategy kill switches" meta="strategy × market · disabled strategies issue no new signals" actions={<Refreshed fetchedAt={res.fetchedAt} refreshing={res.refreshing} onRefresh={res.reload} />}>
+    <Section title="Strategy kill switches" meta="disabled strategies issue no new signals" actions={<Refreshed fetchedAt={res.fetchedAt} refreshing={res.refreshing} onRefresh={res.reload} />}>
       {receipt && (
         <div className="adm-receipt-wrap">
           <AuditReceipt key={receipt.key} targetId={receipt.id} action="engine.strategy_set" onDismiss={() => setReceipt(null)} />
@@ -449,57 +430,42 @@ function Strategies() {
       )}
       <Async q={res} label="Loading strategies">
         {() =>
-          grid.strategies.length === 0 ? (
-            <Empty title="No strategies registered.">The engine reports no strategy × market rows yet.</Empty>
+          rows.length === 0 ? (
+            <Empty title="No strategies registered.">The engine reports no strategies yet.</Empty>
           ) : (
             <div className="scroll-x">
               <table className="adm-kill">
                 <thead>
                   <tr>
                     <th scope="col">Strategy</th>
-                    {grid.markets.map((mk) => (
-                      <th key={mk} scope="col" className="mono">
-                        {mk}
-                      </th>
-                    ))}
+                    <th scope="col">New signals</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {grid.strategies.map((st) => (
-                    <tr key={st}>
+                  {rows.map((c) => (
+                    <tr key={c.strategy}>
                       <th scope="row" className="mono">
-                        {st}
+                        {c.strategy}
                       </th>
-                      {grid.markets.map((mk) => {
-                        const c = grid.cell.get(`${st}|${mk}`);
-                        if (!c)
-                          return (
-                            <td key={mk} className="adm-kill__na hatch" title="This strategy doesn't run in this market">
-                              <span className="visually-hidden">not applicable</span>
-                            </td>
-                          );
-                        return (
-                          <td key={mk} className={c.enabled ? "is-on" : "is-off"}>
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={c.enabled}
-                              className="switch adm-kill__sw"
-                              onClick={() => (m.reset(), setTarget(c))}
-                              aria-label={`${st} in ${mk}: ${c.enabled ? "enabled" : "disabled"}`}
-                            >
-                              <span className="switch__track" aria-hidden="true" />
-                              <span className="mono">{c.enabled ? "on" : "off"}</span>
-                            </button>
-                            <span className="adm-kill__st mono">
-                              {int(c.signals)} sig · {int(c.closed)} closed
-                            </span>
-                            <span className="adm-kill__st mono">
-                              win {c.winRate !== null ? pct(c.winRate, 0) : "—"} · {c.avgR !== null ? signed(c.avgR, 2, "R") : "—"}
-                            </span>
-                          </td>
-                        );
-                      })}
+                      <td className={c.enabled ? "is-on" : "is-off"}>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={c.enabled}
+                          className="switch adm-kill__sw"
+                          onClick={() => (m.reset(), setTarget(c))}
+                          aria-label={`${c.strategy}: ${c.enabled ? "enabled" : "disabled"}`}
+                        >
+                          <span className="switch__track" aria-hidden="true" />
+                          <span className="mono">{c.enabled ? "on" : "off"}</span>
+                        </button>
+                        <span className="adm-kill__st mono">
+                          {int(c.signals)} sig · {int(c.closed)} closed
+                        </span>
+                        <span className="adm-kill__st mono">
+                          win {c.winRate !== null ? pct(c.winRate, 0) : "—"} · {c.avgR !== null ? signed(c.avgR, 2, "R") : "—"}
+                        </span>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -510,7 +476,7 @@ function Strategies() {
       </Async>
       <ConfirmDialog
         open={target !== null}
-        title={target ? `${target.enabled ? "Disable" : "Enable"} ${target.strategy} in ${target.market}?` : ""}
+        title={target ? `${target.enabled ? "Disable" : "Enable"} ${target.strategy}?` : ""}
         tone={target?.enabled ? "danger" : "primary"}
         confirmLabel={target?.enabled ? "Disable strategy" : "Enable strategy"}
         onConfirm={async () => {
@@ -528,7 +494,7 @@ function Strategies() {
       >
         {target && (
           <>
-            <p>{target.enabled ? "No new signals from this strategy in this market. Live signals already issued keep running to their exit." : "The strategy starts issuing signals in this market on the next engine run."}</p>
+            <p>{target.enabled ? "No new signals from this strategy. Live signals already issued keep running to their exit." : "The strategy starts issuing signals on the next engine run."}</p>
             <p className="t3">Audit-logged as engine.strategy_set. This endpoint takes no reason field.</p>
           </>
         )}

@@ -110,11 +110,9 @@
 .fresh--delayed i { background: var(--brand); }
 .fresh--old { color: var(--text-2); }
 .fresh--old i { background: var(--text-3); }
-.fresh--proxy { color: var(--text-3); }
 .src-line { color: var(--text-3); font-size: 11px; }
 .rpanel__foot { padding: 10px 14px; }
 .ihead__fresh { display: grid; gap: 4px; margin-top: 8px; }
-.ihead__proxy { max-width: 60ch; color: var(--text-3); font-size: 12px; line-height: 1.5; }
 .spanel__engine { font-size: 12px; line-height: 1.5; }
 
 /* nothing live to show */

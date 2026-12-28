@@ -6,9 +6,7 @@ import { errorText } from "../api/client";
 import { patchMe, useSession } from "../api/session";
 import { track } from "../api/events";
 import type { Consent } from "../api/types";
-import { MARKET_LABEL, MARKET_ORDER, instrumentsIn } from "../engine/universe";
-import type { MarketId } from "../engine/types";
-import { CURRENCIES, PERSONAS, updateProfile, useProfile, type Persona, type ProfileCurrency } from "../engine/profile";
+import { PERSONAS, updateProfile, useProfile, type Persona } from "../engine/profile";
 import { fmtMoney } from "../engine/format";
 import { LogoMark } from "./Logo";
 
@@ -16,15 +14,14 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
   const profile = useProfile();
   const [step, setStep] = useState(initialStep);
   const [persona, setPersona] = useState<Persona>(profile.persona);
-  const [mkts, setMkts] = useState<MarketId[]>(profile.markets);
   const [capital, setCapital] = useState(String(profile.capital));
-  const [currency, setCurrency] = useState<ProfileCurrency>(profile.currency);
   const [risk, setRisk] = useState(profile.riskPct);
+  const last = 2;
   const boxRef = useRef<HTMLDivElement>(null);
   const session = useSession();
   const legal = useConfig().config?.legal ?? null;
   const signedIn = session.status === "signed_in";
-  const consentOnly = initialStep === 3 && profile.onboarded;
+  const consentOnly = initialStep === 2 && profile.onboarded;
   const [agree, setAgree] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [consentErr, setConsentErr] = useState<string | null>(null);
@@ -39,12 +36,12 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
   const capOk = Number.isFinite(cap) && cap > 0;
   const docs = consentDocs(legal, session.me?.pendingConsents ?? null);
   const allAgreed = docs.every((d) => agree[d.kind]);
-  const canNext = step === 0 ? true : step === 1 ? mkts.length > 0 : step === 2 ? capOk && risk > 0 : allAgreed && !saving;
+  const canNext = step === 0 ? true : step === 1 ? capOk && risk > 0 : allAgreed && !saving;
 
   const saveProfile = (skipped: boolean) => {
     if (consentOnly) return;
     if (skipped) updateProfile({ onboarded: true });
-    else updateProfile({ persona, markets: mkts, capital: capOk ? cap : profile.capital, currency, riskPct: risk, onboarded: true });
+    else updateProfile({ persona, capital: capOk ? cap : profile.capital, riskPct: risk, onboarded: true });
   };
   const finish = async () => {
     if (signedIn) {
@@ -68,16 +65,13 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
   const skip = () => {
     // Signed-in users must record the legal consents; skipping only skips the profile questions.
     if (signedIn) {
-      setStep(3);
+      setStep(last);
       return;
     }
     saveProfile(true);
     track("onboarding_complete", { skipped: true, signedIn });
     onDone();
   };
-  const last = 3;
-
-  const toggleMarket = (m: MarketId) => setMkts((l) => (l.includes(m) ? l.filter((x) => x !== m) : [...l, m]));
 
   return (
     <div className="modal" role="presentation">
@@ -87,11 +81,11 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
           {consentOnly ? (
             <span className="eyebrow">Updated terms</span>
           ) : (
-            <div className="onb__progress mono" aria-label={`Step ${step + 1} of 4`}>
-              {[0, 1, 2, 3].map((i) => (
+            <div className="onb__progress mono" aria-label={`Step ${step + 1} of ${last + 1}`}>
+              {[0, 1, 2].map((i) => (
                 <span key={i} className={i <= step ? "is-on" : ""} />
               ))}
-              <b>{step + 1} / 4</b>
+              <b>{step + 1} / {last + 1}</b>
             </div>
           )}
         </header>
@@ -127,40 +121,6 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
 
         {step === 1 && (
           <section>
-            <p className="eyebrow">Markets</p>
-            <h2 id="onb-title" className="onb__title serif">
-              Which markets do you <em>watch</em>?
-            </h2>
-            <p className="onb__lede">Your feed starts filtered to these. Pick at least one.</p>
-            <div className="onb__markets">
-              {MARKET_ORDER.map((m, i) => (
-                <button
-                  key={m}
-                  type="button"
-                  className="fchip onb__mkt"
-                  aria-pressed={mkts.includes(m)}
-                  onClick={() => toggleMarket(m)}
-                  data-autofocus={i === 0 ? "" : undefined}
-                >
-                  {mkts.includes(m) && <Check size={13} aria-hidden="true" />}
-                  {MARKET_LABEL[m]} <span className="count">{instrumentsIn(m).length}</span>
-                </button>
-              ))}
-            </div>
-            <div className="onb__inline">
-              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setMkts([...MARKET_ORDER])}>
-                Select all
-              </button>
-              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setMkts([])}>
-                Clear
-              </button>
-            </div>
-            {mkts.length === 0 && <p className="onb__warn">Select at least one market to continue.</p>}
-          </section>
-        )}
-
-        {step === 2 && (
-          <section>
             <p className="eyebrow">Risk</p>
             <h2 id="onb-title" className="onb__title serif">
               How much do you <em>risk</em> per trade?
@@ -168,7 +128,7 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
             <p className="onb__lede">Used by the position sizer and the “Your risk” panel. {signedIn ? "Saved to your account." : "Stored only in this browser until you sign in."}</p>
             <div className="onb__grid">
               <label className="field">
-                <span>Trading capital</span>
+                <span>Trading capital (₹)</span>
                 <input
                   className="input mono"
                   inputMode="decimal"
@@ -177,16 +137,6 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
                   aria-invalid={!capOk}
                   data-autofocus=""
                 />
-              </label>
-              <label className="field">
-                <span>Currency</span>
-                <select className="select" value={currency} onChange={(e) => setCurrency(e.target.value as ProfileCurrency)}>
-                  {CURRENCIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
               </label>
               <label className="field onb__risk">
                 <span>
@@ -198,7 +148,7 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
             <p className="onb__preview">
               {capOk ? (
                 <>
-                  Each call risks <b className="mono">{fmtMoney((cap * risk) / 100, currency)}</b> if its stop is hit.
+                  Each call risks <b className="mono">{fmtMoney((cap * risk) / 100)}</b> if its stop is hit.
                   {risk > 2 && <span className="c-short"> Above 2% per trade, a normal losing streak cuts deep.</span>}
                 </>
               ) : (
@@ -208,14 +158,14 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
           </section>
         )}
 
-        {step === 3 && (
+        {step === 2 && (
           <section>
             <p className="eyebrow">{consentOnly ? "Please review" : "Before you start"}</p>
             <h2 id="onb-title" className="onb__title serif">
               Probability, <em>not promise</em>.
             </h2>
             <p className="onb__lede">
-              Tudumm is in beta. Calls are informational, not investment advice, and any call can lose money. Each price shows whether it is real-time or delayed.
+              Tudumm is in beta. Calls are informational, not investment advice, and any call can lose money. Each price shows whether it is real-time or end of day.
               {signedIn ? " Your acceptance is recorded with your account." : " Signing in records your acceptance with your account."}
             </p>
             <div className="consents" role="group" aria-label="Legal documents">

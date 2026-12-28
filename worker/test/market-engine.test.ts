@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 const { evaluate, computeLevels } = await import("../src/engine/engine.ts");
 const { stepLifecycle, invalidate } = await import("../src/engine/lifecycle.ts");
 const { ema, rsi, atr, macd, supertrend, donchian, volumeRatio, swingLevels, vwap } = await import("../src/engine/indicators.ts");
-const { bookImbalance } = await import("../src/engine/orderbook.ts");
 type Candle = import("../src/engine/types.ts").Candle;
 type EngineInput = import("../src/engine/types.ts").EngineInput;
 type LifecycleSignal = import("../src/engine/lifecycle.ts").LifecycleSignal;
@@ -140,6 +139,13 @@ test("engine: only price + flow available => sits out with reasons for null laye
   for (const l of ["derivatives", "fundamentals", "context"] as const) assert.ok(v.layerNotes[l], `${l} reason`);
 });
 
+test("engine: an option chain without open interest is missing data, not a neutral score", () => {
+  const empty = { ...supportive.chain!, pcr: null, callDOI: null, putDOI: null };
+  const v = evaluate(input(trendBars(), { ...supportive, chain: empty, futures: null }));
+  assert.equal(v.layers.derivatives, null);
+  assert.match(v.layerNotes.derivatives as string, /no usable open interest/);
+});
+
 test("engine: range-bound series => no trend / momentum conflict sit-out", () => {
   const v = evaluate(input(flatBars(), supportive));
   assert.equal(v.decision, "sit_out");
@@ -247,14 +253,6 @@ test("lifecycle: SHORT mirror and admin invalidation", () => {
   assert.equal(inv.r, 0.67);
   const invPending = invalidate(sig({ status: "pending" }), 98, NOW).signal;
   assert.equal(invPending.exit, null);
-});
-
-test("order book imbalance within ±1% of mid", () => {
-  const im = bookImbalance([[100, 3], [99.5, 1], [98, 50]], [[100.1, 1], [100.8, 1], [102, 50]], 1)!;
-  assert.equal(im.bidQty, 4); // 98 is outside the band
-  assert.equal(im.askQty, 2);
-  assert.equal(im.ratio, 2);
-  assert.ok(Math.abs(im.imbalance - 1 / 3) < 1e-9);
 });
 
 // ---- forming-bar watermark (live quotes step an open call many times inside one bar) ----

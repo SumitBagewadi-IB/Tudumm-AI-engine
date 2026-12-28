@@ -146,7 +146,6 @@ export default function UserDetail() {
                   {d.profile ? (
                     <dl className="adm-dl">
                       <Row k="Persona" v={d.profile.persona} />
-                      <Row k="Markets" v={d.profile.markets.join(" · ") || "—"} />
                       <Row k="Capital" v={`${int(d.profile.capital)} ${d.profile.currency}`} />
                       <Row k="Risk / trade" v={`${d.profile.riskPct}%`} />
                       <Row k="Onboarded" v={d.profile.onboarded ? "yes" : "no"} />

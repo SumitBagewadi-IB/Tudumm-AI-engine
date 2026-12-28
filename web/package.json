@@ -3,13 +3,12 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Tudumm web prototype: landing page + trading terminal on simulated data.",
+  "description": "Tudumm web prototype: landing page + trading terminal for Indian markets.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.node.json && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -p tsconfig.json",
-    "sync-seed": "bash ../scripts/sync-seed.sh web"
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.0",

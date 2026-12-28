@@ -26,11 +26,11 @@ export function requireRoom(user: UserRow, room: Room): void {
   }
 }
 
-/** Things a person can own for years: not currency pairs, and not an index itself. */
+/** Things a person can own for years: not an index itself. */
 export function investable(x: unknown): InstrumentDef {
   const def = BY_SYMBOL.get(v.symbol(x));
   if (!def) throw v.invalid("symbol", "isn't an instrument Tudumm covers");
-  if (def.assetClass === "fx" || def.assetClass === "index") throw v.invalid("symbol", "can't be held as an investment here");
+  if (def.assetClass === "index") throw v.invalid("symbol", "can't be held as an investment here");
   return def;
 }
 

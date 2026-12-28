@@ -1,11 +1,11 @@
-import type { Currency, Instrument } from "./types";
+import type { Instrument } from "./types";
 
 const cache = new Map<string, Intl.NumberFormat>();
-function nf(locale: string, min: number, max: number): Intl.NumberFormat {
-  const key = `${locale}|${min}|${max}`;
+function nf(min: number, max: number): Intl.NumberFormat {
+  const key = `${min}|${max}`;
   let f = cache.get(key);
   if (!f) {
-    f = new Intl.NumberFormat(locale, { minimumFractionDigits: min, maximumFractionDigits: max });
+    f = new Intl.NumberFormat("en-IN", { minimumFractionDigits: min, maximumFractionDigits: max });
     cache.set(key, f);
   }
   return f;
@@ -13,55 +13,29 @@ function nf(locale: string, min: number, max: number): Intl.NumberFormat {
 
 export const MINUS = "−";
 
-export function localeFor(currency: Currency): string {
-  return currency === "INR" ? "en-IN" : "en-US";
-}
-
-/** Plain grouped number in the currency's locale, signed with a true minus. */
-export function fmtNum(v: number, decimals: number, currency: Currency = "USD"): string {
-  const s = nf(localeFor(currency), decimals, decimals).format(Math.abs(v));
+/** Plain number with Indian digit grouping, signed with a true minus. */
+export function fmtNum(v: number, decimals: number): string {
+  const s = nf(decimals, decimals).format(Math.abs(v));
   return v < 0 ? MINUS + s : s;
 }
 
-export const CURRENCY_PREFIX: Record<Currency, string> = {
-  INR: "₹",
-  USD: "$",
-  EUR: "€",
-  JPY: "¥",
-  USDT: "",
-};
-
-export function withCurrency(body: string, currency: Currency, negative = false): string {
-  const sign = negative ? MINUS : "";
-  if (currency === "USDT") return `${sign}${body} USDT`;
-  return `${sign}${CURRENCY_PREFIX[currency]}${body}`;
+/** Rupee amount (position sizer, risk). */
+export function fmtMoney(v: number, decimals?: number): string {
+  const d = decimals ?? (Math.abs(v) >= 1000 || v === 0 ? 0 : 2);
+  return `${v < 0 ? MINUS : ""}₹${nf(d, d).format(Math.abs(v))}`;
 }
 
-/** Money amount (position sizer, risk) in a currency. */
-export function fmtMoney(v: number, currency: Currency, decimals?: number): string {
-  const d = decimals ?? (Math.abs(v) >= 1000 || v === 0 || currency === "JPY" ? 0 : 2);
-  const body = nf(localeFor(currency), d, d).format(Math.abs(v));
-  return withCurrency(body, currency, v < 0);
-}
-
-/** Indices and FX rates are quoted without a currency symbol. */
-export function quotesWithCurrency(inst: Instrument): boolean {
-  return inst.assetClass !== "index" && inst.assetClass !== "fx";
-}
-
-/** Live price with full instrument precision (and currency where meaningful). */
+/** Live price with full instrument precision. Indices are quoted without a currency symbol. */
 export function fmtPrice(inst: Instrument, v: number, opts: { currency?: boolean } = {}): string {
-  const body = nf(localeFor(inst.currency), inst.decimals, inst.decimals).format(Math.abs(v));
-  const useCur = opts.currency ?? quotesWithCurrency(inst);
-  if (!useCur) return v < 0 ? MINUS + body : body;
-  return withCurrency(body, inst.currency, v < 0);
+  const body = nf(inst.decimals, inst.decimals).format(Math.abs(v));
+  return `${v < 0 ? MINUS : ""}${opts.currency ?? inst.assetClass !== "index" ? "₹" : ""}${body}`;
 }
 
 /** Trade levels: integral values drop trailing zeros for decimals <= 2 (25,900 / 674.50). */
 export function fmtLevel(inst: Instrument, v: number): string {
   const integral = Math.abs(v - Math.round(v)) < 1e-9;
   const d = integral && inst.decimals <= 2 ? 0 : inst.decimals;
-  return nf(localeFor(inst.currency), d, d).format(v);
+  return nf(d, d).format(v);
 }
 
 export function fmtSignedPct(v: number, dp = 2): string {

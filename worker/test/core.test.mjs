@@ -260,9 +260,8 @@ describe("ingest on real D1", () => {
 
   // node:sqlite in the unit tests has none of D1's limits (5 compound SELECT terms, 100 bound values),
   // so the engine's bulk reads are only really exercised here.
-  test("evaluates every India instrument, then all instruments, in one request", async () => {
+  test("evaluates every instrument in one request, twice", async () => {
     const india = ["NIFTY", "BANKNIFTY", "RELIANCE", "HDFCBANK", "INFY", "TCS", "ICICIBANK", "SBIN"];
-    const all = [...india, "SPY", "NVDA", "AAPL", "TSLA", "MSFT", "ASML", "BTCUSDT", "ETHUSDT", "SOLUSDT", "EURUSD", "USDINR", "USDJPY", "XAUUSD", "CL"];
     const day = 86_400;
     const start = Math.floor(Date.now() / 1000 / day) * day - 260 * day;
     for (const symbol of india) {
@@ -270,13 +269,22 @@ describe("ingest on real D1", () => {
       const w = await push({ candles });
       assert.equal(w.status, 200, `${symbol}: ${await w.text()}`);
     }
-    for (const runEngine of [india, all]) {
+    for (const runEngine of [india, india]) {
       const r = await push({ runEngine, lifecycle: true });
       const text = await r.text();
       assert.equal(r.status, 200, text);
       const { engine } = JSON.parse(text);
       for (const s of india) assert.ok([...(engine.evaluated ?? []), ...(engine.unchanged ?? [])].includes(s), `${s} not evaluated: ${text}`);
     }
+  });
+
+  test("other markets are refused", async () => {
+    const asOf = new Date().toISOString();
+    for (const body of [{ runEngine: ["BTCUSDT"] }, { quotes: [{ symbol: "SPY", price: 1, asOf, source: "5paisa" }] }, { snapshots: [{ key: "ctx:CRYPTO", json: {}, asOf, source: "5paisa" }] }, { health: [{ source: "binance", ok: true }] }])
+      assert.equal((await push(body)).status, 400, JSON.stringify(body));
+    const u = await (await fetch(`${A.baseUrl}/api/v1/market/universe`)).json();
+    assert.deepEqual([u.markets.map((m) => m.id), u.instruments.length], [["IN"], 8]);
+    assert.equal((await fetch(`${A.baseUrl}/api/v1/market/candles?symbol=BTCUSDT`)).status, 404);
   });
 
   test("a delayed push never overwrites a newer price; repeats update in place", async () => {
@@ -503,7 +511,7 @@ describe("CSRF / origin policy", () => {
     assert.equal(none.status, 403, "missing Origin is refused for cookie auth");
     const form = await c.put("/api/v1/profile", "persona=swing", { contentType: "application/x-www-form-urlencoded" });
     assert.equal(form.status, 415);
-    const textPlain = await c.post("/api/v1/watchlist/BTCUSDT", "{}", { contentType: "text/plain" });
+    const textPlain = await c.post("/api/v1/watchlist/RELIANCE", "{}", { contentType: "text/plain" });
     assert.equal(textPlain.status, 415);
     const xsite = await c.put("/api/v1/profile", { persona: "swing" }, { headers: { "sec-fetch-site": "cross-site" } });
     assert.equal(xsite.status, 403);
@@ -537,60 +545,62 @@ describe("profile, watchlist, tracked, sync", () => {
     assert.equal(bad.json.field, "riskPct");
     const badMk = await c.put("/api/v1/profile", { markets: ["IN", "MARS"] });
     assert.equal(badMk.status, 400);
-    const r = await c.put("/api/v1/profile", { persona: "scalper", markets: ["CRYPTO", "IN"], capital: 250000, currency: "USDT", riskPct: 0.5, onboarded: true });
+    for (const gone of [{ markets: ["US"] }, { currency: "USD" }]) assert.equal((await c.put("/api/v1/profile", gone)).status, 400, "India only");
+    const r = await c.put("/api/v1/profile", { persona: "scalper", markets: ["IN"], capital: 250000, currency: "INR", riskPct: 0.5, onboarded: true });
     assert.equal(r.status, 200, r.text);
     assert.deepEqual(
       { ...r.json.profile, updatedAt: undefined },
-      { persona: "intraday", markets: ["CRYPTO", "IN"], capital: 250000, currency: "USDT", riskPct: 0.5, onboarded: true, updatedAt: undefined },
+      { persona: "intraday", markets: ["IN"], capital: 250000, currency: "INR", riskPct: 0.5, onboarded: true, updatedAt: undefined },
     );
   });
 
   test("watchlist: full replace keeps order, add/remove, validation", async () => {
     const c = st.alice;
-    assert.equal((await c.put("/api/v1/watchlist", { symbols: ["BTCUSDT", "bad sym!"] })).status, 400);
-    const r = await c.put("/api/v1/watchlist", { symbols: ["nifty", "BTCUSDT", "AAPL", "BTCUSDT"] });
+    assert.equal((await c.put("/api/v1/watchlist", { symbols: ["RELIANCE", "bad sym!"] })).status, 400);
+    const r = await c.put("/api/v1/watchlist", { symbols: ["nifty", "RELIANCE", "TCS", "RELIANCE"] });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json.symbols, ["NIFTY", "BTCUSDT", "AAPL"]);
-    assert.deepEqual((await c.post("/api/v1/watchlist/ETHUSDT")).json.symbols, ["NIFTY", "BTCUSDT", "AAPL", "ETHUSDT"]);
-    assert.deepEqual((await c.del("/api/v1/watchlist/NIFTY")).json.symbols, ["BTCUSDT", "AAPL", "ETHUSDT"]);
+    assert.deepEqual(r.json.symbols, ["NIFTY", "RELIANCE", "TCS"]);
+    assert.deepEqual((await c.post("/api/v1/watchlist/INFY")).json.symbols, ["NIFTY", "RELIANCE", "TCS", "INFY"]);
+    assert.deepEqual((await c.del("/api/v1/watchlist/NIFTY")).json.symbols, ["RELIANCE", "TCS", "INFY"]);
     const tooMany = await c.put("/api/v1/watchlist", { symbols: Array.from({ length: 201 }, (_, i) => `S${i}`) });
     assert.equal(tooMany.status, 400);
   });
 
   test("tracked: symbol-level and signal-level items", async () => {
     const c = st.alice;
-    const r = await c.put("/api/v1/tracked", { symbols: ["BTCUSDT", "NIFTY"] });
+    const r = await c.put("/api/v1/tracked", { symbols: ["RELIANCE", "NIFTY"] });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json.symbols, ["BTCUSDT", "NIFTY"]);
-    const add = await c.post("/api/v1/tracked/ETHUSDT", { signalId: "SIG-ETHUSDT-8336" });
+    assert.deepEqual(r.json.symbols, ["RELIANCE", "NIFTY"]);
+    const add = await c.post("/api/v1/tracked/INFY", { signalId: "SIG-INFY-8336" });
     assert.equal(add.status, 200);
     assert.deepEqual(
       add.json.items.map((i) => [i.symbol, i.signalId]),
       [
-        ["BTCUSDT", null],
+        ["RELIANCE", null],
         ["NIFTY", null],
-        ["ETHUSDT", "SIG-ETHUSDT-8336"],
+        ["INFY", "SIG-INFY-8336"],
       ],
     );
     const rm = await c.del("/api/v1/tracked/NIFTY");
-    assert.deepEqual(rm.json.symbols, ["BTCUSDT", "ETHUSDT"]);
+    assert.deepEqual(rm.json.symbols, ["RELIANCE", "INFY"]);
   });
 
   test("sync: union of lists, server wins for an existing profile", async () => {
     const c = await login(A, freshEmail("carol"));
     st.carol = c;
-    const guest = { profile: { persona: "options", markets: ["US"], capital: 1000, currency: "USD", riskPct: 8, onboarded: true }, watchlist: ["SPY", "nvda", "??"], tracked: ["SPY"] };
+    const guest = { profile: { persona: "options", markets: ["US"], capital: 1000, currency: "USD", riskPct: 8, onboarded: true }, watchlist: ["BANKNIFTY", "icicibank", "??"], tracked: ["BANKNIFTY"] };
     const r = await c.post("/api/v1/sync", guest);
     assert.equal(r.status, 200, r.text);
     assert.equal(r.json.merged.profile, true);
     assert.equal(r.json.profile.persona, "options");
     assert.equal(r.json.profile.riskPct, 5, "lenient sync clamps riskPct into 0.1–5");
-    assert.deepEqual(r.json.watchlist.symbols, ["SPY", "NVDA"]);
-    const r2 = await c.post("/api/v1/sync", { profile: { persona: "investor" }, watchlist: ["SPY", "TSLA"], tracked: ["AAPL"] });
+    assert.deepEqual([r.json.profile.markets, r.json.profile.currency], [["IN"], "INR"], "an old browser's markets never block sign-in");
+    assert.deepEqual(r.json.watchlist.symbols, ["BANKNIFTY", "ICICIBANK"]);
+    const r2 = await c.post("/api/v1/sync", { profile: { persona: "investor" }, watchlist: ["BANKNIFTY", "HDFCBANK"], tracked: ["TCS"] });
     assert.equal(r2.json.merged.profile, false);
     assert.equal(r2.json.profile.persona, "options", "server profile wins");
-    assert.deepEqual(r2.json.watchlist.symbols, ["SPY", "NVDA", "TSLA"]);
-    assert.deepEqual(r2.json.tracked.symbols, ["SPY", "AAPL"]);
+    assert.deepEqual(r2.json.watchlist.symbols, ["BANKNIFTY", "ICICIBANK", "HDFCBANK"]);
+    assert.deepEqual(r2.json.tracked.symbols, ["BANKNIFTY", "TCS"]);
   });
 
   test("consents: accept, list pending, withdraw", async () => {
@@ -612,13 +622,13 @@ describe("profile, watchlist, tracked, sync", () => {
 describe("alerts, notifications, support — IDOR", () => {
   test("alerts: validation and ownership", async () => {
     const alice = st.alice;
-    assert.equal((await alice.post("/api/v1/alerts", { symbol: "BTCUSDT", kind: "price_above", threshold: 0 })).status, 400);
-    assert.equal((await alice.post("/api/v1/alerts", { symbol: "BTCUSDT", kind: "price_above", threshold: -5 })).status, 400);
+    assert.equal((await alice.post("/api/v1/alerts", { symbol: "RELIANCE", kind: "price_above", threshold: 0 })).status, 400);
+    assert.equal((await alice.post("/api/v1/alerts", { symbol: "RELIANCE", kind: "price_above", threshold: -5 })).status, 400);
     assert.equal((await alice.post("/api/v1/alerts", { symbol: "*", kind: "price_above", threshold: 5 })).status, 400);
-    assert.equal((await alice.post("/api/v1/alerts", { symbol: "BTCUSDT", kind: "moon" })).status, 400);
-    const a = await alice.post("/api/v1/alerts", { symbol: "btcusdt", kind: "price_above", threshold: 100000 });
+    assert.equal((await alice.post("/api/v1/alerts", { symbol: "RELIANCE", kind: "moon" })).status, 400);
+    const a = await alice.post("/api/v1/alerts", { symbol: "reliance", kind: "price_above", threshold: 100000 });
     assert.equal(a.status, 201, a.text);
-    assert.equal(a.json.alert.symbol, "BTCUSDT");
+    assert.equal(a.json.alert.symbol, "RELIANCE");
     assert.equal(a.json.alert.oneShot, true);
     const s = await alice.post("/api/v1/alerts", { symbol: "*", kind: "new_signal" });
     assert.equal(s.status, 201);
@@ -680,7 +690,7 @@ describe("activity events", () => {
       events: [
         { name: "page_view", path: "/app?email=a@b.com#x" },
         { name: "drop_table_users", props: { x: 1 } },
-        { name: "instrument_view", props: { symbol: "BTCUSDT", contact: "me@example.com", nested: { a: 1 } } },
+        { name: "instrument_view", props: { symbol: "RELIANCE", contact: "me@example.com", nested: { a: 1 } } },
         { name: "signup_start" },
       ],
     });
@@ -692,7 +702,7 @@ describe("activity events", () => {
     assert.equal(big.json.error, "batch_too_large");
     assert.equal((await anon.post("/api/v1/events", { events: [{ name: "page_view" }] })).status, 400, "guests need an anonId");
     // signed-in events link to the user
-    const s = await st.alice.post("/api/v1/events", { anonId: "anon_alice_123456", events: [{ name: "onboarding_complete" }, { name: "track_toggle", props: { symbol: "BTCUSDT" } }] });
+    const s = await st.alice.post("/api/v1/events", { anonId: "anon_alice_123456", events: [{ name: "onboarding_complete" }, { name: "track_toggle", props: { symbol: "RELIANCE" } }] });
     assert.equal(s.json.accepted, 2);
   });
 });
@@ -730,7 +740,7 @@ describe("extension linking (device flow) + Bearer + CORS", () => {
     assert.equal(me.json.session.kind, "extension");
     assert.equal(me.headers.get("access-control-allow-origin"), EXT_ORIGIN);
     assert.equal(me.headers.get("access-control-allow-credentials"), null);
-    const w = await ext.post("/api/v1/watchlist/SOLUSDT", {});
+    const w = await ext.post("/api/v1/watchlist/SBIN", {});
     assert.equal(w.status, 200, "Bearer writes work from the extension origin");
     assert.equal((await ext.get("/api/v1/me/export")).status, 403, "account-level actions need the web session");
 
@@ -898,7 +908,7 @@ describe("admin", () => {
     assert.ok(!Object.keys(row).some((k) => /ip/i.test(k)));
     const iv = await admin.get("/api/admin/events?name=instrument_view");
     const ivRow = iv.json.items.find((e) => e.anonId === "anon_test_123456");
-    assert.deepEqual(ivRow.props, { symbol: "BTCUSDT" }, "email-like and nested props dropped");
+    assert.deepEqual(ivRow.props, { symbol: "RELIANCE" }, "email-like and nested props dropped");
   });
 
   test("analyst desk: own login, drafts, publish, close; walled off from admin", async () => {
@@ -980,7 +990,7 @@ describe("admin", () => {
     assert.ok(Array.isArray(s.json.items));
     assert.equal((await admin.get("/api/admin/engine/strategies")).status, 200);
     assert.equal((await admin.post("/api/admin/engine/strategies", { strategy: "trend", market: "MARS", enabled: false })).status, 400);
-    const ss = await admin.post("/api/admin/engine/strategies", { strategy: "trend_pullback", market: "CRYPTO", enabled: true });
+    const ss = await admin.post("/api/admin/engine/strategies", { strategy: "trend_pullback", market: "IN", enabled: true });
     assert.ok([200, 502].includes(ss.status), ss.text);
     const hold = await admin.post("/api/admin/engine/signals/SIG-DOES-NOT-EXIST/hold", { hold: true, reason: "test hold" });
     assert.ok([200, 404, 502].includes(hold.status), hold.text);
@@ -1009,7 +1019,7 @@ describe("admin", () => {
     assert.equal(o.json.kpis.planMix.pro, 1);
     assert.equal(o.json.funnel.length, 4);
     assert.ok(o.json.funnel[0].actors >= 1, "signup_start counted");
-    assert.ok(o.json.topInstruments.some((t) => t.symbol === "BTCUSDT"));
+    assert.ok(o.json.topInstruments.some((t) => t.symbol === "RELIANCE"));
     assert.ok(Array.isArray(o.json.retention) && o.json.retention.length >= 1);
     const c = await admin.get("/api/admin/compliance");
     assert.equal(c.status, 200);
@@ -1174,7 +1184,7 @@ describe("admin", () => {
     const review = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
     const idea = { symbol: "INFY", stance: "buy", title: "Margin recovery over two years", thesis: `SECRETTHESIS ${"Large deal wins convert to revenue. ".repeat(4)}`, risks: "US clients cut discretionary spending for longer than expected.", invalidation: "Two quarters of falling margins", horizonMonths: 24, reviewBy: review, holdsPosition: false };
     const I = "/api/analyst/rooms/ideas";
-    for (const [patch, field] of [[{ symbol: "NIFTY" }, "symbol"], [{ symbol: "EURUSD" }, "symbol"], [{ horizonMonths: 1 }, "horizonMonths"], [{ reviewBy: "2020-01-01" }, "reviewBy"], [{ reviewBy: "2027-02-31" }, "reviewBy"], [{ holdsPosition: true }, "disclosure"], [{ risks: "none" }, "risks"]]) {
+    for (const [patch, field] of [[{ symbol: "NIFTY" }, "symbol"], [{ symbol: "AAPL" }, "symbol"], [{ horizonMonths: 1 }, "horizonMonths"], [{ reviewBy: "2020-01-01" }, "reviewBy"], [{ reviewBy: "2027-02-31" }, "reviewBy"], [{ holdsPosition: true }, "disclosure"], [{ risks: "none" }, "risks"]]) {
       const r = await an.post(I, { ...idea, ...patch });
       assert.equal(r.status, 400, r.text);
       assert.equal(r.json.field, field);

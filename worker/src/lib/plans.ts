@@ -19,7 +19,7 @@ export const PLANS: Plan[] = [
     name: "Free",
     priceUsdCents: 0,
     priceInrPaise: 0,
-    features: ["Every sit-out, with the reason", "3 live calls a day, one market", "The public ledger and chain check", "Extension chip on supported sites"],
+    features: ["Every sit-out, with the reason", "3 live calls a day", "The public ledger and chain check", "Extension chip on supported sites"],
     limits: { alerts: 50 },
   },
   {
@@ -27,7 +27,7 @@ export const PLANS: Plan[] = [
     name: "Pro",
     priceUsdCents: 2400,
     priceInrPaise: 199900,
-    features: ["Trade room: follow calls, with analyst notes", "All live calls across all six markets", "Full five-layer evidence and position sizer", "Extension side panel and watchlist", "Signal and price alerts"],
+    features: ["Trade room: follow calls, with analyst notes", "All live calls on NIFTY, Bank Nifty and large NSE stocks", "Full five-layer evidence and position sizer", "Extension side panel and watchlist", "Signal and price alerts"],
     limits: { alerts: 500 },
   },
   {

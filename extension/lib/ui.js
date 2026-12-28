@@ -96,11 +96,11 @@ export function dataBadge() {
         title: stale
           ? `Live data, but the last refresh failed: ${dataState.reasonText || "the API didn't answer"} Prices show when they were last updated.`
           : dataState.recorded
-            ? "Preview: a recorded live snapshot. Crypto and gold still stream live; other prices stay at their recorded time, shown on each price."
+            ? "Preview: a sample data file, not live prices."
             : "Live market data. Each price shows whether it is real-time or delayed.",
       },
       h("i", { class: "data-dot", "aria-hidden": "true" }),
-      stale ? "LIVE · STALE" : dataState.recorded ? "LIVE · RECORDED" : "LIVE · BETA",
+      stale ? "LIVE · STALE" : dataState.recorded ? "SAMPLE DATA" : "LIVE · BETA",
     );
   }
   return h(
@@ -155,8 +155,8 @@ export function engineTag({ small = false } = {}) {
 }
 
 /**
- * The freshness badge every live price carries: "REAL-TIME · BINANCE · as of 14:32".
- * Proxies are labelled ("PAXG PROXY FOR GOLD"). Null for a snapshot without live data.
+ * The freshness badge every live price carries: "REAL-TIME · 5PAISA · as of 14:32".
+ * Null for a snapshot without live data.
  */
 export function freshBadge(snap) {
   if (!snap || !snap.live) return null;
@@ -171,7 +171,6 @@ export function freshBadge(snap) {
       when ? h("span", { class: "fresh-when", "data-asof": "" }, `· ${when}`) : null,
       snap.stale && snap.hasPrice ? h("span", { class: "fresh-stale" }, "· STALE") : null,
     ),
-    snap.proxyText ? h("span", { class: "fresh proxy mono", title: snap.freshnessHelp || "" }, snap.proxyText) : null,
   );
 }
 
@@ -637,12 +636,11 @@ export function setupFacts(engine, symbol) {
     ["Market", `${inst.exchange} · ${inst.currency}`],
     ["Ledger id", `#${s.id}`],
   ];
-  if (inst.live && inst.proxyNote) rows.push(["Proxy", inst.proxyNote]);
   return h(
     "section",
     { class: "facts" },
     h("div", { class: "section-head" }, h("span", { class: "eyebrow" }, "Setup")),
-    h("dl", { class: "facts-grid" }, rows.map(([k, v]) => h("div", { class: "fact" }, h("dt", {}, k), h("dd", { class: /\d|#/.test(v) && !["Strategy", "Engine", "Proxy"].includes(k) ? "mono" : "" }, v)))),
+    h("dl", { class: "facts-grid" }, rows.map(([k, v]) => h("div", { class: "fact" }, h("dt", {}, k), h("dd", { class: /\d|#/.test(v) && !["Strategy", "Engine"].includes(k) ? "mono" : "" }, v)))),
   );
 }
 
@@ -695,7 +693,6 @@ export function createSizer(engine, symbol, settings, { onEditDefaults } = {}) {
     }
     notes.replaceChildren(
       `Entry basis: middle of the entry zone, ${formatNumber(r.entry, inst.decimals, inst.currency)}. `,
-      r.fxNote ? `${r.fxNote} ` : "",
       r.indexNote ? h("strong", {}, r.indexNote) : "",
     );
   }
