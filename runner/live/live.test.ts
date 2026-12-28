@@ -327,3 +327,39 @@ test("scrip master: a failed download falls back to the newest cached copy (5pai
   // with no cache at all the error surfaces (the clock retries the login later)
   await assert.rejects(loadScrips(fp, mkdtempSync(pj(tmpdir(), "tudumm-sm-")), {}, Date.now()), /404/);
 });
+
+const { selectSegmentContracts, segmentSnapshots } = await import("./segments.ts");
+const { segmentSessionOpen } = await import("../../worker/src/market/segments.ts");
+const SEG_HEAD = "Exch,ExchType,ScripCode,Name,Expiry,ScripType,StrikeRate,FullName,TickSize,LotSize,QtyLimit,Multiplier,SymbolRoot,BOCOAllowed,ISIN,ScripData,Series";
+const segRow = (e: string, t: string, code: number, sym: string, exp: string, type = "XX") => `${e},${t},${code},${sym} ${exp.slice(8)} X ${exp.slice(0, 4)},${exp},${type},0,x,1,1,1,1,${sym},Y,,x,XX`;
+const SEG_CSV = [SEG_HEAD,
+  segRow("M", "D", 1, "NATURALGAS", "2026-12-28"), segRow("M", "D", 2, "NATURALGAS", "2027-01-25"),
+  segRow("M", "D", 3, "GOLDM", "2027-01-05"), segRow("M", "D", 4, "GOLD", "2027-02-05"), segRow("M", "D", 5, "GOLD", "2027-02-05", "CE"),
+  segRow("N", "U", 6, "USDINR", "2026-12-29"), segRow("N", "U", 7, "USDINR", "2027-01-01"), segRow("N", "U", 8, "USDINR", "2027-01-27"), segRow("N", "U", 9, "USDINR", "2027-02-24"),
+].join("\n");
+
+test("segments: picks the next liquid contract and rolls before expiry", () => {
+  const rows = parseScripMaster(SEG_CSV);
+  const pick = (iso: string) => Object.fromEntries(selectSegmentContracts(rows, Date.parse(iso)).map((c) => [c.symbol, c.scrip.code]));
+  assert.deepEqual(pick("2026-12-28T06:00:00Z"), { GOLD: 4, NATURALGAS: 2, USDINR: 6 }); // not the expiring gas, mini gold, option or weekly
+  assert.equal(pick("2026-12-29T06:00:00Z").USDINR, 8); // expiry day: next month's contract, not the weekly
+});
+
+test("segments: snapshots skip untraded contracts and closed markets", () => {
+  const cs = selectSegmentContracts(parseScripMaster(SEG_CSV), Date.parse("2026-12-28T06:00:00Z"));
+  const now = Date.parse("2026-12-28T14:00:00Z"); // 19:30 IST: MCX open, currency closed
+  const tick = (Exch: string, ExchType: string, Token: number, LastRate: number) => ({ Exch, ExchType, Token, LastRate, PClose: 100, High: 0, Low: 0, TotalQty: 5, TickDt: `/Date(${now - 5000}+0530)/` });
+  const ticks = [tick("M", "D", 4, 110), tick("M", "D", 2, 0), tick("N", "U", 6, 93)];
+  const open = segmentSnapshots(cs, ticks, now);
+  assert.deepEqual(open.map((s) => s.key), ["seg:commodity"]);
+  const items = (open[0]!.json as { items: { symbol: string; changePct: number; dayHigh: null }[] }).items;
+  assert.deepEqual(items.map((i) => [i.symbol, i.changePct, i.dayHigh]), [["GOLD", 10, null]]);
+  assert.equal(segmentSnapshots(cs, ticks, now, true).length, 2);
+});
+
+test("segments: market hours, including MCX's later winter close", () => {
+  assert.equal(segmentSessionOpen("commodity", Date.parse("2026-12-28T18:15:00Z")), true); // 23:45 IST, US winter time
+  assert.equal(segmentSessionOpen("commodity", Date.parse("2026-07-06T18:15:00Z")), false); // 23:45 IST, US summer time
+  assert.equal(segmentSessionOpen("currency", Date.parse("2026-12-28T11:35:00Z")), false); // 17:05 IST
+  assert.equal(segmentSessionOpen("commodity", Date.parse("2026-12-27T08:00:00Z")), false); // Sunday
+});

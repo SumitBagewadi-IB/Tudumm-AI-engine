@@ -661,7 +661,7 @@ function MarketsCovered() {
             </h2>
           </div>
           <div>
-            <p className="lsec__lede">A short list, read closely. NSE trades {NSE_HOURS}.</p>
+            <p className="lsec__lede">Calls on a short list, read closely. NSE trades {NSE_HOURS}. MCX commodity and NSE currency futures show prices only.</p>
             <SessionChip />
           </div>
         </header>
@@ -1052,7 +1052,7 @@ function LandingFooter() {
           <div>
             <p className="eyebrow">Terminal</p>
             <Link to="/app">Signals</Link>
-            <Link to="/app/markets">Market</Link>
+            <Link to="/app/segments">Segments</Link>
             <Link to="/app/proof">Proof & ledger</Link>
             <Link to="/app/profile">Profile</Link>
           </div>

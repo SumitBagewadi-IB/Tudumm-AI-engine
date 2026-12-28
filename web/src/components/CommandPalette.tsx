@@ -18,7 +18,7 @@ interface Item {
 
 const PAGES: Item[] = [
   { key: "p-signals", kind: "page", title: "Signals feed", sub: "All live calls and sit-outs", to: "/app" },
-  { key: "p-markets", kind: "page", title: "Market heatmap", sub: "Every instrument at a glance", to: "/app/markets" },
+  { key: "p-segments", kind: "page", title: "Segments", sub: "Stocks, futures & options, commodity, currency", to: "/app/segments" },
   { key: "p-proof", kind: "page", title: "Proof · track record", sub: "Ledger, stats and chain verification", to: "/app/proof" },
   { key: "p-profile", kind: "page", title: "Profile", sub: "Persona, capital and risk", to: "/app/profile" },
   { key: "p-home", kind: "page", title: "Tudumm home", sub: "The landing page", to: "/" },

@@ -2,7 +2,8 @@
 // or (b) the Worker's POST /api/internal/ingest (Bearer INGEST_TOKEN). Reads (engine state, previous
 // snapshots) use `wrangler d1 execute --json` in mode (a).
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { MarketDb, Row, SqlStmt, SqlVal } from "../../worker/src/market/store.ts";
 import type { CandleRow, QuoteRow, SnapshotRow, SourceId } from "../../worker/src/market/types.ts";
@@ -106,9 +107,14 @@ export interface Batch {
 export const emptyBatch = (): Batch => ({ candles: [], quotes: [], snapshots: [], health: [] });
 
 /** POST a batch to /api/internal/ingest in chunks (< 1 MB each), optionally asking for an engine run. */
-export async function postIngest(url: string, job: string, b: Batch, runEngine: string[]): Promise<unknown> {
-  const token = process.env.INGEST_TOKEN;
-  if (!token) throw new Error("INGEST_TOKEN env var is required with --ingest-url");
+export async function postIngest(target: string, job: string, b: Batch, runEngine: string[], dryRun = false): Promise<unknown> {
+  if (dryRun) return { dryRun: true, candles: b.candles.length, snapshots: b.snapshots.length, quotes: b.quotes.length };
+  // a bare site address means its ingest route
+  const u = new URL(target);
+  const url = u.pathname === "/" ? new URL("/api/internal/ingest", u).href : target;
+  const tokenFile = join(homedir(), ".config", "tudumm", "ingest-token");
+  const token = process.env.INGEST_TOKEN || (existsSync(tokenFile) ? readFileSync(tokenFile, "utf8").trim() : "");
+  if (!token) throw new Error("--ingest-url needs INGEST_TOKEN or ~/.config/tudumm/ingest-token");
   const send = async (body: Record<string, unknown>) => {
     const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ job, ...body }) });
     const text = await res.text();

@@ -380,7 +380,7 @@
 }
 
 /* =========================================================
-   Markets
+   Segments
    ========================================================= */
 .mkp__tools {
   display: flex;
@@ -443,6 +443,81 @@
   transition:
     border-color 0.15s,
     transform 0.15s;
+}
+.tile--still:hover {
+  transform: none;
+}
+.tile__px small {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.tile__facts {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0;
+  font-size: 11.5px;
+}
+.tile__facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tile__facts dt {
+  color: var(--text-2);
+}
+.tile__facts dd {
+  margin: 0;
+  text-align: right;
+}
+.segtabs {
+  display: flex;
+  gap: 22px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.segtabs button {
+  flex: none;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--text-2);
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+.segtabs button:hover {
+  color: var(--text);
+}
+.segtabs button[aria-current] {
+  color: var(--text);
+  border-color: var(--brand);
+}
+.segstat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.segstat i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.segstat--live i {
+  background: var(--long);
+}
+.segstat--late i {
+  background: var(--brand);
+}
+.segempty {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 28px 0;
+  color: var(--text-2);
 }
 .tile:hover {
   border-color: var(--line-strong);

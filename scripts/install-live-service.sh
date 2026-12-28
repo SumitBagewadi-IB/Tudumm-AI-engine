@@ -18,11 +18,15 @@ LABEL="in.tudumm.live"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP="${HOME}/Library/Application Support/Tudumm/live"
 PLIST="${HOME}/Library/LaunchAgents/${LABEL}.plist"
+# NSE end-of-day files (stock option chains, index P/E, India VIX): weekdays 19:30, again 21:30 in case NSE is late
+EOD_LABEL="in.tudumm.nse-eod"
+EOD_PLIST="${HOME}/Library/LaunchAgents/${EOD_LABEL}.plist"
 DOMAIN="gui/$(id -u)"
 
 if [[ "${1:-}" == "--uninstall" ]]; then
   launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-  rm -f "$PLIST"
+  launchctl bootout "$DOMAIN/$EOD_LABEL" 2>/dev/null || true
+  rm -f "$PLIST" "$EOD_PLIST"
   rm -rf "$APP"
   echo "removed $LABEL (logs kept in ~/Library/Logs/Tudumm)"
   exit 0
@@ -33,12 +37,21 @@ NODE="$(command -v node || true)"
 "$NODE" -e 'process.exit(+process.versions.node.split(".")[0] >= 22 ? 0 : 1)' || { echo "Node >= 22 required (found $("$NODE" -v))" >&2; exit 1; }
 [[ -f "$ROOT/runner/live.env" ]] || { echo "runner/live.env missing (copy runner/live.env.example and fill it in)" >&2; exit 1; }
 
+# bootout returns before the old job is gone, and bootstrap fails with "5: Input/output error" until then
+load() { # label plist
+  launchctl bootout "$DOMAIN/$1" 2>/dev/null || true
+  for _ in $(seq 1 30); do launchctl print "$DOMAIN/$1" >/dev/null 2>&1 || break; sleep 1; done
+  for _ in 1 2 3 4 5; do launchctl bootstrap "$DOMAIN" "$2" 2>/dev/null && return 0; sleep 2; done
+  echo "could not start $1 (run this script again)" >&2; return 1
+}
+
 # --- refresh the runnable copy (code the feed imports + its config); keep its cache ---
 mkdir -p "$APP/runner" "$APP/worker" "${HOME}/Library/Logs/Tudumm"
 rsync -a --delete --exclude '*.test.ts' "$ROOT/worker/src/" "$APP/worker/src/"
 rsync -a --delete --exclude '*.test.ts' "$ROOT/runner/live/" "$APP/runner/live/"
 rsync -a --delete "$ROOT/runner/lib/" "$APP/runner/lib/"
-cp -f "$ROOT/runner/live.ts" "$ROOT/runner/live-service.sh" "$APP/runner/"
+rsync -a --delete "$ROOT/runner/jobs/" "$APP/runner/jobs/"
+cp -f "$ROOT/runner/ingest.ts" "$ROOT/runner/main.ts" "$ROOT/runner/live.ts" "$ROOT/runner/live-service.sh" "$APP/runner/"
 cp -f "$ROOT/runner/live.env" "$APP/runner/live.env"
 chmod 600 "$APP/runner/live.env"
 chmod 700 "$APP/runner/live-service.sh"
@@ -71,7 +84,39 @@ cat >"$PLIST" <<EOF
 EOF
 chmod 644 "$PLIST"
 plutil -lint "$PLIST" >/dev/null
-launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-launchctl bootstrap "$DOMAIN" "$PLIST"
+load "$LABEL" "$PLIST"
 launchctl enable "$DOMAIN/$LABEL"
+cat >"$EOD_PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>${EOD_LABEL}</string>
+  <key>ProgramArguments</key>
+  <array><string>${NODE}</string><string>--experimental-strip-types</string><string>--disable-warning=ExperimentalWarning</string><string>${APP}/runner/ingest.ts</string><string>nse-eod</string><string>--ingest-url</string><string>${TUDUMM_URL:-https://tudumm.in}</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>NODE_USE_SYSTEM_CA</key><string>1</string></dict>
+  <key>WorkingDirectory</key><string>${APP}</string>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>21</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>21</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>21</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>21</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>21</integer><key>Minute</key><integer>30</integer></dict>
+  </array>
+  <key>StandardOutPath</key><string>${HOME}/Library/Logs/Tudumm/nse-eod.log</string>
+  <key>StandardErrorPath</key><string>${HOME}/Library/Logs/Tudumm/nse-eod.log</string>
+</dict>
+</plist>
+EOF
+chmod 644 "$EOD_PLIST"
+plutil -lint "$EOD_PLIST" >/dev/null
+load "$EOD_LABEL" "$EOD_PLIST"
 echo "installed $LABEL from $(cat "$APP/VERSION") (node $("$NODE" -v)); log: ~/Library/Logs/Tudumm/live.log"
+echo "installed $EOD_LABEL (weekdays 19:30 and 21:30); log: ~/Library/Logs/Tudumm/nse-eod.log; run now: launchctl kickstart gui/$(id -u)/${EOD_LABEL}"

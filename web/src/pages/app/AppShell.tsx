@@ -17,7 +17,7 @@ const NAV: { to: string; label: string; short?: string; icon: typeof Activity; e
   { to: "/app", label: "Signals", icon: Activity, end: true },
   { to: "/app/trade", label: "Trade room", short: "Trade", icon: ArrowLeftRight, end: false },
   { to: "/app/invest", label: "Invest room", short: "Invest", icon: Sprout, end: false },
-  { to: "/app/markets", label: "Market", icon: LayoutGrid, end: false },
+  { to: "/app/segments", label: "Segments", icon: LayoutGrid, end: false },
   { to: "/app/proof", label: "Proof", icon: ShieldCheck, end: false },
   { to: "/app/profile", label: "Profile", icon: UserRound, end: false },
 ];

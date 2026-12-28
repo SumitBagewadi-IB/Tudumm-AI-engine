@@ -9,6 +9,7 @@ import type { CmRow, FoSummary, IndexRow } from "../../worker/src/data/nse.ts";
 import { INSTRUMENTS } from "../../worker/src/market/instruments.ts";
 import { buildChainSnapshot } from "../../worker/src/market/snapshots.ts";
 import type { ChainSnapshot, IndexFundSnapshot, VixHistorySnapshot } from "../../worker/src/market/snapshots.ts";
+import type { EodFno } from "../../worker/src/market/segments.ts";
 import { roundTo } from "../../worker/src/engine/util.ts";
 
 const IN = INSTRUMENTS.filter((i) => i.market === "IN");
@@ -84,7 +85,9 @@ async function getFo(ymd: string): Promise<Map<string, FoSummary> | null> {
 export async function nseEod(ctx: Ctx): Promise<void> {
   const b = emptyBatch();
   const end = ctx.a.date ?? istToday(ctx.now);
-  const want = Math.max(1, ctx.a.backfill || 1);
+  // Over HTTP the stored VIX and P/E history can't be read back, and the post replaces it: always send the full window
+  // (days are cached on disk, so only new ones are downloaded).
+  const want = Math.max(ctx.a.ingestUrl ? 260 : 1, ctx.a.backfill);
   // ~250 trading days per 365; ask for enough weekdays to cover NSE holidays, then extend if short
   let cand = prevWeekdays(end, Math.ceil(want * 1.08) + 6);
   const days: Day[] = [];
@@ -168,14 +171,19 @@ export async function nseEod(ctx: Ctx): Promise<void> {
     const f: IndexFundSnapshot = { kind: "index", symbol: sym, date: r.date, pe: r.pe, pb: r.pb, divYield: r.divYield, peHistory: mergeHist(old, pe.get(sym) ?? []), source: "nse-archives", asOf: asOf(r.date) };
     b.snapshots.push({ key: `fund:${sym}`, json: f, asOf: f.asOf, source: "nse-archives" });
   }
-  // ---- F&O (latest day only)
-  const fo = await getFo(latest.ymd);
+  // ---- F&O: latest published day (the F&O file can land hours after the cash one)
+  let fo: Map<string, FoSummary> | null = null;
+  let foDay = latest.ymd;
+  for (const d of good.slice(-3).reverse()) {
+    foDay = d.ymd;
+    if ((fo = await getFo(d.ymd))) break;
+  }
   if (fo) {
     for (const i of IN) {
       const s = fo.get(i.foSymbol ?? "");
       if (!s || !(s.spot > 0)) continue;
       const prev = (prevSnaps.get(`deriv:${i.symbol}`)?.json as ChainSnapshot | undefined) ?? null;
-      const snap = buildChainSnapshot({
+      const eod = buildChainSnapshot({
         symbol: i.symbol,
         underlying: s.underlying,
         spot: s.spot,
@@ -191,12 +199,15 @@ export async function nseEod(ctx: Ctx): Promise<void> {
         prev,
         decimals: i.decimals,
       });
-      b.snapshots.push({ key: `deriv:${i.symbol}`, json: snap, asOf: snap.asOf, source: "nse-archives" });
+      const { pcr, maxPain, ivAtm, buildUp, futures } = eod;
+      b.snapshots.push({ key: `eod:${i.symbol}`, json: { expiry: s.expiry, pcr, maxPain, ivAtm, buildUp, futures, asOf: eod.asOf } satisfies EodFno, asOf: eod.asOf, source: "nse-archives" });
+      if (prev && prev.asOf.slice(0, 10) > s.tradeDate) continue; // the live feed already stored a newer day
+      b.snapshots.push({ key: `deriv:${i.symbol}`, json: eod, asOf: eod.asOf, source: "nse-archives" });
     }
     const n = IN.filter((i) => fo.has(i.foSymbol ?? "")).length;
     const nifty = fo.get("NIFTY");
-    console.log(`  F&O ${latest.ymd}: ${n} underlyings; NIFTY expiry ${nifty?.expiry} (${nifty?.legs.length} legs), futures ${nifty?.futures?.class ?? "n/a"}`);
-  } else console.log(`  F&O bhavcopy for ${latest.ymd} unavailable; derivatives snapshots unchanged`);
+    console.log(`  F&O ${foDay}: ${n} underlyings; NIFTY expiry ${nifty?.expiry} (${nifty?.legs.length} legs), futures ${nifty?.futures?.class ?? "n/a"}`);
+  } else console.log(`  No F&O bhavcopy in the last 3 trading days; derivatives snapshots unchanged`);
   b.health.push({ source: "nse-archives", ok: true, error: null });
   await ctx.commit("nse-eod", b, IN.map((i) => i.symbol));
 }

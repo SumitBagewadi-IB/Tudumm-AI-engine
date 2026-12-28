@@ -316,7 +316,48 @@ function pickLedgerItems(r: Raw): LedgerEntryV2[] {
   return arr.filter((e) => typeof e.hash === "string" && typeof e.seq === "number") as unknown as LedgerEntryV2[];
 }
 
+export interface FnoRow {
+  symbol: string;
+  expiry: string;
+  expired: boolean;
+  future: { price: number; expiry: string } | null;
+  buildUp: string | null;
+  pcr: number | null;
+  maxPain: number | null;
+  ivAtm: number | null;
+  lotSize: number | null;
+  restAsOf: string | null;
+  asOf: string;
+  freshness: Freshness;
+}
+export interface FuturePrice {
+  symbol: string;
+  name: string;
+  unit: string;
+  decimals: number;
+  expiry: string;
+  price: number;
+  prevClose: number | null;
+  changePct: number | null;
+  dayHigh: number | null;
+  dayLow: number | null;
+  volume: number | null;
+  asOf: string;
+}
+export interface FuturePrices {
+  open: boolean;
+  live: boolean;
+  asOf: string | null;
+  items: FuturePrice[];
+}
+export interface SegmentsRes {
+  fno: FnoRow[];
+  commodity: FuturePrices;
+  currency: FuturePrices;
+}
+
 export const marketApi = {
+  segments: () => api<SegmentsRes>("/api/v1/market/segments"),
   universe: (signal?: AbortSignal) => api<unknown>("/api/v1/market/universe", { signal }),
   health: () => api<MarketHealth>("/api/v1/market/health"),
   candles: (symbol: string, tf: string, limit = 300) => api<CandlesRes>(`/api/v1/market/candles?symbol=${enc(symbol)}&tf=${enc(tf)}&limit=${limit}`),
