@@ -6,7 +6,7 @@ export function marketUnavailable(error: unknown, operation: string): Response {
   const quotaExhausted = /daily row read limit/i.test(message);
   const retryAfterSeconds = quotaExhausted
     ? Math.max(1, Math.ceil((Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1) - Date.now()) / 1000))
-    : 60;
+    : 10; // a passing fault: a longer pause would hold back every live price
   return json(
     {
       error: "market_unavailable",

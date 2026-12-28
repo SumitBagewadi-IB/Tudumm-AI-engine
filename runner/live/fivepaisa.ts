@@ -242,6 +242,8 @@ export class FpFeed {
   private stopped = false;
   private backoff = 2_000;
   private lastMsg = 0;
+  private connectAt = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
   private watchdog: ReturnType<typeof setInterval> | null = null;
   private fp: FivePaisa;
   private scrips: FpScrip[];
@@ -258,6 +260,14 @@ export class FpFeed {
     this.stopped = false;
     this.connect();
     this.watchdog = setInterval(() => {
+      // a handshake that never finishes (network change, wake from sleep) fires no event by itself
+      if (this.ws && this.ws.readyState === WebSocket.CONNECTING && Date.now() - this.connectAt > 20_000) {
+        this.h.onState("error", "connection timed out; reconnecting");
+        const stuck = this.ws;
+        this.ws = null;
+        stuck.close();
+        this.retry();
+      }
       // quiet for 45 s while connected: assume a half-open socket and reconnect
       if (this.ws && this.ws.readyState === WebSocket.OPEN && Date.now() - this.lastMsg > 45_000) {
         this.h.onState("error", "no messages for 45 s; reconnecting");
@@ -270,8 +280,11 @@ export class FpFeed {
     this.stopped = true;
     if (this.watchdog) clearInterval(this.watchdog);
     this.watchdog = null;
-    this.ws?.close();
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    const ws = this.ws;
     this.ws = null;
+    ws?.close();
   }
 
   private connect(): void {
@@ -285,6 +298,7 @@ export class FpFeed {
       return;
     }
     this.ws = ws;
+    this.connectAt = Date.now();
     ws.addEventListener("open", () => {
       this.backoff = 2_000;
       this.lastMsg = Date.now();
@@ -307,16 +321,20 @@ export class FpFeed {
     });
     ws.addEventListener("error", () => this.h.onState("error", "websocket error"));
     ws.addEventListener("close", (ev) => {
-      if (this.ws === ws) this.ws = null;
+      if (this.ws !== ws) return; // stopped or already replaced
+      this.ws = null;
       this.h.onState("closed", `code ${ev.code}`);
       this.retry();
     });
   }
 
   private retry(): void {
-    if (this.stopped) return;
+    if (this.stopped || this.timer) return;
     const wait = this.backoff;
     this.backoff = Math.min(this.backoff * 2, 60_000);
-    setTimeout(() => this.connect(), wait);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.connect();
+    }, wait);
   }
 }

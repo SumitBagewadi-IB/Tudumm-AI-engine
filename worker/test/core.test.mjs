@@ -245,13 +245,39 @@ let B; // no admin password, turnstile always-fail
 const st = {}; // state shared across ordered tests
 
 before(async () => {
-  A = await startWorker({ name: "a", port: PORT_A, cliVars: { ADMIN_PASSWORD: "test" } });
+  A = await startWorker({ name: "a", port: PORT_A, cliVars: { ADMIN_PASSWORD: "test", INGEST_TOKEN: "ingest-test-token" } });
   B = await startWorker({ name: "b", port: PORT_B, cliVars: { TURNSTILE_SECRET: TURNSTILE_ALWAYS_FAIL } });
 });
 
 after(async () => {
   await Promise.all([stopWorker(A), stopWorker(B)]);
   for (const p of SPAWNED) kill(p);
+});
+
+describe("ingest on real D1", () => {
+  const push = (body) =>
+    fetch(`${A.baseUrl}/api/internal/ingest`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer ingest-test-token" }, body: JSON.stringify({ job: "live-india", ...body }) });
+
+  // node:sqlite in the unit tests has none of D1's limits (5 compound SELECT terms, 100 bound values),
+  // so the engine's bulk reads are only really exercised here.
+  test("evaluates every India instrument, then all instruments, in one request", async () => {
+    const india = ["NIFTY", "BANKNIFTY", "RELIANCE", "HDFCBANK", "INFY", "TCS", "ICICIBANK", "SBIN"];
+    const all = [...india, "SPY", "NVDA", "AAPL", "TSLA", "MSFT", "ASML", "BTCUSDT", "ETHUSDT", "SOLUSDT", "EURUSD", "USDINR", "USDJPY", "XAUUSD", "CL"];
+    const day = 86_400;
+    const start = Math.floor(Date.now() / 1000 / day) * day - 260 * day;
+    for (const symbol of india) {
+      const candles = Array.from({ length: 250 }, (_, i) => ({ symbol, tf: "1D", t: start + i * day, o: 100 + i, h: 102 + i, l: 99 + i, c: 101 + i, v: 1000 }));
+      const w = await push({ candles });
+      assert.equal(w.status, 200, `${symbol}: ${await w.text()}`);
+    }
+    for (const runEngine of [india, all]) {
+      const r = await push({ runEngine, lifecycle: true });
+      const text = await r.text();
+      assert.equal(r.status, 200, text);
+      const { engine } = JSON.parse(text);
+      for (const s of india) assert.ok([...(engine.evaluated ?? []), ...(engine.unchanged ?? [])].includes(s), `${s} not evaluated: ${text}`);
+    }
+  });
 });
 
 describe("config + health", () => {

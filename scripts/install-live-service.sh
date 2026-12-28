@@ -2,6 +2,9 @@
 # Install (or remove) the Tudumm live feed as a macOS launchd agent: starts at login, restarts on
 # exit, keeps the Mac awake while it runs. Logs: ~/Library/Logs/Tudumm/live.log
 #
+# NODE_USE_SYSTEM_CA makes Node trust the macOS keychain, which managed Macs with a TLS-inspecting
+# proxy need. Certificate checks stay on.
+#
 # macOS privacy protection (TCC) blocks background services from reading ~/Documents, so the feed
 # runs from a copy in ~/Library/Application Support/Tudumm/live. This script refreshes that copy:
 # RE-RUN IT AFTER PULLING CODE CHANGES OR EDITING runner/live.env.
@@ -53,6 +56,7 @@ cat >"$PLIST" <<EOF
   <key>EnvironmentVariables</key>
   <dict>
     <key>TUDUMM_NODE</key><string>${NODE}</string>
+    <key>NODE_USE_SYSTEM_CA</key><string>1</string>
     <key>PATH</key><string>$(dirname "$NODE"):/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>WorkingDirectory</key><string>${APP}</string>
