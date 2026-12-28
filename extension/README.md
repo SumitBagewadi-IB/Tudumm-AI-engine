@@ -65,7 +65,7 @@ Candidates are resolved against each instrument's `aliases` from the API. When t
 - One source: `GET {web app}/api/v1/market/universe`, cached for 60 s. Every price shows its source, whether it is real-time or end-of-day, and when it was last updated.
 - The popup and side panel refresh every 60 s while visible. Nothing is simulated.
 - If a refresh fails, data up to 5 minutes old stays on screen marked **stale**. After that the surfaces say the data is unavailable and retry.
-- Only instruments with market `IN` are shown. The ledger arrives as the full hash chain, including older entries for markets Tudumm no longer covers, because the chain verifies only as a whole. Counts and stats use the `IN` entries.
+- Only instruments with market `IN` are shown. The ledger arrives as the full hash chain.
 
 ## Security
 

@@ -9,7 +9,7 @@ const tl = new Set<() => void>();
 let tid = 0;
 export function toast(text: string) {
   const id = ++tid;
-  toasts = [...toasts, { id, text }];
+  toasts = [...toasts.slice(-2), { id, text }];
   tl.forEach((l) => l());
   window.setTimeout(() => {
     toasts = toasts.filter((t) => t.id !== id);

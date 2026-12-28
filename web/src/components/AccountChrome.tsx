@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Bell, CheckCheck, LifeBuoy, LogOut, Megaphone, UserRound, X } from "lucide-react";
+import { Bell, CheckCheck, LifeBuoy, LogOut, Megaphone, Sparkles, UserRound, X } from "lucide-react";
 import { useConfig } from "../api/config";
 import { notificationsApi } from "../api/endpoints";
 import { openSignIn, patchMe, signOut, useSession } from "../api/session";
@@ -89,6 +89,9 @@ function AvatarMenu() {
           </div>
           <button type="button" role="menuitem" className="menu__item" onClick={() => go("/app/account")}>
             <UserRound size={15} aria-hidden="true" /> Account
+          </button>
+          <button type="button" role="menuitem" className="menu__item" onClick={() => go("/app/plans")}>
+            <Sparkles size={15} aria-hidden="true" /> {me.plan.id === "free" ? "See plans" : "Your plan"}
           </button>
           <button type="button" role="menuitem" className="menu__item" onClick={() => go("/app/support")}>
             <LifeBuoy size={15} aria-hidden="true" /> Support
@@ -185,7 +188,7 @@ function BellMenu() {
             <p className="notifs__empty">Loading…</p>
           ) : q.data.items.length === 0 ? (
             <p className="notifs__empty">
-              Nothing yet. Set a price alert or switch on "Notify me about new signals" on any instrument page.
+              Nothing yet. Tap the bell next to any instrument on Signals to be told when it gets a call.
             </p>
           ) : (
             <ul className="notifs__list">

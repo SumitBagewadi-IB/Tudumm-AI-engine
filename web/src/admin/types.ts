@@ -37,6 +37,7 @@ export interface Overview {
     wau: { users: number; guests: number };
     mau: { users: number; guests: number };
     onboardingCompletionRate: number;
+    paidUsers: number;
     paidShare: number;
     planMix: Record<string, number>;
     activeAlerts: number;
@@ -47,6 +48,13 @@ export interface Overview {
   };
   topInstruments: { symbol: string; views: number; viewers: number }[];
   funnel: { step: string; actors: number }[];
+  upgrades: {
+    funnel: { step: string; actors: number }[];
+    trialsNow: number;
+    trialPaid: number;
+    revenuePaise: number;
+    waiting: { id: string; email: string; plan: PlanId; source: string | null; at: string; told: string | null }[];
+  };
   retention: { cohort: string; size: number; weeks: number[] }[];
   notes?: string;
 }

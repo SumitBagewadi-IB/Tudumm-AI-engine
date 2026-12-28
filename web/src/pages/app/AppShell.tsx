@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowLeftRight, ArrowUpRight, LayoutGrid, Search, ShieldCheck, Sprout, Star, UserRound } from "lucide-react";
+import { Activity, ArrowLeftRight, ArrowUpRight, LayoutGrid, Search, ShieldCheck, Sparkles, Sprout, Star, UserRound } from "lucide-react";
 import { LogoMark, Wordmark } from "../../components/Logo";
 import { CommandPalette } from "../../components/CommandPalette";
 import { Onboarding } from "../../components/Onboarding";
 import { SessionChip, Toaster } from "../../components/ui";
 import { DataBanner, Disclaimer, EngineTag, LegalLinks, OfflineBanner } from "../../components/badges";
 import { AnnouncementBar, AuthControl } from "../../components/AccountChrome";
+import { PlanChip, PlanIntent, UpgradeDialog } from "../../components/plans";
 import { useSession } from "../../api/session";
 import { PERSONA_BY_ID, useProfile, useStore, watchlistStore } from "../../engine/profile";
 import { getInstrument, useDataset } from "../../engine/universe";
@@ -31,7 +32,10 @@ export function AppShell() {
   const session = useSession();
   const consentDue = session.status === "signed_in" && (session.me?.pendingConsents?.some((c) => c.kind !== "marketing") ?? false);
   const onLink = location.pathname.startsWith("/app/link");
-  const showOnboarding = (!profile.onboarded || consentDue) && !onLink;
+  // Visitors see the calls first; setup opens when they ask for it, or once they have an account.
+  const [setup, setSetup] = useState(false);
+  const signedIn = session.status === "signed_in";
+  const showOnboarding = !onLink && (setup || consentDue || (!profile.onboarded && (signedIn || fromPersona)));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -71,7 +75,11 @@ export function AppShell() {
         </nav>
         <Watchlist />
         <div className="side__foot">
-          <Link to="/" className="side__item side__item--quiet" title="Back to tudumm.com">
+          <NavLink to="/app/plans" className="side__item side__item--quiet" title="Plans">
+            <Sparkles size={16} aria-hidden="true" />
+            <span>Plans</span>
+          </NavLink>
+          <Link to="/" className="side__item side__item--quiet" title="Back to tudumm.in">
             <ArrowUpRight size={16} aria-hidden="true" />
             <span>Back to site</span>
           </Link>
@@ -98,6 +106,7 @@ export function AppShell() {
               <span className="persona-chip__dot" aria-hidden="true" />
               {PERSONA_BY_ID[profile.persona].short}
             </button>
+            <PlanChip />
             <AuthControl />
           </div>
         </header>
@@ -108,13 +117,14 @@ export function AppShell() {
         </div>
 
         <main className="page" id="main">
-          <Outlet context={{ openSearch: () => setCmdOpen(true) }} />
+          <Outlet context={{ openSearch: () => setCmdOpen(true), openSetup: () => setSetup(true) }} />
         </main>
 
         <footer className="app-foot">
           <p className="disclaimer disclaimer--key">Tudumm is in beta. Signals are probabilistic and not investment advice. Trading involves risk of loss.</p>
           <Disclaimer />
           <nav className="app-foot__links" aria-label="Legal and help">
+            <Link to="/app/plans">Plans</Link>
             <LegalLinks />
           </nav>
           <p className="disclaimer">
@@ -137,7 +147,9 @@ export function AppShell() {
       </nav>
 
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
-      {showOnboarding && <Onboarding initialStep={profile.onboarded && consentDue ? 2 : fromPersona ? 1 : 0} onDone={() => undefined} />}
+      {showOnboarding && <Onboarding initialStep={!setup && profile.onboarded && consentDue ? 2 : fromPersona ? 1 : 0} onDone={() => setSetup(false)} />}
+      <PlanIntent />
+      <UpgradeDialog />
       <Toaster />
     </div>
   );

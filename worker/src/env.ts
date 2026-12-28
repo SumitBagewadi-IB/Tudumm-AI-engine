@@ -27,6 +27,11 @@ export interface Env {
   RAZORPAY_WEBHOOK_SECRET?: string;
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
+  /** Dodo Payments: hosted checkout. Product ids are created by scripts/dodo-setup.mjs. */
+  DODO_API_KEY?: string;
+  DODO_WEBHOOK_SECRET?: string;
+  DODO_PRODUCT_PRO?: string;
+  DODO_PRODUCT_ELITE?: string;
 
   // Zerodha Kite Connect (owner's own account, manual confirmation of every order). See
   // worker/src/broker/*, relay/kite-relay.mjs and scripts/set-kite-secrets.sh. Login + read APIs need KITE_API_KEY + KITE_API_SECRET;

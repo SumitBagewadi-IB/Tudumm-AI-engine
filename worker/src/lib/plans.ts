@@ -1,5 +1,5 @@
-// Plans, legal document versions and plan resolution. Prices mirror the landing page (USD);
-// INR prices are placeholders until the owner confirms local pricing.
+// Plans, legal document versions and plan resolution. One price per plan, in rupees, for 30 days.
+// Every feature listed here is enforced on the server or open to everyone: never list one that isn't built.
 
 export type PlanId = "free" | "pro" | "elite";
 export const PLAN_IDS: readonly PlanId[] = ["free", "pro", "elite"];
@@ -7,8 +7,7 @@ export const PLAN_IDS: readonly PlanId[] = ["free", "pro", "elite"];
 export interface Plan {
   id: PlanId;
   name: string;
-  priceUsdCents: number; // per month
-  priceInrPaise: number; // per month
+  priceInrPaise: number; // for PLAN_PERIOD_MS
   features: string[];
   limits: { alerts: number };
 }
@@ -17,25 +16,22 @@ export const PLANS: Plan[] = [
   {
     id: "free",
     name: "Free",
-    priceUsdCents: 0,
     priceInrPaise: 0,
-    features: ["Every sit-out, with the reason", "3 live calls a day", "The public ledger and chain check", "Extension chip on supported sites"],
-    limits: { alerts: 50 },
+    features: ["Every call, with entry, stop and targets", "The evidence behind each call and sit-out", "Position sizer for your capital", "The public ledger, checked in your browser", "5 price or new-call alerts"],
+    limits: { alerts: 5 },
   },
   {
     id: "pro",
     name: "Pro",
-    priceUsdCents: 2400,
-    priceInrPaise: 199900,
-    features: ["Trade room: follow calls, with analyst notes", "All live calls on NIFTY, Bank Nifty and large NSE stocks", "Full five-layer evidence and position sizer", "Extension side panel and watchlist", "Signal and price alerts"],
-    limits: { alerts: 500 },
+    priceInrPaise: 19900,
+    features: ["Follow a call and be told when it fills, hits a target or closes", "Analyst notes on open calls", "New-call alerts for your whole watchlist", "Your own results from the calls you followed", "100 alerts"],
+    limits: { alerts: 100 },
   },
   {
     id: "elite",
     name: "Elite",
-    priceUsdCents: 6900,
-    priceInrPaise: 549900,
-    features: ["Everything in Pro", "Invest room: long-term ideas and your holdings", "Raw layer scores and history export", "API and webhooks (at launch)", "Early access to new instruments"],
+    priceInrPaise: 199900,
+    features: ["Everything in Pro", "Invest room: long-term ideas, with the risks", "Track your holdings and realised gains", "Told when an analyst updates an idea you hold", "Download every call with its layer scores", "500 alerts"],
     limits: { alerts: 500 },
   },
 ];
@@ -44,11 +40,14 @@ export const PLAN_BY_ID: Record<PlanId, Plan> = Object.fromEntries(PLANS.map((p)
 
 /** Paid plans last this long per successful payment. */
 export const PLAN_PERIOD_MS = 30 * 86_400_000;
+/** One free Pro trial per account; it ends by itself and never charges. */
+export const TRIAL_DAYS = 7;
+export const planRank = (p: PlanId): number => PLAN_IDS.indexOf(p);
 
 export const LEGAL = {
-  termsVersion: "2026-11-10",
+  termsVersion: "2026-12-28",
   riskVersion: "2026-11-10",
-  privacyVersion: "2026-11-10",
+  privacyVersion: "2026-12-28",
 } as const;
 
 export const CONSENT_KINDS = ["terms", "risk_disclosure", "privacy", "marketing"] as const;

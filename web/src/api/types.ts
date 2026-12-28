@@ -7,7 +7,7 @@ export interface Capabilities {
   googleSignIn: boolean;
   turnstile: boolean;
   payments: boolean;
-  paymentProviders?: ("razorpay" | "stripe")[];
+  paymentProviders?: string[];
   adminConfigured: boolean;
   liveData: boolean;
   extensionLinking: boolean;
@@ -81,6 +81,9 @@ export interface PlanInfo {
   limits: { alerts: number };
   expiresAt: string | null;
   source: string;
+  trial?: { available: boolean; active: boolean; days: number };
+  /** Paid plans this person asked to be told about. */
+  interest?: string[];
 }
 
 export interface Me {
@@ -165,6 +168,5 @@ export interface BillingState {
   enabled: boolean;
   reason?: string;
   providers: string[];
-  razorpayKeyId?: string | null;
   current: { plan: string; expiresAt: string | null; source: string } | null;
 }

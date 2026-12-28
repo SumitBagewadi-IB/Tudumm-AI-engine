@@ -528,7 +528,7 @@ function replyCount(t: Detail["tickets"][number]): string {
 }
 
 function Payments({ d }: { d: Detail }) {
-  if (!d.payments.length) return <Empty title="No payments.">Billing isn't live yet; plans come from admin grants.</Empty>;
+  if (!d.payments.length) return <Empty title="No payments.">Payments show here once someone buys a plan.</Empty>;
   return (
     <div className="scroll-x">
       <table className="dtable adm-table">

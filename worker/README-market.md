@@ -41,6 +41,9 @@ Yahoo, Stooq and the live NSE JSON APIs are **not** used.
 
 ## Ledger hash chain v2
 Append-only (`live_ledger`, UPDATE/DELETE blocked by triggers, a trigger rejects a wrong `prev_hash`).
+
+**Rebuilt once, on 28 December 2026.** The owner had the calls on markets Tudumm no longer covers erased. The Indian entries kept their content and dates, but were renumbered and re-hashed, so a hash saved before that date no longer matches. The Proof page says so.
+
 An `issue` entry is written when a signal becomes visible (issued unheld, or released); a `close` entry when a published signal closes.
 
 ```

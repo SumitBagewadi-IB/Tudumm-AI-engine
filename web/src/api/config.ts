@@ -23,9 +23,9 @@ export const NO_CAPS: Capabilities = {
 
 /** Static fallback mirroring worker/src/lib/plans.ts, used only until config loads. */
 export const FALLBACK_PLANS: PlanDef[] = [
-  { id: "free", name: "Free", priceInrPaise: 0, features: ["Every sit-out, with the reason", "3 live calls a day", "The public ledger and chain check", "Extension chip on supported sites"] },
-  { id: "pro", name: "Pro", priceInrPaise: 199900, features: ["Trade room: follow calls, with analyst notes", "All live calls on NIFTY, Bank Nifty and large NSE stocks", "Full five-layer evidence and position sizer", "Extension side panel and watchlist", "Signal and price alerts"] },
-  { id: "elite", name: "Elite", priceInrPaise: 549900, features: ["Everything in Pro", "Invest room: long-term ideas and your holdings", "Raw layer scores and history export", "API and webhooks (at launch)", "Early access to new instruments"] },
+  { id: "free", name: "Free", priceInrPaise: 0, features: ["Every call, with entry, stop and targets", "The evidence behind each call and sit-out", "Position sizer for your capital", "The public ledger, checked in your browser", "5 price or new-call alerts"] },
+  { id: "pro", name: "Pro", priceInrPaise: 19900, features: ["Follow a call and be told when it fills, hits a target or closes", "Analyst notes on open calls", "New-call alerts for your whole watchlist", "Your own results from the calls you followed", "100 alerts"] },
+  { id: "elite", name: "Elite", priceInrPaise: 199900, features: ["Everything in Pro", "Invest room: long-term ideas, with the risks", "Track your holdings and realised gains", "Told when an analyst updates an idea you hold", "Download every call with its layer scores", "500 alerts"] },
 ];
 
 export interface ConfigState {

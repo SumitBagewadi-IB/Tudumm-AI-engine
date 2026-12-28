@@ -654,8 +654,7 @@ export function createEngine(universe, options = {}) {
 
   function ledgerStats() {
     const all = Array.isArray(universe.ledger) ? universe.ledger : [];
-    // The full hash chain is kept because it verifies only as a whole. Its older entries for
-    // markets Tudumm no longer covers aren't counted.
+    // Only Indian calls count.
     const indian = all.filter((e) => e && e.market === "IN");
     // Live ledger v2 mixes "issue" and "close" entries: stats come from closed calls only.
     const L = indian.filter((e) => e && e.type === "close" && fin(e.r) != null);

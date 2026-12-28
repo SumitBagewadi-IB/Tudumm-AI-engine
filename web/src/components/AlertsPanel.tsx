@@ -10,9 +10,8 @@ import { useConfig } from "../api/config";
 import { openSignIn, patchMe, useSession } from "../api/session";
 import { track } from "../api/events";
 import type { Alert } from "../api/types";
+import { ALERTS_KEY, offerForLimit, useCallAlert } from "./callAlerts";
 import { Switch, toast } from "./ui";
-
-export const ALERTS_KEY = "me:alerts";
 
 /**
  * Price alert + "notify me about new signals" for one instrument (alerts are server-side, so
@@ -24,6 +23,7 @@ export function AlertsPanel({ inst }: { inst: Instrument }) {
   const signedIn = session.status === "signed_in";
   const q = useApi(signedIn ? ALERTS_KEY : null, () => alertsApi.list(), { staleMs: 20_000 });
   const t = useTick(inst.symbol);
+  const callAlert = useCallAlert(inst.symbol, "instrument");
   const [formOpen, setFormOpen] = useState(false);
   const [kind, setKind] = useState<"price_above" | "price_below">("price_above");
   const [threshold, setThreshold] = useState("");
@@ -37,7 +37,6 @@ export function AlertsPanel({ inst }: { inst: Instrument }) {
 
   const mine = (q.data?.items ?? []).filter((a) => a.symbol === inst.symbol);
   const priceAlerts = mine.filter((a) => a.kind === "price_above" || a.kind === "price_below");
-  const sigAlert = mine.find((a) => a.kind === "new_signal");
   const dp = Math.max(0, inst.decimals);
   const round = (v: number) => Number(v.toFixed(dp));
 
@@ -78,7 +77,8 @@ export function AlertsPanel({ inst }: { inst: Instrument }) {
       toast(`Alert set: ${inst.symbol} ${kind === "price_above" ? "rises above" : "falls below"} ${fmtLevel(inst, v)}`);
       setFormOpen(false);
     } catch (ex) {
-      setErr(errorText(ex));
+      if (offerForLimit(ex, "price-alert")) setFormOpen(false);
+      else setErr(errorText(ex));
     } finally {
       setBusy(false);
     }
@@ -101,30 +101,6 @@ export function AlertsPanel({ inst }: { inst: Instrument }) {
     }
   };
 
-  const toggleSignals = async (on: boolean) => {
-    if (!signedIn) return needSignIn(`Sign in to be notified when Tudumm issues a new call on ${inst.symbol}.`);
-    if (busy) return;
-    setBusy(true);
-    try {
-      if (on && !sigAlert) {
-        const r = await alertsApi.create({ symbol: inst.symbol, kind: "new_signal" });
-        q.mutate((prev) => (prev ? { ...prev, items: [r.alert, ...prev.items] } : { items: [r.alert], limit: 50 }));
-        bumpCount(1);
-        track("alert_create", { symbol: inst.symbol, kind: "new_signal" });
-        toast(`You'll be notified about new ${inst.symbol} signals`);
-      } else if (!on && sigAlert) {
-        await alertsApi.remove(sigAlert.id);
-        q.mutate((p) => (p ? { ...p, items: p.items.filter((x) => x.id !== sigAlert.id) } : p!));
-        bumpCount(-1);
-        toast(`New-signal notifications off for ${inst.symbol}`);
-      }
-    } catch (ex) {
-      toast(errorText(ex));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <section className="panel alerts-panel" aria-label="Alerts">
       <header className="panel__head">
@@ -132,8 +108,8 @@ export function AlertsPanel({ inst }: { inst: Instrument }) {
         {signedIn && q.data && <span className="mono t3">{q.data.items.length} / {q.data.limit} used</span>}
       </header>
       <div className="panel__body alerts-panel__body">
-        <Switch checked={!!sigAlert} onChange={(v) => void toggleSignals(v)}>
-          Notify me about new signals
+        <Switch checked={callAlert.on} onChange={() => void callAlert.toggle()}>
+          Tell me about new calls
         </Switch>
         <button type="button" className={`btn btn--sm ${formOpen ? "btn--on" : ""}`} aria-expanded={formOpen} onClick={openForm}>
           <BellPlus size={14} aria-hidden="true" /> Set price alert

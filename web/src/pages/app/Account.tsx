@@ -6,6 +6,8 @@ import { EmptyState, Switch, toast } from "../../components/ui";
 import { fmtAsOf } from "../../components/badges";
 import { useSession, openSignIn, signOut, signedOutLocally, patchMe, refreshMe } from "../../api/session";
 import { alertsApi, consentApi, meApi } from "../../api/endpoints";
+import { offerForLimit } from "../../components/callAlerts";
+import { PlanButton } from "../../components/plans";
 import { useApi } from "../../api/useApi";
 import { ApiError, errorText } from "../../api/client";
 import { useCaps } from "../../api/config";
@@ -261,8 +263,8 @@ function PlanSection({ me }: { me: Me }) {
     <Section
       title="Plan"
       aside={
-        <Link to="/#pricing" className="u-link acct__aside">
-          See plans
+        <Link to="/app/plans" className="u-link acct__aside">
+          Compare plans
         </Link>
       }
     >
@@ -271,7 +273,7 @@ function PlanSection({ me }: { me: Me }) {
         <span className={`chip ${p.id === "free" ? "" : "chip--brand"}`}>{p.id}</span>
       </div>
       <p className="acct__meta mono">
-        {PLAN_SOURCE[p.source] ?? p.source}
+        {p.trial?.active ? "Free trial" : (PLAN_SOURCE[p.source] ?? p.source)}
         {p.expiresAt ? ` · until ${fmtDay(p.expiresAt)}` : p.id === "free" ? "" : " · no end date"} · up to {p.limits.alerts} alerts
       </p>
       {p.features.length > 0 && (
@@ -281,7 +283,8 @@ function PlanSection({ me }: { me: Me }) {
           ))}
         </ul>
       )}
-      {p.id === "free" && <p className="acct__hint">Billing isn't live yet. Ask for early access through Support if you need a paid plan.</p>}
+      {p.id !== "elite" && <PlanButton plan={p.id === "free" || p.expiresAt ? "pro" : "elite"} from="account" className="btn--primary" />}
+      {p.id === "elite" && p.expiresAt && <PlanButton plan="elite" from="account" />}
     </Section>
   );
 }
@@ -420,7 +423,7 @@ function AlertsSection() {
         <p className="acct__hint">Loading your alerts…</p>
       ) : shown.length === 0 ? (
         <p className="acct__hint">
-          No price or signal alerts yet. Open any instrument and use <b>Set price alert</b> or <b>Notify me about new signals</b>.{" "}
+          No price or signal alerts yet. Open any instrument and use <b>Set price alert</b> or <b>Tell me about new calls</b>.{" "}
           <Link to="/app/markets" className="u-link">
             Browse instruments
           </Link>
@@ -517,7 +520,7 @@ function NotificationsSection({ me }: { me: Me }) {
         toast("Watchlist signal notifications off");
       }
     } catch (x) {
-      toast(errorText(x));
+      if (!offerForLimit(x, "account")) toast(errorText(x));
     } finally {
       setBusy(null);
     }
@@ -527,7 +530,7 @@ function NotificationsSection({ me }: { me: Me }) {
     <Section title="Notifications">
       <div className="acct__row acct__row--switch">
         <Switch checked={!!watchAlert && watchAlert.active} onChange={(v) => busy === null && a.data && void setWatch(v)}>
-          New signals on my watchlist
+          New calls on my watchlist
         </Switch>
         <p className="acct__hint">
           {a.error && !a.data ? errorText(a.error) : "Fires when Tudumm issues a call on any symbol you've starred. Held or sitting-out calls never notify."}

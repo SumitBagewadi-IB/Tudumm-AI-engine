@@ -33,7 +33,7 @@ async function overview(c: Ctx): Promise<Response> {
     /* 6 */ db.prepare(guests).bind(d7),
     /* 7 */ db.prepare(guests).bind(d30),
     /* 8 */ db.prepare("SELECT COUNT(*) AS n FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.onboarded = 1 AND u.status <> 'deleted'"),
-    /* 9 */ db.prepare(`SELECT ${effPlan} AS plan, COUNT(*) AS n FROM users WHERE status <> 'deleted' GROUP BY 1`).bind(nowS),
+    /* 9 */ db.prepare(`SELECT ${effPlan} AS plan, COUNT(*) AS n, SUM(plan_source = 'billing') AS paying FROM users WHERE status <> 'deleted' GROUP BY 1`).bind(nowS),
     /* 10 */ db.prepare("SELECT COUNT(*) AS n FROM alerts WHERE active = 1"),
     /* 11 */ db.prepare("SELECT COUNT(*) AS n, COUNT(DISTINCT user_id) AS users FROM tracked"),
     /* 12 */ db
@@ -75,6 +75,26 @@ async function overview(c: Ctx): Promise<Response> {
       )
       .bind(since),
     /* 18 */ db.prepare("SELECT COUNT(*) AS n FROM users WHERE created_at >= ?1").bind(since),
+    /* 19 */ db
+      .prepare(
+        `SELECT name, COUNT(DISTINCT COALESCE(user_id, anon_id)) AS n FROM events
+         WHERE created_at >= ?1 AND name IN ('gate_view', 'plan_view', 'upgrade_click') GROUP BY name`,
+      )
+      .bind(since),
+    /* 20 */ db
+      .prepare(
+        `SELECT (SELECT COUNT(*) FROM plan_trials WHERE started_at >= ?1) AS trials,
+                (SELECT COUNT(DISTINCT user_id) FROM plan_interest WHERE created_at >= ?1) AS asked,
+                (SELECT COUNT(DISTINCT user_id) FROM payments WHERE status = 'captured' AND created_at >= ?1) AS payers,
+                (SELECT COUNT(*) FROM plan_trials WHERE ends_at > ?2) AS trials_now,
+                (SELECT COALESCE(SUM(amount_minor), 0) FROM payments WHERE status = 'captured' AND currency = 'INR' AND created_at >= ?1) AS paise,
+                (SELECT COUNT(DISTINCT t.user_id) FROM plan_trials t JOIN payments p ON p.user_id = t.user_id AND p.status = 'captured' WHERE t.started_at >= ?1) AS trial_paid`,
+      )
+      .bind(since, nowS),
+    /* 21 */ db.prepare(
+      `SELECT i.user_id AS id, u.email, i.plan, i.source, i.created_at AS at, i.notified_at AS told FROM plan_interest i JOIN users u ON u.id = i.user_id
+       WHERE u.status <> 'deleted' ORDER BY i.created_at DESC LIMIT 50`,
+    ),
   ]);
   const rows = (i: number) => (res[i]?.results ?? []) as R[];
   const n = (i: number, k = "n") => Number(rows(i)[0]?.[k] ?? 0);
@@ -82,7 +102,8 @@ async function overview(c: Ctx): Promise<Response> {
   const totalUsers = n(0);
   const planMix: Record<string, number> = { free: 0, pro: 0, elite: 0 };
   for (const r of rows(9)) planMix[String(r.plan)] = Number(r.n);
-  const paid = (planMix.pro ?? 0) + (planMix.elite ?? 0);
+  // Trials and plans given by an admin aren't paying customers.
+  const paid = rows(9).reduce((n, r) => n + (r.plan === "free" ? 0 : Number(r.paying)), 0);
 
   const sizes = new Map(rows(17).map((r) => [String(r.cohort), Number(r.size)]));
   const cohorts = new Map<string, number[]>();
@@ -110,6 +131,7 @@ async function overview(c: Ctx): Promise<Response> {
       wau: { users: n(3), guests: n(6) },
       mau: { users: n(4), guests: n(7) },
       onboardingCompletionRate: totalUsers ? n(8) / totalUsers : 0,
+      paidUsers: paid,
       paidShare: totalUsers ? paid / totalUsers : 0,
       planMix,
       activeAlerts: n(10),
@@ -125,6 +147,19 @@ async function overview(c: Ctx): Promise<Response> {
       { step: "onboarding_complete", actors: Number(f.onboarding_complete ?? 0) },
       { step: "first_track", actors: Number(f.first_track ?? 0) },
     ],
+    upgrades: {
+      funnel: ["gate_view", "plan_view", "upgrade_click"]
+        .map((step) => ({ step, actors: Number(rows(19).find((r) => r.name === step)?.n ?? 0) }))
+        .concat([
+          { step: "trial_start", actors: n(20, "trials") },
+          { step: "plan_interest", actors: n(20, "asked") },
+          { step: "paid", actors: n(20, "payers") },
+        ]),
+      trialsNow: n(20, "trials_now"),
+      trialPaid: n(20, "trial_paid"),
+      revenuePaise: n(20, "paise"),
+      waiting: rows(21),
+    },
     retention,
     notes: "DAU/WAU/MAU = distinct signed-in users with an event or session use in the window; guests = distinct anonIds without an account.",
   });

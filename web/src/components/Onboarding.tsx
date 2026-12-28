@@ -96,7 +96,7 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
             <h2 id="onb-title" className="onb__title serif">
               How do you <em>trade</em>?
             </h2>
-            <p className="onb__lede">This sets your default feed filters and which evidence Tudumm leads with. Change it any time.</p>
+            <p className="onb__lede">This sets which evidence you see first on each instrument. You still see every call. Change it any time.</p>
             <div className="onb__personas" role="radiogroup" aria-label="Trading style">
               {PERSONAS.map((p) => (
                 <button
@@ -187,7 +187,7 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
                 </label>
               ))}
             </div>
-            <p className="onb__fine">Drafts pending legal review. You can view or withdraw consents any time in Account.</p>
+            <p className="onb__fine">You can view or withdraw consents any time in Account.</p>
             {consentErr && (
               <p className="form-err" role="alert">
                 {consentErr}

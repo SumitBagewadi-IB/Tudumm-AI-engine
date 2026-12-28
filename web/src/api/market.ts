@@ -308,7 +308,7 @@ export interface MarketHealth {
   ledgerEntries?: number;
 }
 
-/** The chain also holds older calls from markets Tudumm no longer covers: they're verified, never counted. */
+/** Every entry is verified; only calls on covered Indian instruments are counted. */
 export const isIndian = (e: LedgerEntryV2): boolean => (e.market ? e.market === "IN" : isCovered(e.symbol));
 
 function pickLedgerItems(r: Raw): LedgerEntryV2[] {

@@ -14,6 +14,7 @@ const Segments = lazy(() => import("./pages/app/Segments"));
 const TradeRoom = lazy(() => import("./pages/app/TradeRoom"));
 const InvestRoom = lazy(() => import("./pages/app/InvestRoom"));
 const Proof = lazy(() => import("./pages/app/Proof"));
+const Plans = lazy(() => import("./pages/app/Plans"));
 const Profile = lazy(() => import("./pages/app/Profile"));
 const Account = lazy(() => import("./pages/app/Account"));
 const Support = lazy(() => import("./pages/app/Support"));
@@ -68,6 +69,7 @@ export function App() {
           <Route path="trade" element={<TradeRoom />} />
           <Route path="invest" element={<InvestRoom />} />
           <Route path="proof" element={<Proof />} />
+          <Route path="plans" element={<Plans />} />
           <Route path="profile" element={<Profile />} />
           <Route path="account" element={<Account />} />
           <Route path="support" element={<Support />} />

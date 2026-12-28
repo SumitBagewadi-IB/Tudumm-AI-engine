@@ -70,7 +70,7 @@ async function emailNotes(env: Env, notes: Note[], siteUrl: string): Promise<num
     msgs.push({
       to,
       subject: `Tudumm: ${n.t}`,
-      text: `${n.t}\n\n${n.b}\n\nOpen: ${siteUrl}${n.l}\n\nYou get this because of an alert, or something you follow, save or hold in Tudumm. Manage it in your Tudumm account.`,
+      text: `${n.t}\n\n${n.b}\n\nOpen: ${siteUrl}${n.l}\n\nYou get this because of your plan, an alert, or something you follow, save or hold in Tudumm. Manage it in your Tudumm account.`,
     });
     if (msgs.length >= 100) break;
   }
@@ -83,6 +83,14 @@ function siteUrl(env: Env): string {
   } catch {
     return "";
   }
+}
+
+/** Notes from Tudumm itself (plan ending, payments open), with an email copy when email is on. */
+export async function systemNotes(env: Env, items: { user: string; title: string; body: string; link: string; dedupe: string }[]): Promise<number> {
+  const notes: Note[] = items.map((i) => ({ id: newId(), u: i.user, k: "system", t: i.title, b: i.body, l: i.link, d: i.dedupe }));
+  const n = await insertNotes(env, notes);
+  if (n > 0) await emailNotes(env, notes, siteUrl(env));
+  return n;
 }
 
 /** Called after prices refresh. prices = { SYMBOL: lastPrice } for instruments updated this run. */
@@ -181,6 +189,8 @@ function describe(event: SignalEvent): { kind: "new_signal" | "signal_update"; t
   }
 }
 
+const CURRENT_PAID = "(u.plan IN ('pro', 'elite') AND (u.plan_expires_at IS NULL OR u.plan_expires_at > ?6))";
+
 /** Called for every signal lifecycle event (issued, activated, t1_hit, closed, invalidated, held). */
 export async function onSignalEvent(env: Env, event: SignalEvent): Promise<void> {
   try {
@@ -195,19 +205,22 @@ export async function onSignalEvent(env: Env, event: SignalEvent): Promise<void>
 
     // Recipients: matching alerts (exact symbol, or '*' + symbol on the watchlist) UNION trackers
     // of this signal or of the symbol UNION trade-room followers of this signal. One query; UNION de-duplicates users.
+    // Free covers new calls on chosen symbols; updates on a call and whole-watchlist alerts need a current paid
+    // plan. Followers paid when they followed, so they hear about that call until it closes.
     const res = await env.DB.prepare(
       `SELECT a.user_id AS user_id FROM alerts a JOIN users u ON u.id = a.user_id AND u.status = 'active'
         WHERE a.active = 1 AND a.kind = ?2
+          AND ((?2 = 'new_signal' AND a.symbol <> '*') OR ${CURRENT_PAID})
           AND (a.symbol = ?1 OR (a.symbol = '*' AND EXISTS (SELECT 1 FROM watchlist w WHERE w.user_id = a.user_id AND w.symbol = ?1)))
        UNION
        SELECT t.user_id FROM tracked t JOIN users u ON u.id = t.user_id AND u.status = 'active'
-        WHERE t.signal_id = ?3 OR t.signal_id = ?4
+        WHERE (t.signal_id = ?3 OR t.signal_id = ?4) AND (?2 = 'new_signal' OR ${CURRENT_PAID})
        UNION
        SELECT f.user_id FROM room_follows f JOIN users u ON u.id = f.user_id AND u.status = 'active'
         WHERE f.signal_id = ?3
        LIMIT ?5`,
     )
-      .bind(event.symbol, desc.kind, sid, symKey, MAX_RECIPIENTS_PER_EVENT)
+      .bind(event.symbol, desc.kind, sid, symKey, MAX_RECIPIENTS_PER_EVENT, nowIso())
       .all<{ user_id: string }>();
     const users = (res.results ?? []).map((r) => r.user_id);
     if (!users.length) return;

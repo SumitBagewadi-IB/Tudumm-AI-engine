@@ -104,3 +104,10 @@ export async function safeEqualHashed(a: string, b: string): Promise<boolean> {
   const [x, y] = await Promise.all([sha256Hex(a), sha256Hex(b)]);
   return constantTimeEqual(x, y);
 }
+
+/** Standard Webhooks (used by Dodo Payments): base64 HMAC-SHA256 with the base64 key after "whsec_". */
+export async function standardWebhookSignature(secret: string, signed: string): Promise<string> {
+  const bytes = Uint8Array.from(atob(secret.replace(/^whsec_/, "")), (ch) => ch.charCodeAt(0));
+  const key = await crypto.subtle.importKey("raw", bytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signed)))));
+}

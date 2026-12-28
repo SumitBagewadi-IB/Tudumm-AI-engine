@@ -1,8 +1,4 @@
 // Pieces shared by the trade room and the invest room.
-import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
-import { Lock } from "lucide-react";
-import { openSignIn, useSession } from "../api/session";
 import { STANCE_LABEL, type RoomUpdate, type Stance } from "../api/rooms";
 import { errorText } from "../api/client";
 import type { Instrument } from "../engine/types";
@@ -52,33 +48,6 @@ export function Updates({ items, title }: { items: RoomUpdate[]; title: string }
         ))}
       </ol>
     </section>
-  );
-}
-
-/** Says what the plan adds, and the one next step for this visitor. */
-export function PlanGate({ plan, children }: { plan: "Pro" | "Elite"; children: ReactNode }) {
-  const s = useSession();
-  return (
-    <aside className="panel room__gate">
-      <Lock size={18} aria-hidden="true" />
-      <div>
-        <b>{children}</b>
-        <p className="t2">
-          {s.status === "signed_in" ? (
-            <>
-              This needs {plan === "Pro" ? "a Pro or Elite" : "an Elite"} plan. See <Link className="u-link" to="/#pricing">plans</Link>, or <Link className="u-link" to="/app/support">ask us for access</Link>.
-            </>
-          ) : (
-            <>Sign in with {plan === "Pro" ? "a Pro or Elite" : "an Elite"} account to open it.</>
-          )}
-        </p>
-      </div>
-      {s.status !== "signed_in" && (
-        <button type="button" className="btn btn--primary btn--sm" onClick={() => openSignIn()}>
-          Sign in
-        </button>
-      )}
-    </aside>
   );
 }
 

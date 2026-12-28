@@ -17,6 +17,15 @@ const FUNNEL_LABEL: Record<string, string> = {
   first_track: "Tracked a signal",
 };
 
+const UPGRADE_LABEL: Record<string, string> = {
+  gate_view: "Reached a paid feature",
+  plan_view: "Looked at plans",
+  upgrade_click: "Pressed an upgrade button",
+  trial_start: "Started the Pro trial",
+  plan_interest: "Asked to be told",
+  paid: "Paid",
+};
+
 export default function Overview() {
   const [days, setDays] = useState<(typeof WINDOWS)[number]>(30);
   const q = useApi<OverviewData>(`/api/admin/overview${qs({ days })}`);
@@ -83,7 +92,6 @@ function OverviewBody({ d }: { d: OverviewData }) {
   const last7 = cols.slice(-7).reduce((s, c) => s + c.value, 0);
   const stickiness = k.mau.users ? k.dau.users / k.mau.users : null;
   const funnelTop = Math.max(1, d.funnel[0]?.actors ?? 0);
-  const paid = (k.planMix.pro ?? 0) + (k.planMix.elite ?? 0);
 
   return (
     <div className="adm-ov">
@@ -94,7 +102,7 @@ function OverviewBody({ d }: { d: OverviewData }) {
         <Kpi label="WAU" value={int(k.wau.users)} sub={`+ ${int(k.wau.guests)} guests`} />
         <Kpi label="MAU" value={int(k.mau.users)} sub={`+ ${int(k.mau.guests)} guests${stickiness !== null ? ` · DAU/MAU ${pct(stickiness, 0)}` : ""}`} />
         <Kpi label="Onboarding completion" value={pct(k.onboardingCompletionRate)} meter={k.onboardingCompletionRate} sub="profiles marked onboarded" />
-        <Kpi label="Free → paid" value={pct(k.paidShare)} meter={k.paidShare} sub={`${int(paid)} on Pro or Elite`} />
+        <Kpi label="Free → paid" value={pct(k.paidShare)} meter={k.paidShare} sub={`${int(k.paidUsers)} paying; trials and grants not counted`} />
         <Kpi label="Extension-linked" value={int(k.extensionLinkedUsers)} sub="users with a live device token" />
         <Kpi label="Open tickets" value={int(k.openTickets)} sub="open + pending" to="/admin/support" tone={k.openTickets > 0 ? "brand" : undefined} />
         <Kpi label="Tracked signals" value={int(k.trackedSignals)} sub={`by ${int(k.trackingUsers)} users · ${int(k.activeAlerts)} active alerts`} />
@@ -284,6 +292,44 @@ function OverviewBody({ d }: { d: OverviewData }) {
           )}
         </ChartFrame>
       </div>
+
+      <Section title="Upgrades" meta={`last ${d.days} days · ₹${int(d.upgrades.revenuePaise / 100)} received · ${int(d.upgrades.trialsNow)} on trial now · ${int(d.upgrades.trialPaid)} went from trial to paid`}>
+        <HBars
+          ariaLabel="Upgrade steps"
+          max={Math.max(1, ...d.upgrades.funnel.map((f) => f.actors))}
+          rows={d.upgrades.funnel.map((f) => ({ key: f.step, label: UPGRADE_LABEL[f.step] ?? f.step, value: f.actors }))}
+        />
+        {d.upgrades.waiting.length > 0 && (
+          <div className="scroll-x">
+            <table className="dtable">
+              <thead>
+                <tr>
+                  <th>Asked to be told</th>
+                  <th>Plan</th>
+                  <th>From</th>
+                  <th>Asked</th>
+                  <th>Told</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.upgrades.waiting.map((w) => (
+                  <tr key={`${w.id}:${w.plan}`}>
+                    <td>
+                      <Link className="u-link" to={`/admin/users/${w.id}`}>
+                        {w.email}
+                      </Link>
+                    </td>
+                    <td>{w.plan}</td>
+                    <td>{w.source ?? "—"}</td>
+                    <td className="mono">{w.at.slice(0, 10)}</td>
+                    <td className="mono">{w.told ? w.told.slice(0, 10) : "when payments open"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Section>
 
       <Section title="Retention by weekly sign-up cohort" meta={`cohorts that signed up in the last ${d.days} days · week 0 = signup week`}>
         {d.retention.length ? (

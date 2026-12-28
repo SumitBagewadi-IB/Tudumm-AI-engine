@@ -110,10 +110,9 @@ export const supportApi = {
 
 export const billingApi = {
   get: () => api<BillingState>("/api/v1/billing"),
-  checkout: (plan: "pro" | "elite", provider: "razorpay" | "stripe") =>
-    api<{ provider: string; url?: string; orderId?: string; amount?: number; currency?: string; keyId?: string; plan: string }>("/api/v1/billing/checkout", {
-      body: { plan, provider },
-    }),
+  checkout: (plan: "pro" | "elite", provider: string) => api<{ provider: string; url?: string; plan: string }>("/api/v1/billing/checkout", { body: { plan, provider } }),
+  trial: () => api<{ ok: boolean; expiresAt: string }>("/api/v1/billing/trial", { body: {} }),
+  interest: (plan: "pro" | "elite", source: string) => api<{ ok: boolean }>("/api/v1/billing/interest", { body: { plan, source } }),
 };
 
 export const extLinkApi = {
