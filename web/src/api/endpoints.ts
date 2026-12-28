@@ -57,12 +57,14 @@ export const profileApi = {
 
 export const watchlistApi = {
   get: () => api<ListView>("/api/v1/watchlist"),
-  put: (symbols: string[]) => api<ListView>("/api/v1/watchlist", { method: "PUT", body: { symbols } }),
+  add: (symbol: string) => api<ListView>(`/api/v1/watchlist/${encodeURIComponent(symbol)}`, { method: "POST", body: {} }),
+  remove: (symbol: string) => api<ListView>(`/api/v1/watchlist/${encodeURIComponent(symbol)}`, { method: "DELETE" }),
 };
 
 export const trackedApi = {
   get: () => api<ListView>("/api/v1/tracked"),
-  put: (items: { symbol: string; signalId: string | null }[]) => api<ListView>("/api/v1/tracked", { method: "PUT", body: { items } }),
+  add: (symbol: string, signalId: string | null) => api<ListView>(`/api/v1/tracked/${encodeURIComponent(symbol)}`, { method: "POST", body: { signalId } }),
+  remove: (symbol: string) => api<ListView>(`/api/v1/tracked/${encodeURIComponent(symbol)}`, { method: "DELETE" }),
 };
 
 export const syncApi = {

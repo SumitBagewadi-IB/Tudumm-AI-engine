@@ -200,21 +200,25 @@ export function DataProvider({ children }: { children: ReactNode }) {
     let ws: WebSocket | null = null;
     let backoff = 1000;
     let retryT = 0;
-    let closedByUs = false;
+    let lastMsg = 0;
     const url = `wss://data-stream.binance.vision/stream?streams=${[...map.keys()].map((s) => `${s}@miniTicker`).join("/")}`;
     const open = () => {
       if (document.visibilityState === "hidden" || ws) return;
-      closedByUs = false;
       try {
         ws = new WebSocket(url);
       } catch {
         schedule();
         return;
       }
-      ws.onopen = () => {
+      const sock = ws;
+      lastMsg = Date.now();
+      sock.onopen = () => {
         backoff = 1000;
+        lastMsg = Date.now();
       };
-      ws.onmessage = (ev) => {
+      sock.onmessage = (ev) => {
+        if (ws !== sock) return;
+        lastMsg = Date.now();
         try {
           const msg = JSON.parse(String(ev.data)) as { data?: { s?: string; c?: string; E?: number } };
           const d = msg.data;
@@ -226,38 +230,52 @@ export function DataProvider({ children }: { children: ReactNode }) {
           /* ignore malformed frames */
         }
       };
-      ws.onclose = () => {
+      sock.onclose = () => {
+        if (ws !== sock) return; // an older socket we already replaced or closed
         ws = null;
-        if (!closedByUs) schedule();
+        schedule();
       };
-      ws.onerror = () => {
+      sock.onerror = () => {
         try {
-          ws?.close();
+          sock.close();
         } catch {
           /* ignore */
         }
       };
     };
+    // open but silent (sleep, network change), or stuck connecting: start again
+    const watchdog = window.setInterval(() => {
+      if (!ws || Date.now() - lastMsg < 45_000) return;
+      const dead = ws;
+      ws = null;
+      try {
+        dead.close();
+      } catch {
+        /* ignore */
+      }
+      schedule();
+    }, 10_000);
     const schedule = () => {
       window.clearTimeout(retryT);
       retryT = window.setTimeout(open, backoff);
       backoff = Math.min(30_000, backoff * 2);
     };
     const close = () => {
-      closedByUs = true;
       window.clearTimeout(retryT);
+      const old = ws;
+      ws = null;
       try {
-        ws?.close();
+        old?.close();
       } catch {
         /* ignore */
       }
-      ws = null;
     };
     const onVis = () => (document.visibilityState === "hidden" ? close() : open());
     document.addEventListener("visibilitychange", onVis);
     open();
     return () => {
       document.removeEventListener("visibilitychange", onVis);
+      window.clearInterval(watchdog);
       close();
     };
   }, [streamKey]);

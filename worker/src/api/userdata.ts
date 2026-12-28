@@ -141,7 +141,11 @@ export async function findOrCreateUser(
     // whose email was verified by real delivery (email OTP or Google).
     if (!verified && existing.email_verified === 1) throw new HttpError(403, "email_verification_required");
     if (verified && existing.email_verified !== 1) {
-      await env.DB.prepare("UPDATE users SET email_verified = 1 WHERE id = ?").bind(existing.id).run();
+      // whoever used on-screen codes before this never proved they own the mailbox: end their sessions
+      await env.DB.batch([
+        env.DB.prepare("UPDATE users SET email_verified = 1 WHERE id = ?").bind(existing.id),
+        env.DB.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(nowIso(), existing.id),
+      ]);
       existing.email_verified = 1;
     }
     return { user: existing, isNew: false };

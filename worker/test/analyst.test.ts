@@ -134,3 +134,47 @@ test("the engine still issues and runs without the analyst migration", async () 
   await runCycle(db, { now: at(6), runBy: "cron", evaluate: ["RELIANCE"] });
   assert.equal((await db.read([stmt("SELECT COUNT(*) AS n FROM engine_state")]))[0]![0]!.n, 1);
 });
+
+test("a stale cycle can't reopen a call that was closed while it was running", async () => {
+  const db = await setup();
+  const r = await pub(db);
+  await db.write(quote(1006, at(6, 1), 1045, 970));
+  await db.write(upsertCandles([{ symbol: "RELIANCE", tf: "1D", t: DAY0, o: 1000, h: 1046, l: 969, c: 1006, v: 1 }]));
+  const write = db.write.bind(db);
+  let raced = false;
+  db.write = async (s) => {
+    if (!raced) {
+      raced = true; // the cycle has read the open row; the analyst closes it before the cycle writes
+      assert.equal((await invalidateSignalRow(db, r.id, analyst.name, "Thesis broken", at(6, 2))).ok, true);
+    }
+    return write(s);
+  };
+  await runCycle(db, { now: at(6, 3), runBy: "ingest", evaluate: [] });
+  assert.equal(raced, true);
+  assert.equal((await sig(db)).status, "closed");
+  const [led] = await db.read([stmt("SELECT type FROM live_ledger ORDER BY seq")]);
+  assert.deepEqual(led!.map((e) => e.type), ["issue", "close"]);
+});
+
+test("a bar cut short by a dead feed is not evaluated until its close arrives", async () => {
+  const db = new MemDb(["0002_market.sql", "0004_lifecycle_forming.sql", "0005_analyst.sql"]);
+  await db.write(upsertCandles([{ symbol: "RELIANCE", tf: "1D", t: DAY0, o: 1000, h: 1010, l: 990, c: 1005, v: 1 }]));
+  const run = async () => (await runCycle(db, { now: at(11), runBy: "cron", evaluate: ["RELIANCE"] })).evaluated;
+  await db.write(quote(1005, at(5, 30), 1010, 990)); // feed died at 11:00 IST
+  assert.deepEqual(await run(), []);
+  await db.write(quote(1005, at(9, 59), 1010, 990));
+  assert.deepEqual(await run(), ["RELIANCE"]);
+});
+
+test("a held call that already moved can't be released onto the public record", async () => {
+  const db = await setup();
+  const r = await pub(db, {}, at(6), true);
+  await db.write(quote(1030, at(6, 1), 1045, 970));
+  assert.deepEqual(await holdSignal(db, r.id, false, "admin", "ok", at(6, 2)), { ok: false, error: "already_moved" });
+  assert.equal((await db.read([stmt("SELECT * FROM live_ledger")]))[0]!.length, 0);
+});
+
+test("publishing needs a current live price during the NSE session", async () => {
+  const db = await setup(1005, at(5));
+  await assert.rejects(pub(db), code("stale_price", "symbol"));
+});

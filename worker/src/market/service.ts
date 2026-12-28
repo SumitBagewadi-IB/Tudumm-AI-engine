@@ -13,7 +13,7 @@ import { BY_SYMBOL, INSTRUMENTS } from "./instruments";
 import type { MarketDb, Row, SqlStmt } from "./store";
 import { jsonList, parseJson, readCandlesStmt, readSnapshotsStmt, stmt } from "./store";
 import type { LoadedData } from "./inputs";
-import { auxQuotesFor, buildEngineInput, completedBars, snapshotKeysFor } from "./inputs";
+import { auxQuotesFor, barIsFinal, buildEngineInput, completedBars, snapshotKeysFor } from "./inputs";
 
 export const OPEN = ["pending", "active", "t1_hit"] as const;
 
@@ -200,10 +200,30 @@ export async function queueLedger(p: Pending, r: Pick<SignalRow, "id" | "symbol"
   p.stmts.push(ledgerStmt(e, r.market, r.style, r.strategy));
 }
 
-export function lifecycleUpdateStmt(id: string, s: LifecycleSignal, now: string, closeReason: string | null = null): SqlStmt {
+/** The row changed between our read and our write (another cycle, an admin or an analyst got there first). */
+export const isRace = (e: unknown) => /ledger_chain_mismatch|live_ledger\.|live_signals\.(status|symbol|id)/.test(e instanceof Error ? e.message : String(e));
+
+/** Batches are atomic, so a lost race wrote nothing: read again and recompute. */
+export async function retryRace<T>(f: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await f();
+    } catch (e) {
+      if (attempt >= 2 || !isRace(e)) throw e;
+    }
+  }
+}
+
+/**
+ * `readAt` is the row's updated_at when it was read. If the row has moved on since, status becomes NULL,
+ * which violates NOT NULL and aborts the whole batch: a stale cycle can never reopen a closed call or
+ * undo an activation or T1.
+ */
+export function lifecycleUpdateStmt(id: string, readAt: string, s: LifecycleSignal, now: string, closeReason: string | null = null): SqlStmt {
   return stmt(
-    `UPDATE live_signals SET status = ?, stop_current = ?, bars_elapsed = ?, checked_through_t = ?, forming_t = ?, forming_hi = ?, forming_lo = ?, activated_at = ?, t1_at = ?, closed_at = ?, closed_bar_t = ?,
+    `UPDATE live_signals SET status = CASE WHEN status = 'closed' OR updated_at <> ? THEN NULL ELSE ? END, stop_current = ?, bars_elapsed = ?, checked_through_t = ?, forming_t = ?, forming_hi = ?, forming_lo = ?, activated_at = ?, t1_at = ?, closed_at = ?, closed_bar_t = ?,
        outcome = ?, exit_price = ?, r = ?, close_reason = COALESCE(?, close_reason), updated_at = ? WHERE id = ?`,
+    readAt,
     s.status,
     s.stopCurrent,
     s.barsElapsed,
@@ -249,8 +269,11 @@ export async function readFlag(db: MarketDb, key: string, fallback: boolean): Pr
     const [rows] = await db.read([stmt(`SELECT enabled FROM feature_flags WHERE key = ?`, key)]);
     const r = rows?.[0];
     return r ? Number(r.enabled) === 1 : fallback;
-  } catch {
-    return fallback; // table not created yet (0001 not applied) => treat as default
+  } catch (e) {
+    // table not created yet (0001 not applied) => default. Any other failure must surface: guessing "off"
+    // for require_signal_approval would publish an unreviewed call.
+    if (/no such table/i.test(e instanceof Error ? e.message : "")) return fallback;
+    throw e;
   }
 }
 
@@ -260,8 +283,12 @@ export async function readHead(db: MarketDb): Promise<{ seq: number; hash: strin
   return r ? { seq: Number(r.seq), hash: String(r.hash) } : { seq: 0, hash: GENESIS_HASH };
 }
 
-/** Run one engine cycle. Writes everything in ONE batch at the end. */
+/** Run one engine cycle. Writes everything in ONE batch at the end; a lost race is recomputed. */
 export async function runCycle(db: MarketDb, input: CycleInput): Promise<CycleResult> {
+  return retryRace(() => cycleOnce(db, input));
+}
+
+async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> {
   const now = input.now;
   const nowIso = now.toISOString();
   const nowSec = Math.floor(now.getTime() / 1000);
@@ -337,7 +364,10 @@ export async function runCycle(db: MarketDb, input: CycleInput): Promise<CycleRe
   }
   for (const [s, b] of Object.entries(input.memBars ?? {})) data.bars.set(s, b);
   for (const [k, v] of Object.entries(input.memSnapshots ?? {})) data.snapshots.set(k, v);
-  for (const [s, q] of Object.entries(input.memQuotes ?? {})) data.quotes.set(s, q);
+  for (const [s, q] of Object.entries(input.memQuotes ?? {})) {
+    const stored = data.quotes.get(s);
+    if (!stored || Date.parse(q.asOf) >= Date.parse(stored.asOf)) data.quotes.set(s, q); // a delayed push may carry an older price
+  }
 
   const out: CycleResult = { evaluated: [], unchanged: [], issued: [], held: [], sitOut: [], transitions: [], events: 0, ledgerAppended: 0 };
   const priceOf = (i: InstrumentDef): number | null => {
@@ -347,13 +377,22 @@ export async function runCycle(db: MarketDb, input: CycleInput): Promise<CycleRe
     return b && b.length ? (b[b.length - 1] as Candle).c : null;
   };
 
+  /** Ended by the clock, but our newest data for it is from before its end (feed died or not refreshed yet). */
+  const partial = (i: InstrumentDef): Candle | null => {
+    if (input.memBars?.[i.symbol]) return null;
+    const done = completedBars(i, data.bars.get(i.symbol) ?? [], nowSec);
+    const last = done[done.length - 1];
+    return last && !barIsFinal(i, last, data) ? last : null;
+  };
+
   // ---------- lifecycle for every open signal
   const stillOpen = new Set<string>();
   for (const row of open) {
     const i = BY_SYMBOL.get(row.symbol);
     if (!i) continue;
     const bars = (data.bars.get(row.symbol) ?? []).filter((b) => b.t > row.issued_bar_t);
-    const { signal: next, transitions } = stepLifecycle(toLifecycle(row), bars, priceOf(i), nowSec, i.closeOffsetSec);
+    const lateBar = partial(i); // not final yet: keep treating it as forming
+    const { signal: next, transitions } = stepLifecycle(toLifecycle(row), bars, priceOf(i), nowSec, lateBar ? nowSec - lateBar.t + 1 : i.closeOffsetSec);
     const changed =
       transitions.length > 0 ||
       next.barsElapsed !== row.bars_elapsed ||
@@ -361,7 +400,7 @@ export async function runCycle(db: MarketDb, input: CycleInput): Promise<CycleRe
       (next.formingT ?? null) !== (row.forming_t ?? null) ||
       (next.formingHigh ?? null) !== (row.forming_hi ?? null) ||
       (next.formingLow ?? null) !== (row.forming_lo ?? null);
-    if (changed) p.stmts.push(lifecycleUpdateStmt(row.id, next, nowIso));
+    if (changed) p.stmts.push(lifecycleUpdateStmt(row.id, row.updated_at, next, nowIso));
     await applyTransitions(p, row, transitions, next);
     for (const t of transitions) out.transitions.push({ symbol: row.symbol, type: t.type, outcome: t.outcome });
     if (next.status === "closed") lastClosedBar.set(row.symbol, Math.max(lastClosedBar.get(row.symbol) ?? 0, next.closedBarT ?? nowSec));
@@ -374,6 +413,12 @@ export async function runCycle(db: MarketDb, input: CycleInput): Promise<CycleRe
     const done = completedBars(i, all, nowSec);
     const barT = done.length ? (done[done.length - 1] as Candle).t : null;
     if (!input.force && barT !== null && lastBarT.get(i.symbol) === barT) {
+      out.unchanged.push(i.symbol);
+      continue;
+    }
+    // Never judge (or publish on) a bar we only hold part of. No engine_state is written, so it is evaluated
+    // as soon as the final bar arrives.
+    if (partial(i)) {
       out.unchanged.push(i.symbol);
       continue;
     }
@@ -432,6 +477,7 @@ export async function runCycle(db: MarketDb, input: CycleInput): Promise<CycleRe
           pending_bars: i.pendingBars,
           bars_elapsed: 0,
           checked_through_t: null,
+          ...formingFrom(all, barT as number, price),
           activated_at: status === "active" ? nowIso : null,
           t1_at: null,
           closed_at: null,
@@ -472,11 +518,18 @@ export async function runCycle(db: MarketDb, input: CycleInput): Promise<CycleRe
 
   for (const e of p.events) p.stmts.push(eventStmt(e));
   if (p.ledger.length) p.stmts.push(stmt(`INSERT OR REPLACE INTO snapshots (key, json, as_of, source, updated_at) VALUES ('meta:ledger_head', ?, ?, 'engine', ?)`, JSON.stringify(p.head), nowIso, nowIso));
-  p.stmts.push(stmt(`INSERT OR REPLACE INTO snapshots (key, json, as_of, source, updated_at) VALUES ('meta:engine_run', ?, ?, 'engine', ?)`, JSON.stringify({ runBy: input.runBy, evaluated: out.evaluated.length, issued: out.issued.length, transitions: out.transitions.length }), nowIso, nowIso));
+  // pushes that only step open calls (every 5 s) don't count as an engine run unless something happened
+  if (input.runBy !== "ingest" || evalDefs.length || out.transitions.length) p.stmts.push(stmt(`INSERT OR REPLACE INTO snapshots (key, json, as_of, source, updated_at) VALUES ('meta:engine_run', ?, ?, 'engine', ?)`, JSON.stringify({ runBy: input.runBy, evaluated: out.evaluated.length, issued: out.issued.length, transitions: out.transitions.length }), nowIso, nowIso));
   await db.write(p.stmts);
   out.events = p.events.length;
   out.ledgerAppended = p.ledger.length;
   return out;
+}
+
+/** What the current bar had already done when a call is issued mid-bar: none of it may fill or stop the call. */
+function formingFrom(bars: Candle[], barT: number, price: number) {
+  const cur = bars.filter((b) => b.t > barT).at(-1);
+  return cur ? { forming_t: cur.t, forming_hi: Math.max(cur.h, price), forming_lo: Math.min(cur.l, price) } : { forming_t: null, forming_hi: null, forming_lo: null };
 }
 
 function downgrade(v: EngineView & { blockedBy?: string | null }, reason: "cooldown" | "strategy_disabled", thesis: string): void {
@@ -496,8 +549,9 @@ export function insertSignalStmt(r: SignalRow, runBy: string): SqlStmt {
     "layer_detail", "thesis", "invalidation", "issued_at", "issued_bar_t", "expiry_bars", "pending_bars", "bars_elapsed", "checked_through_t",
     "activated_at", "source", "freshness", "updated_at",
   ];
-  // engine rows keep the original column list, so the engine still runs if 0005 isn't applied yet
-  if (r.analyst_id) cols.push("forming_t", "forming_hi", "forming_lo", "analyst_id", "analyst_name", "analyst_reg_no", "disclosure");
+  // the analyst columns only for analyst rows, so the engine still runs if 0005 isn't applied yet
+  cols.push("forming_t", "forming_hi", "forming_lo");
+  if (r.analyst_id) cols.push("analyst_id", "analyst_name", "analyst_reg_no", "disclosure");
   return stmt(
     `INSERT INTO live_signals (${cols.join(", ")}, engine, calibrated, issued_by) VALUES (${cols.map(() => "?").join(", ")}, ?, 0, ?)`,
     ...cols.map((c) => (r[c] ?? null) as string | number | null),
@@ -513,14 +567,32 @@ export async function loadSignal(db: MarketDb, id: string): Promise<SignalRow | 
   return ((rows?.[0] as unknown) as SignalRow) ?? null;
 }
 
-export async function holdSignal(db: MarketDb, id: string, hold: boolean, actor: string, reason: string, now: Date): Promise<{ ok: boolean; error?: string }> {
+type ChangeResult = { ok: boolean; error?: string };
+
+export async function holdSignal(db: MarketDb, id: string, hold: boolean, actor: string, reason: string, now: Date): Promise<ChangeResult> {
+  return retryRace(() => holdOnce(db, id, hold, actor, reason, now));
+}
+
+async function holdOnce(db: MarketDb, id: string, hold: boolean, actor: string, reason: string, now: Date): Promise<ChangeResult> {
   const row = await loadSignal(db, id);
   if (!row) return { ok: false, error: "not_found" };
   if (row.status === "closed") return { ok: false, error: "already_closed" };
   if (Boolean(row.held) === hold) return { ok: true };
   const nowIso = now.toISOString();
+  if (!hold && !row.published && row.status !== "pending") {
+    // A held call keeps moving. Publishing it after it left its entry zone would put a fill or a win on the
+    // public record that nobody could have taken.
+    const [q] = await db.read([stmt(`SELECT price FROM quotes WHERE symbol = ?`, row.symbol)]);
+    const px = Number(q?.[0]?.price ?? 0);
+    if (row.status !== "active" || px < row.entry_low || px > row.entry_high) return { ok: false, error: "already_moved" };
+  }
   const p: Pending = { stmts: [], events: [], ledger: [], head: await readHead(db) };
-  p.stmts.push(stmt(`UPDATE live_signals SET held = ?, hold_reason = ?, updated_at = ? WHERE id = ?`, hold ? 1 : 0, hold ? reason.slice(0, 300) : null, nowIso, id));
+  p.stmts.push(
+    stmt(
+      `UPDATE live_signals SET status = CASE WHEN status = 'closed' OR updated_at <> ? THEN NULL ELSE status END, held = ?, hold_reason = ?, updated_at = ? WHERE id = ?`,
+      row.updated_at, hold ? 1 : 0, hold ? reason.slice(0, 300) : null, nowIso, id,
+    ),
+  );
   p.events.push({ type: hold ? "held" : "released", signalId: id, symbol: row.symbol, market: row.market, direction: row.direction, at: nowIso, detail: { actor, reason: reason.slice(0, 300) } });
   if (!hold && !row.published) {
     // first publication: the "issue" ledger entry is written when users can first see the signal
@@ -533,7 +605,11 @@ export async function holdSignal(db: MarketDb, id: string, hold: boolean, actor:
   return { ok: true };
 }
 
-export async function invalidateSignalRow(db: MarketDb, id: string, actor: string, reason: string, now: Date): Promise<{ ok: boolean; error?: string }> {
+export async function invalidateSignalRow(db: MarketDb, id: string, actor: string, reason: string, now: Date): Promise<ChangeResult> {
+  return retryRace(() => invalidateOnce(db, id, actor, reason, now));
+}
+
+async function invalidateOnce(db: MarketDb, id: string, actor: string, reason: string, now: Date): Promise<ChangeResult> {
   const row = await loadSignal(db, id);
   if (!row) return { ok: false, error: "not_found" };
   if (row.status === "closed") return { ok: false, error: "already_closed" };
@@ -542,7 +618,7 @@ export async function invalidateSignalRow(db: MarketDb, id: string, actor: strin
   const nowIso = now.toISOString();
   const { signal: next, transitions } = invalidate(toLifecycle(row), price, Math.floor(now.getTime() / 1000));
   const p: Pending = { stmts: [], events: [], ledger: [], head: await readHead(db) };
-  p.stmts.push(lifecycleUpdateStmt(id, next, nowIso, `invalidated by ${actor}: ${reason}`.slice(0, 300)));
+  p.stmts.push(lifecycleUpdateStmt(id, row.updated_at, next, nowIso, `invalidated by ${actor}: ${reason}`.slice(0, 300)));
   await applyTransitions(p, row, transitions, next, { actor, reason: reason.slice(0, 300) });
   for (const e of p.events) p.stmts.push(eventStmt(e));
   await db.write(p.stmts);

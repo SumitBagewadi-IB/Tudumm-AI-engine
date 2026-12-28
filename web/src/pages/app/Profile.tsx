@@ -17,11 +17,13 @@ import {
   watchlistStore,
   type ProfileCurrency,
 } from "../../engine/profile";
+import { useSession } from "../../api/session";
 import { fmtMoney } from "../../engine/format";
 
 export default function Profile() {
   useDocumentTitle("Profile · Tudumm");
   const profile = useProfile();
+  const signedIn = useSession().status === "signed_in";
   const watch = useStore(watchlistStore);
   const tracked = useStore(trackingStore);
   const navigate = useNavigate();
@@ -52,7 +54,7 @@ export default function Profile() {
             Your terminal, <em>your risk.</em>
           </h1>
         </div>
-        <p className="phead__note">Saved in this browser only (localStorage). Nothing is sent anywhere.</p>
+        <p className="phead__note">{signedIn ? "Saved to your account, on every device you sign in on." : "Saved in this browser only. Nothing is sent anywhere until you sign in."}</p>
       </header>
 
       <div className="prof__grid">

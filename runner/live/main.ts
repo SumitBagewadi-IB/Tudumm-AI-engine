@@ -373,10 +373,11 @@ export async function main(argv: string[]): Promise<number> {
     if (snapshots.length) ist.lastDerivatives = now;
     if (!nseSessionOpen(now) && !book.dirty.size && !snapshots.length && !book.pendingIntradayCandles().length) return;
     ist.busy = true;
+    let quotes: QuoteRow[] = [];
     try {
       const alive = ist.feedOpen && now - ist.lastMsgAt < 45_000;
       const heartbeat = alive && now - ist.lastHeartbeat > 60_000;
-      const quotes = book.takeQuotes(heartbeat, new Date(now).toISOString());
+      quotes = book.takeQuotes(heartbeat, new Date(now).toISOString());
       const barsDue = now - ist.lastBars > 60_000 && book.bars.size > 0;
       const intradayCandles = barsDue ? book.pendingIntradayCandles() : []; // forming bars: once a minute (daily write quota)
       const candles = [...(barsDue ? book.bars.values() : []), ...intradayCandles];
@@ -388,6 +389,7 @@ export async function main(argv: string[]): Promise<number> {
       reportEngine("india", r);
       await indiaHealth(true, null);
     } catch (e) {
+      for (const q of quotes) book.dirty.add(q.symbol); // send again with the next push
       warn("india", e instanceof Error ? e.message : "push failed");
     } finally {
       ist.busy = false;

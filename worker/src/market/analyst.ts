@@ -1,6 +1,7 @@
 // Analyst-published calls. An analyst scores the same five layers as the engine, sets the levels, and
 // the call then runs through the SAME lifecycle, outbox and hash-chained ledger as an engine call.
 // Validation is pure; publishAnalystCall only needs a MarketDb (unit-tested on node:sqlite).
+import { indiaQuoteProblem } from "./watchdog";
 import type { Candle, Direction, LayerId } from "../engine/types";
 import { AGREE, LAYER_IDS } from "../engine/types";
 import { roundTo } from "../engine/util";
@@ -142,6 +143,11 @@ export async function publishAnalystCall(db: MarketDb, input: PublishInput): Pro
   const price = qr ? Number(qr.price) : 0;
   if (!qr || !(price > 0)) throw new CallError("no_price", `There's no price for ${i.symbol} yet, so the call can't be tracked.`, "symbol", 409);
   if (nowSec - Date.parse(String(qr.as_of)) / 1000 > i.staleAfterSec) throw new CallError("stale_price", `The last ${i.symbol} price is from ${String(qr.as_of)}. Publish once the feed is fresh.`, "symbol", 409);
+
+  // in session the call may be "filled" at once, so the price must be one people can actually get
+  const old = i.market === "IN" ? indiaQuoteProblem({ as_of: String(qr.as_of), source: String(qr.source) }, now.getTime()) : null;
+  if (old) throw new CallError("stale_price", `Live ${i.symbol} prices aren't current (${old.reason}). Publish once the feed is back.`, "symbol", 409);
+  if (i.source === "binance" && nowSec - Date.parse(String(qr.as_of)) / 1000 > 20 * 60) throw new CallError("stale_price", `Live ${i.symbol} prices aren't current. Publish once the feed is back.`, "symbol", 409);
 
   const decimals = price < 1 ? Math.max(i.decimals, 4) : i.decimals;
   const c = checkLevels(input.call, decimals, price);

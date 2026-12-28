@@ -31,6 +31,10 @@ const SECURITY_HEADERS: Record<string, string> = {
 };
 
 export function secure(response: Response, pathname: string): Response {
+  // A chunk from an older build: the SPA fallback answers with index.html, which must not be cached as code.
+  if (pathname.startsWith("/assets/") && (response.headers.get("content-type") ?? "").includes("text/html")) {
+    response = new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+  }
   const res = new Response(response.body, response);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
     if (!res.headers.has(k)) res.headers.set(k, v);

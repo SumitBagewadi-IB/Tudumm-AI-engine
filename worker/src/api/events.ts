@@ -3,7 +3,7 @@
 import { json } from "../lib/edge";
 import { newId, nowIso } from "../lib/db";
 import { clientCountry, clientDevice, HttpError, readJsonObject } from "../lib/http";
-import { enforce } from "../lib/ratelimit";
+import { enforce, hit } from "../lib/ratelimit";
 import * as v from "../lib/validate";
 import type { Ctx, RouteDef } from "./context";
 
@@ -32,6 +32,9 @@ export const EVENT_NAMES = new Set([
 ]);
 
 const MAX_BATCH = 25;
+// Each event writes ~6 rows (table + indexes). Capped so analytics, honest or scripted, can never use up
+// D1's daily write quota, which sign-in and live prices need.
+const DAILY_EVENTS = 4000;
 const MAX_PROPS_BYTES = 2048;
 const ANON_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const PROP_KEY_RE = /^[A-Za-z0-9_]{1,40}$/;
@@ -84,7 +87,7 @@ async function postEvents(c: Ctx): Promise<Response> {
   if (!Array.isArray(body.events)) throw v.invalid("events", "must be an array");
   if (body.events.length > MAX_BATCH) throw new HttpError(400, "batch_too_large", { max: MAX_BATCH });
 
-  await enforce(c.env, `events:ip:${await c.ipHash()}`, 60, 60);
+  await enforce(c.env, `events:ip:${await c.ipHash()}`, 30, 60);
 
   const now = Date.now();
   const country = clientCountry(c.req);
@@ -103,6 +106,9 @@ async function postEvents(c: Ctx): Promise<Response> {
       continue;
     }
     rows.push({ id: newId(), n: o.name, p: cleanProps(o.props), pa: cleanPath(o.path), t: cleanTs(o.ts, now) });
+  }
+  if (rows.length && !(await hit(c.env, "events:day", DAILY_EVENTS, 86_400, rows.length)).ok) {
+    return json({ accepted: 0, dropped: dropped + rows.length, at: nowIso() }, {}, 202);
   }
   if (rows.length) {
     // One statement for the whole batch (json_each), regardless of size.

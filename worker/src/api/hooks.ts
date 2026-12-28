@@ -128,8 +128,8 @@ export async function onPricesUpdated(env: Env, prices: Record<string, number>):
       .all<{ id: string }>();
     const ok = new Set((claimed.results ?? []).map((r) => r.id));
 
-    // 3) Notifications (deduped per alert per hour).
-    const hour = nowStr.slice(0, 13);
+    // 3) Notifications. The claim above already prevents double firing; the full time in the key lets an
+    //    alert that is switched back on fire again within the hour.
     const notes: Note[] = rows
       .filter((r) => ok.has(r.id))
       .map((r) => {
@@ -141,7 +141,7 @@ export async function onPricesUpdated(env: Env, prices: Record<string, number>):
           t: `${r.symbol} ${dir} ${fmt(r.threshold)}`,
           b: `Last price ${fmt(r.price)} (your alert: ${r.kind === "price_above" ? "above" : "below"} ${fmt(r.threshold)}). Prices may be delayed depending on the market's data source.`,
           l: linkFor(r.symbol),
-          d: `alert:${r.id}:${hour}`,
+          d: `alert:${r.id}:${nowStr}`,
         };
       });
     await insertNotes(env, notes);
@@ -232,6 +232,7 @@ export async function onSignalEvent(env: Env, event: SignalEvent): Promise<void>
     if (inserted > 0) await emailNotes(env, notes, siteUrl(env));
   } catch (err) {
     logError("hooks.onSignalEvent", err);
+    throw err; // the outbox keeps the event and retries
   }
 }
 

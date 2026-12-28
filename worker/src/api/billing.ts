@@ -111,21 +111,28 @@ async function applyPayment(
     "SELECT id, plan, plan_expires_at, status FROM users WHERE id = ?",
     p.userId,
   );
-  const ins = await env.DB.prepare(
-    "INSERT OR IGNORE INTO payments (id, user_id, provider, provider_ref, amount_minor, currency, plan, status, created_at, raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-  )
-    .bind(newId(), user ? p.userId : null, p.provider, p.ref, p.amountMinor, p.currency, p.plan, user ? "captured" : "orphaned", nowIso(), JSON.stringify(p.raw).slice(0, 4000))
-    .run();
-  if (!Number(ins.meta?.changes ?? 0)) return false; // replayed webhook
-  if (!user || user.status === "deleted") return true;
+  const live = user && user.status !== "deleted" ? user : null;
   // Extend from the current expiry when the same plan is still running.
-  const base =
-    user.plan === p.plan && user.plan_expires_at && Date.parse(user.plan_expires_at) > Date.now() ? Date.parse(user.plan_expires_at) : Date.now();
+  const base = live && live.plan === p.plan && live.plan_expires_at ? Math.max(Date.parse(live.plan_expires_at), Date.now()) : Date.now();
   const expires = new Date(base + PLAN_PERIOD_MS).toISOString();
-  await env.DB.batch([
-    env.DB.prepare("UPDATE users SET plan = ?, plan_source = 'billing', plan_expires_at = ? WHERE id = ?").bind(p.plan, expires, p.userId),
-    auditStmt(env, `system:billing:${p.provider}`, "billing.plan_set", "user", p.userId, { plan: p.plan, expiresAt: expires, ref: p.ref }),
-  ]);
+  const stmts = [
+    env.DB.prepare(
+      "INSERT INTO payments (id, user_id, provider, provider_ref, amount_minor, currency, plan, status, created_at, raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).bind(newId(), user ? p.userId : null, p.provider, p.ref, p.amountMinor, p.currency, p.plan, user ? "captured" : "orphaned", nowIso(), JSON.stringify(p.raw).slice(0, 4000)),
+  ];
+  if (live) {
+    stmts.push(
+      env.DB.prepare("UPDATE users SET plan = ?, plan_source = 'billing', plan_expires_at = ? WHERE id = ?").bind(p.plan, expires, p.userId),
+      auditStmt(env, `system:billing:${p.provider}`, "billing.plan_set", "user", p.userId, { plan: p.plan, expiresAt: expires, ref: p.ref }),
+    );
+  }
+  // One transaction: a payment is never recorded without its plan (the provider's retry would be ignored).
+  try {
+    await env.DB.batch(stmts);
+  } catch (e) {
+    if (/UNIQUE constraint failed: payments\.provider/i.test(e instanceof Error ? e.message : "")) return false; // replayed webhook
+    throw e;
+  }
   return true;
 }
 

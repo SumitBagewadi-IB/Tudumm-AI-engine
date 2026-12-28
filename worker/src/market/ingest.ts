@@ -114,7 +114,7 @@ export async function handleIngest(request: Request, env: Env, _ctx: ExecutionCo
       const openSyms = new Set((open ?? []).map((r) => String(r.symbol)));
       const touched = [...quotes.map((q) => q.symbol), ...candles.map((c) => c.symbol)].some((s) => openSyms.has(s));
       if (!touched) {
-        await dispatchPrices(env, db, Object.fromEntries(quotes.filter((q) => BY_SYMBOL.has(q.symbol)).map((q) => [q.symbol, q.price])));
+        await dispatchPrices(env, db, Object.fromEntries(quotes.filter((q) => BY_SYMBOL.has(q.symbol)).map((q) => [q.symbol, q.price])), false);
         return json({ ok: true, wrote: { candles: candles.length, quotes: quotes.length, snapshots: snaps.length, health: health.length }, engine: null });
       }
     } catch (e) {
@@ -127,7 +127,7 @@ export async function handleIngest(request: Request, env: Env, _ctx: ExecutionCo
       const memQuotes = Object.fromEntries(quotes.map((q) => [q.symbol, { price: q.price, prevClose: q.prevClose, asOf: q.asOf }]));
       engine = await runCycle(db, { now, runBy: "ingest", evaluate: runEngine, memQuotes, requireApproval });
       await dispatchOutbox(env, db);
-      await dispatchPrices(env, db, Object.fromEntries(quotes.filter((q) => BY_SYMBOL.has(q.symbol)).map((q) => [q.symbol, q.price])));
+      await dispatchPrices(env, db, Object.fromEntries(quotes.filter((q) => BY_SYMBOL.has(q.symbol)).map((q) => [q.symbol, q.price])), false);
     } catch (e) {
       return marketUnavailable(e, "ingest lifecycle processing failed");
     }

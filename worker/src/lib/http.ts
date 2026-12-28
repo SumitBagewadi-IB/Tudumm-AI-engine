@@ -122,8 +122,18 @@ export function clientIp(request: Request): string {
   return request.headers.get("cf-connecting-ip") ?? "unknown";
 }
 
+/** IPv6 clients control a whole /64, so limits apply to the /64; IPv4 is used as is. */
+export function ipBucket(ip: string): string {
+  if (!ip.includes(":") || /^::ffff:\d/i.test(ip)) return ip;
+  const [head = "", tail] = ip.toLowerCase().split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const all = tail === undefined ? h : [...h, ...Array<string>(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t];
+  return `${all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
 export async function ipHash(env: Env, request: Request): Promise<string> {
-  return hashSecret(env, "ip", clientIp(request));
+  return hashSecret(env, "ip", ipBucket(clientIp(request)));
 }
 
 export function clientCountry(request: Request): string | null {

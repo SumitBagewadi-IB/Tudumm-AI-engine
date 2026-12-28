@@ -370,9 +370,10 @@ export class IndiaBook {
       asOf: new Date(tickMs).toISOString(),
       source: "5paisa",
     };
+    // unchanged prices wait for the once-a-minute heartbeat (daily write quota)
+    if (this.quotes.get(sym)?.price !== last) this.dirty.add(sym);
     this.quotes.set(sym, q);
     this.lastTickMs.set(sym, nowMs);
-    this.dirty.add(sym);
     if (sym === VIX) return;
     const day = istYmd(tickMs);
     const bucket = Math.floor(tickMs / 900_000) * 900;

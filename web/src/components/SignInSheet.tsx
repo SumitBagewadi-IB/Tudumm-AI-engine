@@ -99,6 +99,11 @@ function Sheet({ reason }: { reason: string | null }) {
     else codeRefs.current[0]?.focus();
   }, [step]);
 
+  // the boxes are disabled while a code is being checked, so focus only once they are back
+  useEffect(() => {
+    if (step === "code" && !busy && err) codeRefs.current[0]?.focus();
+  }, [step, busy, err]);
+
   const send = async (e?: FormEvent) => {
     e?.preventDefault();
     const em = email.trim().toLowerCase();
@@ -143,10 +148,8 @@ function Sheet({ reason }: { reason: string | null }) {
       toast(r.isNew ? `Welcome to Tudumm — signed in as ${me.user.email}` : `Signed in as ${me.user.email}`);
     } catch (ex) {
       setErr(errorText(ex));
-      if (ex instanceof ApiError && (ex.code === "code_expired" || (ex.code === "invalid_code" && ex.data.attemptsLeft === 0))) {
-        setDigits(Array(6).fill(""));
-      }
-      codeRefs.current[0]?.focus();
+      // start clean: typing over six filled boxes would submit a mixed-up code and burn an attempt
+      if (ex instanceof ApiError && (ex.code === "code_expired" || ex.code === "invalid_code")) setDigits(Array(6).fill(""));
     } finally {
       setBusy(false);
     }

@@ -46,6 +46,25 @@ export function completedBars(i: InstrumentDef, bars: Candle[], nowSec: number):
   return bars.filter((b) => b.t + off <= nowSec);
 }
 
+/**
+ * Do we hold data from the END of this ended bar? If the feed stops mid-bar, the stored bar looks complete
+ * by the clock but is missing its last part, close included. Crypto: the order book is stored by the same
+ * refresh as the bars. India: the live quote of that day must reach (almost) the 15:30 IST close; a quote
+ * from another day says nothing about the bar, which then came from an end-of-day file.
+ */
+export function barIsFinal(i: InstrumentDef, bar: Candle, d: LoadedData): boolean {
+  if (i.tf === "4H" && i.source === "binance") {
+    const at = d.snapshots.get(`depth:${i.symbol}`)?.asOf;
+    return !at || Date.parse(at) / 1000 >= bar.t + i.tfSec;
+  }
+  if (i.market === "IN") {
+    const at = d.quotes.get(i.symbol)?.asOf;
+    if (!at || at.slice(0, 10) !== new Date(bar.t * 1000).toISOString().slice(0, 10)) return true;
+    return Date.parse(at) / 1000 >= bar.t + i.closeOffsetSec - 35 * 60;
+  }
+  return true;
+}
+
 const ageSec = (iso: string, nowSec: number) => nowSec - Math.floor(Date.parse(iso) / 1000);
 
 function snap<T>(d: LoadedData, key: string, maxAgeSec: number, nowSec: number): T | null {

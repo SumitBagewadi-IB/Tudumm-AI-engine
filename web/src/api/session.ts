@@ -75,12 +75,35 @@ function trackItems(symbols: string[]) {
   });
 }
 
+/** Send only what changed. Replacing the whole list would delete entries this tab doesn't know about: ones
+ *  added elsewhere, or all of them if the first load failed. */
+async function pushDiff(prev: string[], next: string[], add: (s: string) => Promise<{ symbols: string[] }>, remove: (s: string) => Promise<{ symbols: string[] }>) {
+  let out: string[] | undefined;
+  for (const s of next.filter((x) => !prev.includes(x))) out = (await add(s)).symbols;
+  for (const s of prev.filter((x) => !next.includes(x))) out = (await remove(s)).symbols;
+  return out;
+}
+
+/** The lists matter to the account, so a passing failure is retried before giving up. */
+async function patiently<T>(f: () => Promise<T>): Promise<T | null> {
+  for (const wait of [0, 1500, 4000]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    try {
+      return await f();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return null;
+    }
+  }
+  toast("Couldn't load your watchlist. Reload the page to try again.");
+  return null;
+}
+
 async function attachStores(me: Me) {
-  const [w, t] = await Promise.all([watchlistApi.get().catch(() => null), trackedApi.get().catch(() => null)]);
+  const [w, t] = await Promise.all([patiently(() => watchlistApi.get()), patiently(() => trackedApi.get())]);
   const prof: Profile = me.profile ? ({ ...DEFAULT_PROFILE, ...(me.profile as unknown as Partial<Profile>) } as Profile) : { ...DEFAULT_PROFILE };
   profileStore.attach(prof, async (_prev, next) => (await profileApi.put(toServerProfile(next))).profile as unknown as Profile, onPushError);
-  watchlistStore.attach(w?.symbols ?? [], async (_prev, next) => (await watchlistApi.put(next)).symbols, onPushError);
-  trackingStore.attach(t?.symbols ?? [], async (_prev, next) => (await trackedApi.put(trackItems(next))).symbols, onPushError);
+  watchlistStore.attach(w?.symbols ?? [], (prev, next) => pushDiff(prev, next, watchlistApi.add, watchlistApi.remove), onPushError);
+  trackingStore.attach(t?.symbols ?? [], (prev, next) => pushDiff(prev, next, (s) => trackedApi.add(s, trackItems([s])[0]?.signalId ?? null), trackedApi.remove), onPushError);
 }
 
 function detachStores() {
@@ -133,14 +156,27 @@ export async function refreshMe(): Promise<Me | null> {
     if (err instanceof ApiError && err.status === 403 && err.code === "account_suspended") {
       set({ status: "suspended", me: null });
       detachStores();
-    } else if (err instanceof ApiError && (err.status === 401 || err.unreachable || err.status === 404)) {
+    } else if (err instanceof ApiError && (err.status === 401 || err.status === 404)) {
       if (state.status === "signed_in") detachStores();
       set({ status: "signed_out", me: null });
-    } else if (state.status === "unknown") {
-      set({ status: "signed_out", me: null });
+    } else {
+      // Offline or a server fault says nothing about the session: keep what we know and ask again.
+      if (state.status === "unknown") set({ status: "signed_out", me: null });
+      if (state.status === "signed_out") retryBoot();
     }
     return null;
   }
+}
+
+let bootTimer = 0;
+let bootWait = 3_000;
+function retryBoot() {
+  if (typeof window === "undefined" || bootTimer) return;
+  bootTimer = window.setTimeout(() => {
+    bootTimer = 0;
+    if (state.status !== "signed_in") void boot();
+  }, bootWait);
+  bootWait = Math.min(60_000, bootWait * 2);
 }
 
 async function boot() {
