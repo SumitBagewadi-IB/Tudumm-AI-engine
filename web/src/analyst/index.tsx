@@ -45,7 +45,12 @@ export default function AnalystApp() {
         </div>
       )}
       {state === "out" && <Login onDone={load} />}
-      {state === "in" && me && <Desk me={me} onSignOut={() => setState("out")} />}
+      {/* When the session expires the desk stays mounted behind the sign-in, so nothing typed is lost. */}
+      {me && (state === "in" || state === "out") && (
+        <div hidden={state === "out"}>
+          <Desk key={`${me.name}|${me.regNo}`} me={me} active={state === "in"} onSignOut={() => { setMe(null); setState("out"); }} />
+        </div>
+      )}
     </div>
   );
 }
@@ -81,7 +86,7 @@ function Login({ onDone }: { onDone: () => void }) {
   );
 }
 
-function Desk({ me, onSignOut }: { me: AnalystMe; onSignOut: () => void }) {
+function Desk({ me, active, onSignOut }: { me: AnalystMe; active: boolean; onSignOut: () => void }) {
   const [tab, setTab] = useState<"new" | "calls" | "notes" | "ideas">("new");
   const [symbol, setSymbol] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -90,7 +95,7 @@ function Desk({ me, onSignOut }: { me: AnalystMe; onSignOut: () => void }) {
   const mine = useApi<{ calls: Call[]; drafts: Draft[] }>("/api/analyst/calls");
   const rooms = useRooms();
   useInterval(() => {
-    if (document.visibilityState === "visible") {
+    if (active && document.visibilityState === "visible") {
       desk.reload();
       if (tab === "calls") mine.reload();
       if (tab === "notes") rooms.reload();
@@ -161,7 +166,8 @@ function Desk({ me, onSignOut }: { me: AnalystMe; onSignOut: () => void }) {
             </button>
           </div>
         )}
-        {tab === "new" ? (
+        {/* the two forms stay mounted, so switching tabs keeps what was typed */}
+        <div hidden={tab !== "new"}>
           <div className="an-grid">
             <Section title="Instruments" flush className="an-list">
               <Async q={desk} label="Loading instruments">
@@ -189,11 +195,12 @@ function Desk({ me, onSignOut }: { me: AnalystMe; onSignOut: () => void }) {
               </div>
             )}
           </div>
-        ) : tab === "notes" ? (
-          <CallNotes q={rooms} />
-        ) : tab === "ideas" ? (
+        </div>
+        <div hidden={tab !== "ideas"}>
           <Ideas q={rooms} me={me} items={desk.data?.items ?? []} />
-        ) : (
+        </div>
+        {tab === "notes" && <CallNotes q={rooms} />}
+        {tab === "calls" && (
           <Async q={mine} label="Loading your calls">
             {(d) => <Mine calls={d.calls} drafts={d.drafts} onOpen={(x) => pick(x.symbol, x)} onChange={refresh} />}
           </Async>

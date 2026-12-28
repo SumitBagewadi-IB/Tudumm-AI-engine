@@ -134,10 +134,17 @@ export async function runScheduled(event: ScheduledController, env: Env, _ctx: E
         break;
       default:
         msg = (await runMarketCycle(env, now)).summary;
-        msg += `; ${await runWatchdog(env, d1Db(env.DB), now.getTime(), "crypto")}`;
     }
     console.log(`[cron ${event.cron}] ${msg}`);
   } catch (e) {
     console.error(`[cron ${event.cron}] failed: ${e instanceof Error ? e.message : "error"}`);
+  }
+  // on its own, so a failed market cycle can't silence the alarm
+  if (event.cron === "*/15 * * * *") {
+    try {
+      console.log(`[cron watchdog] ${await runWatchdog(env, d1Db(env.DB), now.getTime(), "crypto")}`);
+    } catch (e) {
+      console.error(`[cron watchdog] failed: ${e instanceof Error ? e.message : "error"}`);
+    }
   }
 }

@@ -10,19 +10,19 @@ export interface RateResult {
   retryAfter: number; // seconds until the window resets
 }
 
-export async function hit(env: Pick<Env, "DB">, key: string, limit: number, windowSec: number): Promise<RateResult> {
+export async function hit(env: Pick<Env, "DB">, key: string, limit: number, windowSec: number, cost = 1): Promise<RateResult> {
   const now = Math.floor(Date.now() / 1000);
   const windowStart = now - (now % windowSec);
   const row = await env.DB.prepare(
-    `INSERT INTO rate_limits (key, count, window_start) VALUES (?1, 1, ?2)
+    `INSERT INTO rate_limits (key, count, window_start) VALUES (?1, ?3, ?2)
      ON CONFLICT (key) DO UPDATE SET
-       count = CASE WHEN rate_limits.window_start = ?2 THEN rate_limits.count + 1 ELSE 1 END,
+       count = CASE WHEN rate_limits.window_start = ?2 THEN rate_limits.count + ?3 ELSE ?3 END,
        window_start = ?2
      RETURNING count`,
   )
-    .bind(key, windowStart)
+    .bind(key, windowStart, cost)
     .first<{ count: number }>();
-  const count = Number(row?.count ?? 1);
+  const count = Number(row?.count ?? cost);
   return { ok: count <= limit, count, limit, retryAfter: windowStart + windowSec - now };
 }
 

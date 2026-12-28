@@ -27,11 +27,21 @@ function roundTo(v: number, d: number): number {
   return Math.round(v * f) / f;
 }
 
+/** A streamed price wins over the poll only while the stream is really delivering. */
+const STREAM_FRESH_MS = 15_000;
+
+/** When the price itself was made, not when this page received it. */
+function priceTime(inst: Instrument): number {
+  const t = inst.asOf ? Date.parse(inst.asOf) : NaN;
+  return Number.isFinite(t) ? t : Date.now();
+}
+
 type Listener = () => void;
 
 export class LiveStore {
   private bySym = new Map<string, Instrument>();
   private ticks = new Map<string, Tick>();
+  private streamedAt = new Map<string, number>();
   private statuses: Record<string, LiveStatus> = {};
   private revealedAt = new Map<string, number>();
   private all: Record<string, Tick> = {};
@@ -40,10 +50,9 @@ export class LiveStore {
   private statusListeners = new Set<Listener>();
 
   constructor(instruments: Instrument[]) {
-    const now = Date.now();
     for (const inst of instruments) {
       this.bySym.set(inst.symbol, inst);
-      const t: Tick = { price: inst.price, prev: inst.price, dir: 0, seq: 0, history: [inst.price], at: now };
+      const t: Tick = { price: inst.price, prev: inst.price, dir: 0, seq: 0, history: [inst.price], at: priceTime(inst) };
       this.ticks.set(inst.symbol, t);
       this.all[inst.symbol] = t;
       this.statuses[inst.symbol] = inst.signal.status;
@@ -79,6 +88,7 @@ export class LiveStore {
     const t = this.ticks.get(symbol);
     const inst = this.bySym.get(symbol);
     if (!t || !inst) return;
+    this.streamedAt.set(symbol, Date.now());
     const p = roundTo(price, Math.max(inst.decimals, 2));
     if (p === t.price && t.seq > 0) {
       this.ticks.set(symbol, { ...t, at });
@@ -108,13 +118,16 @@ export class LiveStore {
       }
       const t = this.ticks.get(inst.symbol);
       if (!t) {
-        const nt: Tick = { price: inst.price, prev: inst.price, dir: 0, seq: 0, history: [inst.price], at: now };
+        const nt: Tick = { price: inst.price, prev: inst.price, dir: 0, seq: 0, history: [inst.price], at: priceTime(inst) };
         this.ticks.set(inst.symbol, nt);
         this.all = { ...this.all, [inst.symbol]: nt };
         continue;
       }
-      if (!streamed.has(inst.symbol) && inst.price !== t.price) {
-        this.write(inst.symbol, inst.price, t, now);
+      const at = priceTime(inst);
+      if (streamed.has(inst.symbol) && (now - (this.streamedAt.get(inst.symbol) ?? 0) < STREAM_FRESH_MS || at < (t.at ?? 0))) continue;
+      if (inst.price === t.price) this.ticks.set(inst.symbol, { ...t, at });
+      else {
+        this.write(inst.symbol, inst.price, t, at);
         priceChanged.push(inst.symbol);
       }
     }

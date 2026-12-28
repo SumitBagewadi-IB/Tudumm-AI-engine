@@ -84,6 +84,9 @@ export function pruneCandles(pairs: { symbol: string; tf: string }[], keep = 400
   );
 }
 
+// ON CONFLICT DO UPDATE, not INSERT OR REPLACE: replacing also rewrites the key index, which doubles the
+// rows written, and these run every few seconds against D1's daily write quota.
+// A delayed retry never overwrites a newer price.
 export function upsertQuotes(rows: QuoteRow[], now: string): SqlStmt[] {
   if (!rows.length) return [];
   const data = rows.map((q) => [
@@ -104,11 +107,13 @@ export function upsertQuotes(rows: QuoteRow[], now: string): SqlStmt[] {
   ]);
   return [
     stmt(
-      `INSERT OR REPLACE INTO quotes (symbol, price, prev_close, change_pct, day_open, day_high, day_low, volume, bid, ask, bid_size, ask_size, as_of, source, updated_at)
+      `INSERT INTO quotes (symbol, price, prev_close, change_pct, day_open, day_high, day_low, volume, bid, ask, bid_size, ask_size, as_of, source, updated_at)
        SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]'),
               json_extract(value, '$[5]'), json_extract(value, '$[6]'), json_extract(value, '$[7]'), json_extract(value, '$[8]'), json_extract(value, '$[9]'),
               json_extract(value, '$[10]'), json_extract(value, '$[11]'), json_extract(value, '$[12]'), json_extract(value, '$[13]'), ?
-       FROM json_each(?)`,
+       FROM json_each(?) WHERE true
+       ON CONFLICT (symbol) DO UPDATE SET price = excluded.price, prev_close = excluded.prev_close, change_pct = excluded.change_pct, day_open = excluded.day_open, day_high = excluded.day_high, day_low = excluded.day_low, volume = excluded.volume, bid = excluded.bid, ask = excluded.ask, bid_size = excluded.bid_size, ask_size = excluded.ask_size, as_of = excluded.as_of, source = excluded.source, updated_at = excluded.updated_at
+       WHERE excluded.as_of >= quotes.as_of`,
       now,
       JSON.stringify(data),
     ),
@@ -120,9 +125,10 @@ export function upsertSnapshots(rows: SnapshotRow[], now: string): SqlStmt[] {
   const data = rows.map((s) => [s.key, JSON.stringify(s.json), s.asOf, s.source]);
   return [
     stmt(
-      `INSERT OR REPLACE INTO snapshots (key, json, as_of, source, updated_at)
+      `INSERT INTO snapshots (key, json, as_of, source, updated_at)
        SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'), ?
-       FROM json_each(?)`,
+       FROM json_each(?) WHERE true
+       ON CONFLICT (key) DO UPDATE SET json = excluded.json, as_of = excluded.as_of, source = excluded.source, updated_at = excluded.updated_at`,
       now,
       JSON.stringify(data),
     ),

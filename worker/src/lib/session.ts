@@ -143,12 +143,16 @@ export async function resolveUser(env: Env, request: Request): Promise<ResolvedU
   let expiresAt = row.s_expires_at;
   if (now - Date.parse(row.s_last_used_at) > SLIDE_THROTTLE_MS) {
     const nowStr = new Date(now).toISOString();
-    expiresAt = isoIn(row.s_kind === "web" ? WEB_SESSION_MS : EXT_SESSION_MS, now);
-    await env.DB.batch([
-      env.DB.prepare("UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE id = ?").bind(nowStr, expiresAt, row.s_id),
+    const slid = isoIn(row.s_kind === "web" ? WEB_SESSION_MS : EXT_SESSION_MS, now);
+    // best effort: a refused write must not turn a valid session into a 500
+    const saved = await env.DB.batch([
+      env.DB.prepare("UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE id = ?").bind(nowStr, slid, row.s_id),
       env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(nowStr, row.id),
-    ]);
-    if (via === "cookie") refreshCookie = sessionCookie(token);
+    ]).then(() => true, () => false);
+    if (saved) {
+      expiresAt = slid;
+      if (via === "cookie") refreshCookie = sessionCookie(token);
+    }
   }
   return { user: row, session: { id: row.s_id, kind: row.s_kind, expiresAt }, via, refreshCookie };
 }

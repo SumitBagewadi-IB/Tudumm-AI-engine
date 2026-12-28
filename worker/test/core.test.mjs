@@ -81,7 +81,7 @@ async function startWorker({ name, port, vars = {}, cliVars = {} }) {
     name: `${base.name}-core-test-${name}`,
     main: join(ROOT, base.main),
     compatibility_date: compat,
-    assets: { directory: pub, binding: "ASSETS", run_worker_first: true },
+    assets: { directory: pub, binding: "ASSETS", run_worker_first: true, not_found_handling: base.assets.not_found_handling },
     d1_databases: base.d1_databases.map((d) => ({ ...d, database_id: `local-${name}`, migrations_dir: join(ROOT, d.migrations_dir) })),
     vars: { ...base.vars, ...vars },
   });
@@ -277,6 +277,29 @@ describe("ingest on real D1", () => {
       const { engine } = JSON.parse(text);
       for (const s of india) assert.ok([...(engine.evaluated ?? []), ...(engine.unchanged ?? [])].includes(s), `${s} not evaluated: ${text}`);
     }
+  });
+
+  test("a delayed push never overwrites a newer price; repeats update in place", async () => {
+    const at = Date.now();
+    const quote = (price, ms) => ({ quotes: [{ symbol: "TCS", price, asOf: new Date(ms).toISOString(), source: "5paisa" }] });
+    assert.equal((await push(quote(100, at))).status, 200);
+    assert.equal((await push(quote(90, at - 60_000))).status, 200);
+    const read = () => sqliteOf(A).prepare("SELECT price, rowid FROM quotes WHERE symbol = 'TCS'").get();
+    const first = read();
+    assert.equal(first.price, 100);
+    assert.equal((await push(quote(101, at + 1000))).status, 200);
+    assert.deepEqual({ ...read() }, { price: 101, rowid: first.rowid }, "same row: no delete + insert");
+  });
+
+  test("a missing build chunk is a 404, never cached HTML", async () => {
+    const r = await fetch(`${A.baseUrl}/assets/old-chunk-abc123.js`);
+    assert.equal(r.status, 404);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+  });
+
+  test("a malformed symbol is a 400", async () => {
+    const c = await login(A, freshEmail("badsym"));
+    assert.equal((await c.del("/api/v1/watchlist/%E0")).status, 400);
   });
 });
 
@@ -1089,7 +1112,7 @@ describe("admin", () => {
       }
     };
     const now = new Date().toISOString();
-    const quote = (sym, px, at = now) => sql((db) => db.prepare("INSERT OR REPLACE INTO quotes (symbol, price, prev_close, as_of, source, updated_at) VALUES (?, ?, ?, ?, 'test', ?)").run(sym, px, px, at, now));
+    const quote = (sym, px, at = now) => sql((db) => db.prepare("INSERT OR REPLACE INTO quotes (symbol, price, prev_close, as_of, source, updated_at) VALUES (?, ?, ?, ?, '5paisa', ?)").run(sym, px, px, at, now));
     quote("TCS", 3000);
     quote("INFY", 1500);
     quote("SBIN", 800, "2026-01-01T00:00:00.000Z");

@@ -101,7 +101,7 @@ function InstrumentView({ inst }: { inst: Inst }) {
         </div>
         <div className="ihead__px">
           <LivePrice inst={inst} className="ihead__live" />
-          {inst.live && <SourceLine source={inst.source} asOf={t.at ? new Date(t.at).toISOString() : inst.asOf} extra={inst.freshness === "realtime" ? "streaming" : undefined} />}
+          {inst.live && <SourceLine source={inst.source} asOf={t.at ? new Date(t.at).toISOString() : inst.asOf} extra={inst.freshness === "realtime" && !inst.stale ? "streaming" : undefined} />}
           <p className={`ihead__chg mono ${chg >= 0 ? "c-long" : "c-short"}`}>
             <span aria-hidden="true">{chg >= 0 ? "▲" : "▼"}</span> {chg >= 0 ? "+" : MINUS}
             {fmtPrice(inst, Math.abs(chg), { currency: false })} ({fmtSignedPct((chg / inst.prevClose) * 100)})

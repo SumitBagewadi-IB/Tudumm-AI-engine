@@ -116,6 +116,8 @@ export function useApi<T>(
   const reload = useCallback(async () => {
     if (!key) return undefined;
     try {
+      // a request already under way may have started before the change we were asked to show
+      await entry<T>(key).inflight?.catch(() => undefined);
       return await revalidate(key, fetcher);
     } catch {
       return undefined;

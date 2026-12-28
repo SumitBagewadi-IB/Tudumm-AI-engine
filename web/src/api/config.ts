@@ -39,6 +39,7 @@ export interface ConfigState {
 let state: ConfigState = { status: "loading", config: null, caps: NO_CAPS, apiReachable: false };
 const listeners = new Set<() => void>();
 let lastFetch = 0;
+let retryMs = 3_000;
 let inflight: Promise<void> | null = null;
 
 function set(next: ConfigState) {
@@ -59,6 +60,9 @@ export function loadConfig(force = false): Promise<void> {
       // keep a previously loaded config when a refresh fails
       if (state.config) return;
       set({ status: "unavailable", config: null, caps: NO_CAPS, apiReachable: false });
+      // without config there is no Sign in button, so keep trying
+      window.setTimeout(() => void loadConfig(true), retryMs);
+      retryMs = Math.min(60_000, retryMs * 2);
     })
     .finally(() => {
       inflight = null;

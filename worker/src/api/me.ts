@@ -15,6 +15,15 @@ const LIST_MAX = 200;
 
 /* ---------------- me ---------------- */
 
+function symbolParam(c: Ctx): string {
+  try {
+    return v.symbol(decodeURIComponent(param(c, "symbol")));
+  } catch (e) {
+    if (e instanceof URIError) throw v.invalid("symbol", "is not valid");
+    throw e;
+  }
+}
+
 async function counts(c: Ctx, userId: string) {
   const r = await first<{ watchlist: number; tracked: number; alerts: number; unread: number }>(
     c.env,
@@ -257,7 +266,7 @@ async function putWatchlist(c: Ctx): Promise<Response> {
 
 async function addWatch(c: Ctx): Promise<Response> {
   const user = requireUser(c);
-  const sym = v.symbol(decodeURIComponent(param(c, "symbol")));
+  const sym = symbolParam(c);
   const cnt = await first<{ n: number }>(c.env, "SELECT COUNT(*) AS n FROM watchlist WHERE user_id = ?", user.id);
   if ((cnt?.n ?? 0) >= LIST_MAX) throw new HttpError(409, "limit_reached", { limit: LIST_MAX });
   await c.env.DB.prepare("INSERT OR IGNORE INTO watchlist (user_id, symbol, added_at) VALUES (?, ?, ?)").bind(user.id, sym, nowIso()).run();
@@ -266,7 +275,7 @@ async function addWatch(c: Ctx): Promise<Response> {
 
 async function delWatch(c: Ctx): Promise<Response> {
   const user = requireUser(c);
-  const sym = v.symbol(decodeURIComponent(param(c, "symbol")));
+  const sym = symbolParam(c);
   await c.env.DB.prepare("DELETE FROM watchlist WHERE user_id = ? AND symbol = ?").bind(user.id, sym).run();
   return json(await watchlistView(c, user.id));
 }
@@ -344,7 +353,7 @@ async function putTracked(c: Ctx): Promise<Response> {
 
 async function addTracked(c: Ctx): Promise<Response> {
   const user = requireUser(c);
-  const sym = v.symbol(decodeURIComponent(param(c, "symbol")));
+  const sym = symbolParam(c);
   const body = await readJsonObject(c.req, 1024);
   const sid = body.signalId === undefined || body.signalId === null ? null : v.signalId(body.signalId);
   const cnt = await first<{ n: number }>(c.env, "SELECT COUNT(*) AS n FROM tracked WHERE user_id = ?", user.id);
@@ -357,7 +366,7 @@ async function addTracked(c: Ctx): Promise<Response> {
 
 async function delTracked(c: Ctx): Promise<Response> {
   const user = requireUser(c);
-  const sym = v.symbol(decodeURIComponent(param(c, "symbol")));
+  const sym = symbolParam(c);
   const sidParam = c.url.searchParams.get("signalId");
   if (sidParam) {
     await c.env.DB.prepare("DELETE FROM tracked WHERE user_id = ? AND symbol = ? AND signal_id = ?").bind(user.id, sym, v.signalId(sidParam)).run();

@@ -59,6 +59,7 @@ export function LiveChart({
   const lines = useRef<IPriceLine[]>([]);
   const profileLines = useRef<IPriceLine[]>([]);
   const showProfileRef = useRef(showProfile);
+  const viewSet = useRef<{ chart: unknown; view: string }>({ chart: null, view: "" });
 
   const refreshProfile = () => {
     const c = chart.current;
@@ -194,7 +195,12 @@ export function LiveChart({
     e20.current?.setData(toLine(ema(closes, 20)));
     e50.current?.setData(toLine(ema(closes, 50)));
     vwap.current?.setData(sessionVwap(arr).map((p) => ({ time: p.t as UTCTimestamp, value: p.value })));
-    if (arr.length > 0) chart.current.timeScale().setVisibleLogicalRange({ from: Math.max(-2, arr.length - 130), to: arr.length + 4 });
+    // Set the view once per chart, timeframe and data set; a refresh must not pull the reader out of history.
+    const step = arr.slice(-10).reduce((min, k, i, a) => (i ? Math.min(min, k.t - a[i - 1].t) : min), Infinity);
+    const view = `${tfSec}:${step}`;
+    const first = viewSet.current.chart !== chart.current || viewSet.current.view !== view;
+    if (arr.length > 0 && first) viewSet.current = { chart: chart.current, view };
+    if (arr.length > 0 && first) chart.current.timeScale().setVisibleLogicalRange({ from: Math.max(-2, arr.length - 130), to: arr.length + 4 });
     refreshProfile();
   }, [bars, line]);
 

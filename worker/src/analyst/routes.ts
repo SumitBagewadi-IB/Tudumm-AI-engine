@@ -192,7 +192,7 @@ async function freshBars(def: InstrumentDef): Promise<Candle[] | undefined> {
     try {
       return await fetchBybitKlines(def.dataSymbol, "4H", 3);
     } catch {
-      return undefined; // stored bars
+      return []; // both venues refused us: stored bars miss the last minutes, so skip the current bar instead
     }
   }
 }
