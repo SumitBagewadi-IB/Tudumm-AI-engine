@@ -1,3 +1,4 @@
+import { verdict } from "../engine/readiness";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, Copy, Menu, Puzzle, ShieldCheck, X } from "lucide-react";
@@ -8,7 +9,7 @@ import { EquityCurve } from "../components/charts";
 import { SessionChip, Toaster, toast } from "../components/ui";
 import { useDocumentTitle, useReducedMotion } from "../components/hooks";
 import { DataProvider, useData } from "../components/DataProvider";
-import { EngineTag, FreshnessBadge, LegalLinks, LiveUnavailable, fmtAsOf, sitOutLabel } from "../components/badges";
+import { EngineTag, FreshnessBadge, LegalLinks, LiveUnavailable, fmtAsOf } from "../components/badges";
 import { instruments, sitOutInstruments, tradeInstruments, useDataset, LAYER_ORDER, LAYER_LABEL } from "../engine/universe";
 import type { Instrument } from "../engine/types";
 import { isTrade } from "../engine/types";
@@ -278,7 +279,7 @@ function Hero() {
               )}
               <SignalCard key={inst.symbol} inst={inst} revealDelay={60} variant="hero" />
               <p className="hero__caption mono">
-                {trades ? "Live call" : "Live sit-out · no call is open right now"}
+                {trades ? "Live call" : "No call is open right now"}
                 {picks.length > 1 ? ` · ${paused ? "paused" : "cycling"} · hover to hold` : ""}
               </p>
             </>
@@ -377,7 +378,7 @@ function FiveLayers() {
                   <span className="mono verdict-row__conf">{Math.round(rel.signal.confidence * 100)}%</span>
                 </>
               ) : (
-                <span className="mono verdict-row__conf">{sitOutLabel(rel.signal.sitOutReason) ?? "Sitting out"}</span>
+                <span className="mono verdict-row__conf">{verdict(rel.signal)?.label ?? "No call yet"}</span>
               )}
               <span className="t2 verdict-row__why serif">{rel.signal.thesis}</span>
               <Link to={`/app/i/${rel.symbol}`} className="btn verdict-row__cta">
@@ -469,7 +470,7 @@ function Anatomy() {
           <h2 className="lsec__title serif">
             Everything you need to act. <em>Nothing you don’t.</em>
           </h2>
-          {inst && !trades && <p className="lsec__lede">No call is open right now, so the card below is a live sit-out; the numbered parts appear on every open call.</p>}
+          {inst && !trades && <p className="lsec__lede">No call is open right now, so the card below shows an instrument without one; the numbered parts appear on every open call.</p>}
         </header>
         {inst && (
         <div className={`anat ${trades ? "" : "anat--list"}`} ref={wrap}>
@@ -560,11 +561,11 @@ function SitOuts() {
           </div>
           <div>
             <p className="lsec__lede">
-              Most of the time the best trade is no trade. Tudumm tells you when to sit out, and why.
+              Most of the time the best trade is no trade. Tudumm tells you when to wait, and why.
             </p>
             {instruments.length > 0 && (
               <p className="mono t3 lsec__count">
-                Right now: {n} of {instruments.length} instruments sitting out.
+                Right now: {n} of {instruments.length} instruments have no call.
                 {sitOutInstruments.length > shown.length && (
                   <>
                     {" "}
@@ -875,7 +876,7 @@ function BrowserMock({ inst }: { inst: Instrument }) {
             </>
           )}
         </svg>
-        <div className="xchip" role="img" aria-label={`Tudumm chip: ${inst.symbol} ${trade ? `${trade.direction} ${Math.round(trade.confidence * 100)}%` : "sitting out"}`}>
+        <div className="xchip" role="img" aria-label={`Tudumm chip: ${inst.symbol} ${trade ? `${trade.direction} ${Math.round(trade.confidence * 100)}%` : "no call yet"}`}>
           <LogoMark size={16} />
           <b className="mono">{inst.symbol}</b>
           {trade ? (
@@ -883,7 +884,7 @@ function BrowserMock({ inst }: { inst: Instrument }) {
               {trade.direction === "LONG" ? "▲" : "▼"} {trade.direction} {Math.round(trade.confidence * 100)}%
             </span>
           ) : (
-            <span className="mono c-neutral">SITTING OUT</span>
+            <span className="mono c-neutral">NO CALL YET</span>
           )}
         </div>
       </div>
@@ -956,7 +957,7 @@ function LandingFooter() {
           <div>
             <p className="eyebrow">On this page</p>
             <a href="#layers">Five layers</a>
-            <a href="#sit-out">Sit-outs</a>
+            <a href="#sit-out">When it waits</a>
             <a href="#extension">Extension</a>
             <a href="#pricing">Pricing</a>
           </div>

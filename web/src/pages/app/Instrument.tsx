@@ -16,8 +16,9 @@ import { layerTone } from "../../engine/evidence";
 import { useDataset } from "../../engine/universe";
 import { intradayStats } from "../../engine/intraday";
 import { useData } from "../../components/DataProvider";
-import { EngineTag, FreshnessBadge, LiveUnavailable, NAState, SourceLine, fmtAsOf, sitOutLabel } from "../../components/badges";
-import { WhatItNeeds } from "../../components/Readiness";
+import { EngineTag, FreshnessBadge, LiveUnavailable, NAState, SourceLine, fmtAsOf } from "../../components/badges";
+import { verdict } from "../../engine/readiness";
+import { VerdictTag, WhatItNeeds } from "../../components/Readiness";
 import { AlertsPanel } from "../../components/AlertsPanel";
 import { LiveChart, TF_SECONDS } from "../../components/LiveChart";
 import { marketApi, type CandlesRes } from "../../api/market";
@@ -328,7 +329,7 @@ function AnalystNote({ inst }: { inst: Inst }) {
   const mind = s.live
     ? trade
       ? `${weakest ? `${LAYER_LABEL[weakest.l]} is the weakest leg (${weakest.v > 0 ? "+" : ""}${weakest.v}). ` : ""}${s.analyst ? "The call closes at its stop, target 2 or expiry, and the analyst can close it early." : `Engine v0 re-scores on every completed ${tf} bar; a stop or the invalidation above closes the call, and an entry that never fills expires.`} Every outcome is written to the public ledger.`
-      : `${sitOutLabel(s.sitOutReason) ? `Why it's sitting out: ${sitOutLabel(s.sitOutReason)?.toLowerCase()}. ` : ""}${s.candidate ? `It was leaning ${s.candidate === "LONG" ? "▲ LONG" : "▼ SHORT"}. ` : ""}A call needs a clear trend, momentum that agrees, and at least three layers scoring +15 or better on a completed ${tf} bar.`
+      : `${verdict(s)?.why ?? ""} A call needs a clear trend, recent moves that match it, and at least three checks agreeing at the close.`
     : trade
     ? `${weakest ? `${LAYER_LABEL[weakest.l]} is the weakest leg (${weakest.v > 0 ? "+" : ""}${weakest.v}); if it turns against the call, confidence falls below 55% and Tudumm stands aside. ` : ""}If the entry never fills, the call expires and is logged as expired on the ledger.`
     : `At least four of five layers agreeing on one side, with price leaving the ${regimeLabel(s.regime).toLowerCase()} regime on volume. Until then, no call.`;
@@ -407,7 +408,7 @@ function RelatedRow({ inst }: { inst: Inst }) {
         <LivePrice inst={inst} className="rrow__px" />
         <span className="rrow__sig">
           {status === "sit_out" || !isTrade(s) ? (
-            <span className="mono c-neutral">SITTING OUT</span>
+            <VerdictTag s={s} />
           ) : (
             <>
               <DirectionPill direction={s.direction} size="sm" />

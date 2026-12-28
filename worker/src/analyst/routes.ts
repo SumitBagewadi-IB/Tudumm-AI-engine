@@ -14,6 +14,7 @@ import { AGREE, LAYER_IDS, type Candle, type LayerId } from "../engine/types";
 import { ANALYST_STRATEGY, CallError, MAX_BARS, MIN_AGREE, publishAnalystCall, type AnalystCall } from "../market/analyst";
 import { BY_SYMBOL } from "../market/instruments";
 import { dispatchOutbox } from "../market/outbox";
+import { oppsView } from "../market/opps";
 import { invalidateSignalRow, loadSignal, readFlag, type SignalRow } from "../market/service";
 import { d1Db, parseJson, stmt } from "../market/store";
 import type { InstrumentDef } from "../market/types";
@@ -100,6 +101,13 @@ async function desk(c: Ctx): Promise<Response> {
       };
     }),
   });
+}
+
+/** Tonight's full shortlist. `covered` = Tudumm can track a call on it, so one can be published. */
+async function shortlist(c: Ctx): Promise<Response> {
+  requireAnalyst(c);
+  const o = await oppsView(d1Db(c.env.DB), true);
+  return json(o.available ? { ...o, rows: o.rows.map((r) => ({ ...r, covered: BY_SYMBOL.has(r.symbol) })) } : o);
 }
 
 async function calls(c: Ctx): Promise<Response> {
@@ -237,6 +245,7 @@ export const analystRoutes: RouteDef[] = [
   { method: "POST", path: "/api/analyst/logout", auth: "analyst", handler: logout },
   { method: "GET", path: "/api/analyst/me", auth: "analyst", handler: me },
   { method: "GET", path: "/api/analyst/desk", auth: "analyst", handler: desk },
+  { method: "GET", path: "/api/analyst/shortlist", auth: "analyst", handler: shortlist },
   { method: "GET", path: "/api/analyst/calls", auth: "analyst", handler: calls },
   { method: "POST", path: "/api/analyst/drafts", auth: "analyst", handler: saveDraft },
   { method: "PUT", path: "/api/analyst/drafts/:id", auth: "analyst", handler: saveDraft },

@@ -451,13 +451,16 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
         downgrade(view, "cooldown", "Cooling down: the last call on this instrument closed during the current bar. A new call needs at least one more completed bar.");
       } else if (!strategyEnabled) {
         downgrade(view, "strategy_disabled", `The ${view.strategyLabel ?? "strategy"} is paused for ${i.market} by the risk desk, so no new call is published.`);
+      } else if (!input.publishAll && !CORE.has(i.symbol)) {
+        // The rules lost money in the two-year backtest, so outside the first eight instruments the setup is a
+        // suggestion on the analyst desk. No call is stored: a parked one would block the analyst's own.
+        downgrade(view, "needs_analyst", `Enough checks agree with a move ${view.direction === "LONG" ? "up" : "down"}. An analyst decides whether it becomes a call.`);
       } else {
         const id = sigId(i.symbol, now);
         const lv = view.levels;
         const inZone = price >= lv.entryLow && price <= lv.entryHigh;
         const status = !lv.pending && inZone ? "active" : "pending";
-        // The rules lost money in the two-year backtest, so outside the first eight instruments a person decides.
-        const held = input.requireApproval || (!input.publishAll && !CORE.has(i.symbol)) ? 1 : 0;
+        const held = input.requireApproval ? 1 : 0;
         const row: SignalRow = {
           id,
           symbol: i.symbol,
@@ -548,7 +551,7 @@ function formingFrom(bars: Candle[], barT: number, price: number) {
   return cur ? { forming_t: cur.t, forming_hi: Math.max(cur.h, price), forming_lo: Math.min(cur.l, price) } : { forming_t: null, forming_hi: null, forming_lo: null };
 }
 
-function downgrade(v: EngineView & { blockedBy?: string | null }, reason: "cooldown" | "strategy_disabled", thesis: string): void {
+function downgrade(v: EngineView & { blockedBy?: string | null }, reason: "cooldown" | "strategy_disabled" | "needs_analyst", thesis: string): void {
   v.decision = "sit_out";
   v.sitOutReason = reason;
   v.thesis = thesis;

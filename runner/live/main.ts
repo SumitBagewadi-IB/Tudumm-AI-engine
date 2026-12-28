@@ -4,17 +4,17 @@
 //
 // Orders are NOT placed from here, ever. Kite orders go through relay/kite-relay.mjs after the owner
 // confirms them in /admin/broker.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { QuoteRow } from "../../worker/src/market/types.ts";
-import { nseSessionOpen } from "../../worker/src/market/instruments.ts";
+import { CORE, nseSessionOpen } from "../../worker/src/market/instruments.ts";
 import { FivePaisa, FpError, FpFeed } from "./fivepaisa.ts";
 import type { FpConfig } from "./fivepaisa.ts";
 import { IN_DEFS, IndiaBook, VIX, backfillDaily, dayT, istYmd, loadScripCatalog, loadScrips, vixSnapshot } from "./india.ts";
 import type { ScripRow } from "./india.ts";
 import { IndiaDerivativesBook, selectNseIndexDerivatives } from "./derivatives.ts";
-import { segmentSnapshots, selectSegmentContracts } from "./segments.ts";
+import { contractTrends, segmentSnapshots, selectSegmentContracts } from "./segments.ts";
 import type { SegmentContract } from "./segments.ts";
 import { segmentSessionOpen } from "../../worker/src/market/segments.ts";
 import { Ingest } from "./push.ts";
@@ -22,6 +22,11 @@ import type { IngestBody, IngestResult } from "./push.ts";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const IN_SYMBOLS = IN_DEFS.map((i) => i.symbol);
+/** The index, the first instruments and India VIX update every few seconds; the rest about every 75 s, so
+ *  a full session stays inside the database's daily write allowance. */
+const isCore = (s: string) => CORE.has(s) || s === VIX;
+const WIDE_QUOTES_MS = 75_000;
+const WIDE_BARS_MS = 600_000;
 /** Public subscription key shipped in 5paisa's official py5paisa SDK (const.py JWT_HEADERS). */
 const SDK_SUBSCRIPTION_KEY = "c89fab8d895a426d9e00db380b433027";
 
@@ -160,6 +165,8 @@ export async function main(argv: string[]): Promise<number> {
     lastHeartbeat: 0,
     lastDerivatives: 0,
     lastBars: 0,
+    lastWide: 0,
+    lastWideBars: 0,
     lastHealth: 0,
     healthOk: null as boolean | null,
     busy: false,
@@ -182,7 +189,10 @@ export async function main(argv: string[]): Promise<number> {
       ist.refusals = 0;
       log("india", `5paisa login ok (client ${fp.clientCode.replace(/.(?=.{3})/g, "•")})`);
       const { map, notes } = await loadScrips(fp, join(ROOT, "runner", ".cache"), cfg.scripOverrides, now);
-      if (map.size < IN_SYMBOLS.length) throw new Error(`only ${map.size} of ${IN_SYMBOLS.length} India scrips resolved (${notes.join(", ")})`);
+      const lost = IN_SYMBOLS.filter((s) => !map.has(s));
+      const lostCore = lost.filter(isCore);
+      if (lostCore.length) throw new Error(`5paisa codes missing for ${lostCore.join(", ")} (${notes.join(", ")})`);
+      if (lost.length) warn("india", `no 5paisa code for ${lost.join(", ")}: end-of-day prices only`);
       book.setScrips(map);
       try {
         const catalog = await loadScripCatalog(fp, join(ROOT, "runner", ".cache"), ["nse_fo"], now);
@@ -217,8 +227,11 @@ export async function main(argv: string[]): Promise<number> {
 
   const indiaBackfill = async (now: number, evaluate: boolean) => {
     if (!fp) return;
+    // The full history is stored once per instrument; later starts only top it up. VIX history lives in
+    // one snapshot that each start replaces, so it is always read in full.
+    const full = new Set(storedHistory());
     const days = ist.historyDays ? 10 : 600;
-    const b = await backfillDaily(fp, book.bySymbol, now, days);
+    const b = await backfillDaily(fp, book.bySymbol, now, (s) => (days === 600 && full.has(s) ? 15 : days));
     for (const err of b.errors) warn("india", `history ${err}`);
     if (!b.candles.length && b.errors.length) {
       await indiaHealth(false, `history: ${b.errors[0]?.slice(0, 160)}`, true);
@@ -235,13 +248,28 @@ export async function main(argv: string[]): Promise<number> {
       quotes.push({ symbol: sym, price: x.last, prevClose: x.prev, changePct: x.prev ? Math.round(((x.last - x.prev) / x.prev) * 100000) / 1000 : null, asOf, source: "5paisa" });
     }
     const snaps = book.vixHist.length ? [vixSnapshot(book.vixHist, new Date(now).toISOString())] : [];
-    const runEngine = evaluate ? IN_SYMBOLS : [];
+    const runEngine = evaluate ? IN_SYMBOLS.filter((s) => book.bySymbol.has(s)) : [];
     const r = cfg.dryRun
       ? await send({ job: "live-india", candles: b.candles, quotes, snapshots: snaps, runEngine, lifecycle: true })
       : await ingest.sendChunked("live-india", b.candles, { quotes, snapshots: snaps, health: [{ source: "5paisa", ok: true, error: null }], runEngine, lifecycle: true });
     ist.historyDays = Math.max(ist.historyDays, days);
+    if (days === 600 && !cfg.dryRun) storedHistory([...full, ...b.lastTwo.keys()].filter((s) => s !== VIX));
     log("india", `history: ${b.candles.length} daily bars over ${days} days, ${quotes.length} quotes${snaps.length ? ", India VIX history" : ""}${runEngine.length ? "; engine evaluated India" : ""}`);
     reportEngine("india", r);
+  };
+
+  const storedHistory = (save?: string[]): string[] => {
+    const file = join(ROOT, "runner", ".cache", "history-stored.json");
+    try {
+      if (save) {
+        mkdirSync(join(ROOT, "runner", ".cache"), { recursive: true });
+        writeFileSync(file, JSON.stringify([...new Set(save)]));
+        return save;
+      }
+      return JSON.parse(readFileSync(file, "utf8")) as string[];
+    } catch {
+      return []; // unknown: send the full history again
+    }
   };
 
   const startFeed = () => {
@@ -332,15 +360,22 @@ export async function main(argv: string[]): Promise<number> {
     try {
       const alive = ist.feedOpen && now - ist.lastMsgAt < 45_000;
       const heartbeat = alive && now - ist.lastHeartbeat > 60_000;
-      quotes = book.takeQuotes(heartbeat, new Date(now).toISOString());
+      const wide = alive && now - ist.lastWide > WIDE_QUOTES_MS;
+      const iso = new Date(now).toISOString();
+      quotes = book.takeQuotes(heartbeat, iso, isCore);
+      if (wide || !nseSessionOpen(now)) quotes.push(...book.takeQuotes(wide, iso, (s) => !isCore(s)));
       const barsDue = now - ist.lastBars > 60_000 && book.bars.size > 0;
-      const intradayCandles = barsDue ? book.pendingIntradayCandles() : []; // forming bars: once a minute (daily write quota)
-      const candles = [...(barsDue ? book.bars.values() : []), ...intradayCandles];
+      const wideBars = barsDue && (now - ist.lastWideBars > WIDE_BARS_MS || !nseSessionOpen(now));
+      const barDue = (s: string) => wideBars || isCore(s);
+      const intradayCandles = barsDue ? book.pendingIntradayCandles(barDue) : []; // forming bars: once a minute (daily write quota)
+      const candles = [...(barsDue ? [...book.bars.values()].filter((c) => barDue(c.symbol)) : []), ...intradayCandles];
       if (!quotes.length && !candles.length && !snapshots.length) return;
       const r = await send({ job: "live-india", quotes, candles, snapshots, lifecycle: true });
       if (r) book.acknowledgeIntradayCandles(intradayCandles);
       if (heartbeat) ist.lastHeartbeat = now;
+      if (wide) ist.lastWide = now;
       if (barsDue) ist.lastBars = now;
+      if (wideBars) ist.lastWideBars = now;
       reportEngine("india", r);
       await indiaHealth(true, null);
     } catch (e) {
@@ -378,7 +413,7 @@ export async function main(argv: string[]): Promise<number> {
       if (seg.day !== day && now >= seg.nextLoadAt) {
         seg.nextLoadAt = now + 300_000;
         const { rows } = await loadScripCatalog(fp, join(ROOT, "runner", ".cache"), ["mcx_fo", "ncd_fo"], now);
-        segContracts = selectSegmentContracts(rows, now);
+        segContracts = await contractTrends(fp, selectSegmentContracts(rows, now), now);
         seg.day = day;
         log("segments", segContracts.map((c) => `${c.symbol} ${c.expiry}`).join(", ") || "no contracts found");
       }
@@ -452,7 +487,7 @@ export async function main(argv: string[]): Promise<number> {
     }
     if (weekday && p.min >= 16 * 60 + 1 && ist.evalDay !== p.ymd && (ist.closeDay === p.ymd || ist.finalDay === p.ymd)) {
       try {
-        const r = await send({ job: "live-india", runEngine: IN_SYMBOLS, lifecycle: true });
+        const r = cfg.dryRun ? null : await ingest.evaluate("live-india", IN_SYMBOLS);
         ist.evalDay = p.ymd;
         log("india", `daily bar completed: engine evaluated ${IN_SYMBOLS.length} instruments`);
         reportEngine("india", r);

@@ -1,0 +1,78 @@
+// The opportunity shortlist: one snapshot per trading day, made by runner/jobs/scan.ts from every NSE
+// stock. It is research, not a call: a stock is listed only when it passes all of RULE.
+import type { MarketDb } from "./store";
+import { parseJson, readSnapshotsStmt } from "./store";
+
+export const OPPS_KEY = "opps:stocks";
+/** How the rule is measured: bought at the next open, sold after HOLD sessions or at the stop, less COST. */
+export const HOLD = 10;
+export const STOP_ATR = 3;
+export const COST = 0.0035;
+/** Stocks a free account sees in full. */
+export const FREE_OPPS = 5;
+
+export interface OppFut {
+  /** Price up or down with positions up or down, e.g. "Buyers adding". */
+  buildUp: string;
+  oiChangePct: number;
+  pcr: number | null;
+  lot: number | null;
+}
+/** Extra context. Shown to help a person choose; on past prices none of these reliably improved results. */
+export interface OppExtra {
+  market: boolean; // most stocks are above their 50-day average
+  month: boolean; // ahead of the typical stock this month
+  calm: boolean; // no overnight gap above 10% in 50 days
+  room: boolean; // not stretched far above its 20-day average
+  risk: boolean; // the stop is within 10% of the price
+  spike: boolean; // moved less than 5% today
+}
+export interface OppRow {
+  symbol: string;
+  name: string;
+  price: number;
+  changePct: number;
+  /** Rise over six months, leaving out the latest month. */
+  momentumPct: number;
+  offHighPct: number;
+  /** Share of 50-day volume traded on rising days. */
+  upVolPct: number;
+  atrPct: number;
+  /** Average traded value a day, ₹ crore. */
+  valueCr: number;
+  stop: number;
+  /** Sessions in a row on the list. 1 = new today. */
+  days: number;
+  extra: OppExtra;
+  fut: OppFut | null;
+}
+export interface OppRecord {
+  from: string;
+  to: string;
+  sessions: number;
+  picks: number;
+  winPct: number;
+  avgPct: number;
+  /** The average liquid stock, bought and sold the same way on the same days. */
+  marketPct: number;
+}
+export interface OppSnapshot {
+  date: string; // YYYY-MM-DD
+  scanned: number;
+  funnel: { liquid: number; uptrend: number; momentum: number; nearHigh: number; listed: number };
+  breadthPct: number;
+  contracts: number; // F&O contracts read for the positions column
+  foDate: string | null;
+  record: OppRecord | null;
+  rows: OppRow[];
+}
+
+/** `full` = Pro or better. Everyone sees the counts, the rule's record and the first few stocks. */
+export async function oppsView(db: MarketDb, full: boolean) {
+  const [rows] = await db.read([readSnapshotsStmt([OPPS_KEY])]);
+  const s = parseJson<OppSnapshot | null>(rows?.[0]?.json, null);
+  if (!s) return { available: false as const };
+  const list = full ? s.rows : s.rows.slice(0, FREE_OPPS);
+  return { available: true as const, ...s, rows: list, locked: s.rows.length - list.length, fnoCount: s.rows.filter((r) => r.fut).length, hold: HOLD, costPct: COST * 100 };
+}
+export type OppsView = Awaited<ReturnType<typeof oppsView>>;

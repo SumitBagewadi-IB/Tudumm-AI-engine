@@ -163,7 +163,7 @@ export const SOURCES: SourceInfo[] = [
     usedFor: "India daily candles, option-chain summaries, futures OI build-up, India VIX, index P/E", runsIn: "runner",
     license: "NSE website terms restrict commercial use and redistribution; an NSE data-vending licence is needed before a paid launch. Live NSE JSON APIs are not used.", commercialUse: "license_required" },
   { id: "5paisa", name: "5paisa Xstream market data (owner's own account)", url: "https://xstream.5paisa.com/dev-docs", freshness: "realtime",
-    usedFor: "India realtime: NIFTY, BANKNIFTY, the six NSE stocks and India VIX; MCX commodity and NSE currency futures prices — streaming quotes (WebSocket), today's forming daily bar, daily history", runsIn: "runner",
+    usedFor: "India realtime: NSE indices and stocks and India VIX; MCX commodity and NSE currency futures prices — streaming quotes (WebSocket), today's forming daily bar, daily history", runsIn: "runner",
     license: "Fetched with the owner's own 5paisa API credentials for the owner's personal use. Exchange data from a broker API may not be redistributed to other users; an NSE data-vending licence is needed before multi-user or paid use.",
     commercialUse: "license_required" },
 ];

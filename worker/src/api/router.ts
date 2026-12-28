@@ -31,6 +31,7 @@ import type { Ctx, RouteDef } from "./context";
 import { eventRoutes } from "./events";
 import { extRoutes } from "./ext";
 import { meRoutes } from "./me";
+import { oppRoutes } from "./opps";
 import { supportRoutes } from "./support";
 import { adminRoomRoutes } from "../rooms/admin";
 import { analystRoomRoutes } from "../rooms/analyst";
@@ -65,6 +66,7 @@ const ROUTES: Compiled[] = [
   ...eventRoutes,
   ...billingRoutes,
   ...extRoutes,
+  ...oppRoutes,
   ...roomRoutes, // trade room + invest room
   ...adminAuthRoutes,
   ...adminOverviewRoutes,

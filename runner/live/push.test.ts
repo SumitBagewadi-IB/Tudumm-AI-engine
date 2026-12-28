@@ -19,3 +19,21 @@ test("ingest honors Retry-After and avoids retrying an exhausted D1 endpoint", a
     globalThis.fetch = previousFetch;
   }
 });
+
+test("evaluate judges a few instruments per request and joins the results", async () => {
+  const previousFetch = globalThis.fetch;
+  const sizes: number[] = [];
+  globalThis.fetch = (async (_u: string, init: RequestInit) => {
+    const run = (JSON.parse(String(init.body)) as { runEngine: string[] }).runEngine;
+    sizes.push(run.length);
+    return Response.json({ ok: true, engine: { evaluated: run, issued: [], transitions: [] } });
+  }) as typeof fetch;
+  try {
+    const symbols = Array.from({ length: 14 }, (_, i) => `S${i}`);
+    const r = await new Ingest("https://example.test/ingest", "token").evaluate("test", symbols);
+    assert.deepEqual(sizes, [6, 6, 2]);
+    assert.deepEqual(r.engine?.evaluated, symbols);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});

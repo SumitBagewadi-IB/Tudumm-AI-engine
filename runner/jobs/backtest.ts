@@ -270,7 +270,7 @@ async function replay(days: DayFile[], o: Opts): Promise<Replay> {
     const [maxT] = await db.read([stmt(`SELECT MAX(t) AS t FROM candles`)]);
     if (Number(maxT?.[0]?.t) > isoDateToT(d.date)) throw new Error(`look-ahead: DB holds a bar after ${d.date}`);
 
-    const r = await runCycle(db, { now, runBy: "runner", evaluate: IN_SYMBOLS, requireApproval: false });
+    const r = await runCycle(db, { now, runBy: "runner", evaluate: IN_SYMBOLS, requireApproval: false, publishAll: true });
     transitions += r.transitions.length;
     if (!r.evaluated.length) continue;
     const [rows] = await db.read([stmt(`SELECT symbol, view FROM engine_state WHERE symbol IN (SELECT value FROM json_each(?))`, jsonList(r.evaluated))]);

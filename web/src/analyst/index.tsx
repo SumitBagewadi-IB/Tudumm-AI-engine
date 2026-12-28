@@ -10,6 +10,7 @@ import { useApi, useInterval, useMutation, useNow } from "../admin/hooks";
 import { Async, ConfirmDialog, Empty, ErrorNote, Loading, PageHead, Pill, Section, Tabs, type Tone } from "../admin/ui";
 import { Composer } from "./Composer";
 import { CallNotes, Ideas, useRooms } from "./Rooms";
+import { prefill, Shortlist, type ShortRes } from "./Shortlist";
 import type { AnalystMe, Call, DeskItem, Draft } from "./form";
 
 export default function AnalystApp() {
@@ -87,12 +88,13 @@ function Login({ onDone }: { onDone: () => void }) {
 }
 
 function Desk({ me, active, onSignOut }: { me: AnalystMe; active: boolean; onSignOut: () => void }) {
-  const [tab, setTab] = useState<"new" | "calls" | "notes" | "ideas">("new");
+  const [tab, setTab] = useState<"new" | "scan" | "calls" | "notes" | "ideas">("new");
   const [symbol, setSymbol] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [done, setDone] = useState<{ id: string; symbol: string; status: string; held: boolean } | null>(null);
   const desk = useApi<{ items: DeskItem[] }>("/api/analyst/desk");
   const mine = useApi<{ calls: Call[]; drafts: Draft[] }>("/api/analyst/calls");
+  const scan = useApi<ShortRes>("/api/analyst/shortlist");
   const rooms = useRooms();
   useInterval(() => {
     if (active && document.visibilityState === "visible") {
@@ -151,6 +153,7 @@ function Desk({ me, active, onSignOut }: { me: AnalystMe; active: boolean; onSig
           onChange={setTab}
           tabs={[
             { key: "new", label: "New call" },
+            { key: "scan", label: "Shortlist", count: scan.data?.available ? scan.data.rows.length : undefined },
             { key: "calls", label: "My calls and drafts", count: mine.data ? mine.data.calls.length + mine.data.drafts.length : undefined },
             { key: "notes", label: "Trade room notes" },
             { key: "ideas", label: "Invest ideas", count: rooms.data?.ideas.length },
@@ -199,6 +202,13 @@ function Desk({ me, active, onSignOut }: { me: AnalystMe; active: boolean; onSig
         <div hidden={tab !== "ideas"}>
           <Ideas q={rooms} me={me} items={desk.data?.items ?? []} />
         </div>
+        {tab === "scan" && (
+          <Shortlist
+            q={scan}
+            items={desk.data?.items ?? []}
+            onUse={(r, hold) => pick(r.symbol, { id: "", symbol: r.symbol, updatedAt: "", form: prefill(r, hold, desk.data?.items.find((i) => i.symbol === r.symbol)) })}
+          />
+        )}
         {tab === "notes" && <CallNotes q={rooms} />}
         {tab === "calls" && (
           <Async q={mine} label="Loading your calls">

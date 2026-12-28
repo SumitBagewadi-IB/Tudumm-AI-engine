@@ -6,7 +6,9 @@ import { isTrade } from "../engine/types";
 import { rAt } from "../engine/universe";
 import { fmtAgo, fmtR, fmtSignedPct } from "../engine/format";
 import { issuedAtMs, useLiveStatus, useNow, useTick } from "../engine/live";
-import { FreshnessBadge, sitOutLabel } from "./badges";
+import { FreshnessBadge } from "./badges";
+import { CheckStrip, VerdictTag } from "./Readiness";
+import { verdict } from "../engine/readiness";
 import { trackingStore, toggleIn, useStore } from "../engine/profile";
 import { DirectionPill, LevelsRow, LivePrice, StatusPill, TradeMap, distanceToZone } from "./signal";
 import { useCountUp, useReducedMotion } from "./hooks";
@@ -201,14 +203,14 @@ function SitOutBody({ inst }: { inst: Instrument }) {
   return (
     <>
       <div className="sc__verdict sc__verdict--sit">
-        <h3 className="sc__sit serif">Sitting out</h3>
-        <StatusPill status="sit_out" />
+        <h3 className="sc__sit serif">No call yet</h3>
+        <VerdictTag s={s} />
       </div>
       <div className="sc__live">
         <LivePrice inst={inst} showChange />
-        <span className="chip">{s.live ? (sitOutLabel(s.sitOutReason) ?? regimeLabel(s.regime)) : regimeLabel(s.regime)}</span>
       </div>
-      <p className="sc__inv t3">No call right now. A new call appears here when a setup forms.</p>
+      <CheckStrip s={s} />
+      <p className="sc__inv t3">{verdict(s)?.why}</p>
     </>
   );
 }

@@ -128,7 +128,7 @@ function detailBlock(symbol, list, { reveal = true } = {}) {
     "div",
     { class: "sizer-slot" },
     sit
-      ? UI.emptyState({ icon: false, title: "No position to size", body: "Tudumm is sitting out on this instrument, so there is no entry, stop or target to size against." })
+      ? UI.emptyState({ icon: false, title: "No position to size", body: "There is no call on this instrument, so there is no entry, stop or target to size against." })
       : UI.createSizer(engine, symbol, settings, { onEditDefaults: () => P.openOptions() }),
   );
   return [
@@ -211,7 +211,7 @@ function viewFeed(list, revealed = []) {
       ? h(
           "section",
           {},
-          h("div", { class: "group-head" }, h("div", { class: "section-head", style: { marginBottom: "0" } }, h("span", { class: "eyebrow" }, "Sitting out"), h("span", { class: "eyebrow-aux mono" }, `${sits.length}`)), h("p", {}, "Most of the time the best trade is no trade.")),
+          h("div", { class: "group-head" }, h("div", { class: "section-head", style: { marginBottom: "0" } }, h("span", { class: "eyebrow" }, "No call yet"), h("span", { class: "eyebrow-aux mono" }, `${sits.length}`)), h("p", {}, "Open one to see why there is no call.")),
           h("div", { class: `rows${animate ? " stagger" : ""}` }, rowsFor(sits)),
         )
       : null,

@@ -244,7 +244,7 @@
     function verdict() {
       var s = state.snap;
       if (!s) return el("span", "v nc", "Not covered yet");
-      if (s.status === "sit_out") return el("span", "v sit", "SITTING OUT");
+      if (s.status === "sit_out") return el("span", "v sit", "NO CALL YET");
       var long = s.direction === "LONG";
       var v = el("span", "v " + (long ? "long" : "short"), (long ? "▲ " : "▼ ") + str(s.direction, 5));
       add(v, el("span", "conf", String(Number(s.confidencePct) || 0) + "%"));
@@ -336,15 +336,15 @@
 
       if (!s) {
         add(c,
-          el("p", "note", "Tudumm doesn't cover " + str(state.det.ticker, 24) + ". It covers NIFTY, BANKNIFTY and selected NSE stocks."),
+          el("p", "note", "Tudumm doesn't cover " + str(state.det.ticker, 24) + ". It covers NSE indices and heavily traded NSE stocks."),
           actions(null));
         return add(c, footer());
       }
 
       if (s.status === "sit_out") {
         var sh = el("div", "vd");
-        var st2 = el("span", "st sit_out"); add(st2, el("i"), document.createTextNode("SITTING OUT"));
-        add(sh, el("h3", "sit-t", "Sitting out"), st2);
+        var st2 = el("span", "st sit_out"); add(st2, el("i"), document.createTextNode("NO CALL YET"));
+        add(sh, el("h3", "sit-t", "No call yet"), st2);
         add(c, sh, el("p", "why", str(s.thesis, 300)), confluence(s.confluence, true), actions(s.symbol));
         return add(c, footer());
       }

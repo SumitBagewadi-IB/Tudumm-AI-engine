@@ -10,7 +10,11 @@ export interface SegmentItem {
   price: number; prevClose: number | null; changePct: number | null;
   dayHigh: number | null; dayLow: number | null; volume: number | null;
   asOf: string; // last trade
+  trend?: SegmentTrend | null;
+  quote?: string; // currency the price is in
 }
+/** Price against its 20-day average, and whether that average is rising. */
+export interface SegmentTrend { dir: "up" | "down" | "flat"; avg20: number; monthPct: number }
 export interface SegmentSnapshot { kind: SegmentKind; items: SegmentItem[]; asOf: string }
 
 /** NSE's last close, kept beside the live chain: the live feed only covers strikes near the price. */

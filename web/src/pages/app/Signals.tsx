@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { Check, RotateCcw, SlidersHorizontal, X } from "lucide-react";
-import { SignalCard, regimeLabel } from "../../components/SignalCard";
+import { SignalCard } from "../../components/SignalCard";
 import { EmptyState, Switch } from "../../components/ui";
 import { useDocumentTitle } from "../../components/hooks";
 import { instruments, STYLE_LABEL, getInstrument, riskPerUnit, useDataset } from "../../engine/universe";
 import { useData } from "../../components/DataProvider";
-import { FreshnessBadge, LiveUnavailable, NAState, fmtAsOf, sitOutLabel } from "../../components/badges";
+import { FreshnessBadge, LiveUnavailable, NAState, fmtAsOf } from "../../components/badges";
 import { LivePrice } from "../../components/signal";
 import { isIndian, marketApi } from "../../api/market";
 import { useApi } from "../../api/useApi";
@@ -15,9 +15,10 @@ import type { Instrument, LiveStatus, Style } from "../../engine/types";
 import { isTrade } from "../../engine/types";
 import { issuedAtMs, useNow, useStatuses, useTick } from "../../engine/live";
 import { trackingStore, toggleIn, useProfile, useStore, watchlistStore } from "../../engine/profile";
-import { readiness } from "../../engine/readiness";
+import { closeness, verdict, type Tone } from "../../engine/readiness";
 import { CallAlertBell, useCallAlert } from "../../components/callAlerts";
-import { ReadyMeter } from "../../components/Readiness";
+import { CheckStrip, HowItDecides, VerdictTag } from "../../components/Readiness";
+import { OppsStrip } from "../../components/opps";
 import { SetupCard } from "../../components/SetupCard";
 import { fmtMoney, fmtPrice, fmtR, fmtSignedPct } from "../../engine/format";
 
@@ -87,7 +88,7 @@ export function Signals() {
       const sb = statuses[b.symbol] === "sit_out" ? 1 : 0;
       if (sort !== "newest" && sa !== sb) return sa - sb;
       // sit-outs: the ones closest to a call first
-      if (sa && sb) return (readiness(b.signal)?.score ?? -1) - (readiness(a.signal)?.score ?? -1);
+      if (sa && sb) return closeness(b.signal) - closeness(a.signal);
       if (sort === "confidence") return conf(b) - conf(a);
       if (sort === "rr") return rr(b) - rr(a);
       return issuedAtMs(b) - issuedAtMs(a);
@@ -99,7 +100,7 @@ export function Signals() {
   const toggleStyle = (s: Style) => setStyles((l) => (l.includes(s) ? l.filter((x) => x !== s) : [...l, s]));
   const live_ = instruments.filter((i) => ["active", "pending", "t1_hit"].includes(statuses[i.symbol])).length;
 
-  const closest = [...instruments].filter((i) => statuses[i.symbol] === "sit_out").sort((a, b) => (readiness(b.signal)?.score ?? -1) - (readiness(a.signal)?.score ?? -1))[0];
+  const closest = [...instruments].filter((i) => statuses[i.symbol] === "sit_out").sort((a, b) => closeness(b.signal) - closeness(a.signal))[0];
 
   if (data.phase !== "ready") {
     return (
@@ -129,11 +130,11 @@ export function Signals() {
             <h1 className="phead__title serif">
               {live_ === 0 ? (
                 <>
-                  No open calls. <em>Waiting for a clear setup.</em>
+                  No open calls. <em>Here's where everything stands.</em>
                 </>
               ) : (
                 <>
-                  {live_} open {live_ === 1 ? "call" : "calls"}, <em>{instruments.filter((i) => statuses[i.symbol] === "sit_out").length} sitting out</em>
+                  {live_} open {live_ === 1 ? "call" : "calls"}, <em>{instruments.filter((i) => statuses[i.symbol] === "sit_out").length} being watched</em>
                 </>
               )}
             </h1>
@@ -144,6 +145,7 @@ export function Signals() {
         </header>
 
         <SetupCard onSetup={openSetup} symbol={closest?.symbol ?? "NIFTY"} />
+        <OppsStrip />
         <WatchStrip />
 
         <button
@@ -196,7 +198,7 @@ export function Signals() {
               </select>
             </label>
             <Switch checked={showSit} onChange={setShowSit}>
-              Show sit-outs
+              Show instruments without a call
             </Switch>
             <button type="button" className="btn btn--ghost btn--sm filters__reset" onClick={resetFilters} disabled={isDefault}>
               <RotateCcw size={13} aria-hidden="true" /> Reset
@@ -224,7 +226,7 @@ export function Signals() {
         )}
       </div>
 
-      <aside className="rail" aria-label="Status, sit-outs and your risk">
+      <aside className="rail" aria-label="Status, watched instruments and your risk">
         <CallAlerts />
         <EngineCadence />
         <AwaitingData />
@@ -264,38 +266,79 @@ function FeedSections({ list, statuses, filtered, onReset }: { list: Instrument[
           </p>
         )
       )}
-      {sits.length > 0 && (
-        <section className="sitrows" aria-label="Sitting out">
-          <header className="sitrows__head">
-            <span className="eyebrow">Sitting out · closest to a call first</span>
-            <span className="mono t3">{sits.length}</span>
-          </header>
-          <ul className="sitrows__list">
-            {sits.map((inst) => (
-              <li key={inst.symbol} className="sitrows__li">
-                <Link to={`/app/i/${inst.symbol}`} className="sitrow">
-                  <span className="sitrow__id">
-                    <b className="mono">{inst.symbol}</b>
-                    <span className="sitrow__name t3">{inst.name}</span>
-                  </span>
-                  <span className="sitrow__px">
-                    <LivePrice inst={inst} showChange />
-                  </span>
-                  <span className="sitrow__why">
-                    <ReadyMeter inst={inst} />
-                    <span className="t2">{readiness(inst.signal)?.next ?? sitOutLabel(inst.signal.sitOutReason) ?? regimeLabel(inst.signal.regime)}</span>
-                  </span>
-                  <span className="sitrow__fresh">
-                    <FreshnessBadge inst={inst} compact />
-                  </span>
-                </Link>
-                <CallAlertBell symbol={inst.symbol} from="signals" />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {sits.length > 0 && <Watched list={sits} />}
     </>
+  );
+}
+
+const GROUPS: { tone: Tone; label: string }[] = [
+  { tone: "up", label: "Up or leaning up" },
+  { tone: "down", label: "Down or leaning down" },
+  { tone: "flat", label: "Sideways" },
+  { tone: "wait", label: "Waiting" },
+];
+const FIRST = 12;
+
+/** Everything without a call, in plain words, closest to a call first. */
+function Watched({ list }: { list: Instrument[] }) {
+  const [tone, setTone] = useState<Tone | null>(null);
+  const [all, setAll] = useState(false);
+  const toneOf = (i: Instrument): Tone => verdict(i.signal)?.tone ?? "wait";
+  const groups = GROUPS.map((g) => ({ ...g, n: list.filter((i) => toneOf(i) === g.tone).length })).filter((g) => g.n > 0);
+  const picked = tone && groups.some((g) => g.tone === tone) ? tone : null;
+  const rows = picked ? list.filter((i) => toneOf(i) === picked) : list;
+  const shown = all ? rows : rows.slice(0, FIRST);
+  return (
+    <section className="sitrows" aria-label="No call yet">
+      <header className="sitrows__head">
+        <span className="eyebrow">No call yet · closest first</span>
+        <span className="mono t3">{list.length}</span>
+      </header>
+      <div className="mood">
+        <div className="mood__bar" aria-hidden="true">
+          {groups.map((g) => (
+            <i key={g.tone} className={`mood--${g.tone}`} style={{ flexGrow: g.n }} />
+          ))}
+        </div>
+        <div className="mood__keys" role="group" aria-label="Filter by direction">
+          {groups.map((g) => (
+            <button key={g.tone} type="button" className={`mood__key mood__key--${g.tone}`} aria-pressed={picked === g.tone} onClick={() => setTone(picked === g.tone ? null : g.tone)}>
+              <b className="mono">{g.n}</b> {g.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <HowItDecides />
+      <ul className="sitrows__list">
+        {shown.map((inst) => (
+          <li key={inst.symbol} className="sitrows__li">
+            <Link to={`/app/i/${inst.symbol}`} className="sitrow">
+              <span className="sitrow__id">
+                <b className="mono">{inst.symbol}</b>
+                <span className="sitrow__name t3">{inst.name}</span>
+              </span>
+              <span className="sitrow__px">
+                <LivePrice inst={inst} showChange />
+              </span>
+              <span className="sitrow__why">
+                <VerdictTag s={inst.signal} />
+                <span className="t2">{verdict(inst.signal)?.why}</span>
+                <CheckStrip s={inst.signal} />
+              </span>
+              <span className="sitrow__fresh">
+                <FreshnessBadge inst={inst} compact />
+              </span>
+            </Link>
+            <CallAlertBell symbol={inst.symbol} from="signals" />
+          </li>
+        ))}
+      </ul>
+      {rows.length > shown.length && (
+        <button type="button" className="sitrows__more" onClick={() => setAll(true)}>
+          Show all {rows.length}
+        </button>
+      )}
+    </section>
   );
 }
 
@@ -398,7 +441,7 @@ function SitOutList() {
   return (
     <section className="panel rpanel">
       <header className="panel__head">
-        <span className="eyebrow">Sitting out</span>
+        <span className="eyebrow">No call yet</span>
         <span className="mono t3 rpanel__meta">{sits.length}</span>
       </header>
       <ul className="sitlist">
@@ -407,7 +450,7 @@ function SitOutList() {
             <Link to={`/app/i/${i.symbol}`} className="sitlist__item">
               <span className="sitlist__top">
                 <b className="mono">{i.symbol}</b>
-                <span className="chip">{sitOutLabel(i.signal.sitOutReason) ?? regimeLabel(i.signal.regime)}</span>
+                <VerdictTag s={i.signal} />
               </span>
             </Link>
           </li>

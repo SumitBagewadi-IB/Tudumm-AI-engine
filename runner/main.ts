@@ -1,4 +1,4 @@
-// Runner job: nse-eod. Heavy parsing happens here; compact rows go to D1.
+// Runner jobs: nse-eod (then opps-scan), or opps-scan alone. Heavy parsing happens here; compact rows go to D1.
 import { parseArgs } from "./lib/args.ts";
 import type { Args } from "./lib/args.ts";
 import { WranglerDb, emptyBatch, postIngest } from "./lib/sink.ts";
@@ -6,6 +6,7 @@ import type { Batch } from "./lib/sink.ts";
 import { healthStmts, parseJson, pruneCandles, readSnapshotsStmt, upsertCandles, upsertQuotes, upsertSnapshots } from "../worker/src/market/store.ts";
 import { readFlag, runCycle } from "../worker/src/market/service.ts";
 import { nseEod } from "./jobs/nse.ts";
+import { opportunities } from "./jobs/scan.ts";
 
 export interface Ctx {
   a: Args;
@@ -17,7 +18,7 @@ export interface Ctx {
   commit(job: string, b: Batch, engineSymbols: string[]): Promise<void>;
 }
 
-const JOBS = ["nse-eod"];
+const JOBS = ["nse-eod", "opps-scan"];
 
 function makeCtx(a: Args): Ctx {
   const db = a.ingestUrl ? null : new WranglerDb(a);
@@ -99,7 +100,8 @@ export async function main(argv: string[]): Promise<number> {
     await fn(ctx);
     console.log(`  done in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   };
-  await run("nse-eod", nseEod);
+  if (a.job === "nse-eod") await run("nse-eod", nseEod);
+  await run("opps-scan", opportunities);
   return 0;
 }
 

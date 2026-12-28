@@ -234,7 +234,7 @@ export const STATUS_TEXT = {
   active: "ACTIVE",
   pending: "ENTRY PENDING",
   t1_hit: "T1 HIT · STOP AT BREAKEVEN",
-  sit_out: "SITTING OUT",
+  sit_out: "NO CALL YET",
 };
 
 export const REGIME_TEXT = {

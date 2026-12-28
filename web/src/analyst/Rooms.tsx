@@ -122,7 +122,7 @@ function CallNote({ c, onPosted }: { c: OpenCall; onPosted: () => void }) {
 
 /* ---------------- invest room ---------------- */
 
-const NOT_INVESTABLE = new Set(["NIFTY", "BANKNIFTY"]);
+const NOT_INVESTABLE = new Set(["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY"]);
 const blank = { symbol: "", stance: "buy" as Stance, title: "", thesis: "", risks: "", invalidation: "", horizonMonths: "24", reviewBy: inMonths(3), holdsPosition: null as boolean | null, disclosure: "" };
 type IdeaForm = typeof blank;
 

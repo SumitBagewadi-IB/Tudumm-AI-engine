@@ -283,7 +283,7 @@ describe("ingest on real D1", () => {
     for (const body of [{ runEngine: ["BTCUSDT"] }, { quotes: [{ symbol: "SPY", price: 1, asOf, source: "5paisa" }] }, { snapshots: [{ key: "ctx:CRYPTO", json: {}, asOf, source: "5paisa" }] }, { health: [{ source: "binance", ok: true }] }])
       assert.equal((await push(body)).status, 400, JSON.stringify(body));
     const u = await (await fetch(`${A.baseUrl}/api/v1/market/universe`)).json();
-    assert.deepEqual([u.markets.map((m) => m.id), u.instruments.length], [["IN"], 8]);
+    assert.deepEqual([u.markets.map((m) => m.id), u.instruments.length], [["IN"], 53]);
     assert.equal((await fetch(`${A.baseUrl}/api/v1/market/candles?symbol=BTCUSDT`)).status, 404);
   });
 

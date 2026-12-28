@@ -24,12 +24,12 @@ const FO = new Set(IN.map((i) => i.foSymbol).filter((x): x is string => !!x));
 
 type Day = { ymd: string; cm: CmRow[] | null; idx: IndexRow[] | null; blocked: boolean };
 
-function istToday(now: Date): string {
+export function istToday(now: Date): string {
   const t = new Date(now.getTime() + 330 * 60000);
   return t.toISOString().slice(0, 10).replace(/-/g, "");
 }
 
-function prevWeekdays(endYmd: string, n: number): string[] {
+export function prevWeekdays(endYmd: string, n: number): string[] {
   const out: string[] = [];
   let t = Date.UTC(+endYmd.slice(0, 4), +endYmd.slice(4, 6) - 1, +endYmd.slice(6, 8));
   while (out.length < n) {
@@ -42,7 +42,7 @@ function prevWeekdays(endYmd: string, n: number): string[] {
 }
 
 const dmy = (ymd: string) => `${ymd.slice(6, 8)}${ymd.slice(4, 6)}${ymd.slice(0, 4)}`;
-const ageDays = (ymd: string, now: Date) => (now.getTime() - Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8))) / 86400000;
+export const ageDays = (ymd: string, now: Date) => (now.getTime() - Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8))) / 86400000;
 
 async function getDay(ymd: string, now: Date): Promise<Day> {
   const key = `nse/day-${ymd}.json`;
