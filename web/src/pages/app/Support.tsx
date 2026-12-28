@@ -15,7 +15,7 @@ import type { Ticket } from "../../api/types";
 
 const CATEGORIES: { id: string; label: string; hint: string }[] = [
   { id: "bug", label: "Something's broken", hint: "What you did, what you expected and what happened instead." },
-  { id: "signal", label: "A signal or data question", hint: "Include the symbol and, if you have it, the signal id (e.g. SIG-BTCUSDT-…)." },
+  { id: "signal", label: "A signal or data question", hint: "Include the symbol and, if you have it, the signal id (e.g. SIG-NIFTY-…)." },
   { id: "account", label: "Account or sign-in", hint: "Never send us a sign-in code. We'll never ask for one." },
   { id: "billing", label: "Plans and early access", hint: "Billing isn't live yet. Tell us which plan you're interested in." },
   { id: "grievance", label: "Complaint / grievance", hint: "Tell us what went wrong and what outcome you want. Grievances are tracked by age." },

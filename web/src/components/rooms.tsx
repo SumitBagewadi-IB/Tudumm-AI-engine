@@ -17,8 +17,7 @@ export function StancePill({ stance }: { stance: Stance }) {
 export function oldPrice(inst: Instrument | undefined, now: number): string | null {
   if (!inst?.asOf) return null;
   const age = now - Date.parse(inst.asOf);
-  const limit = inst.assetClass === "crypto" ? 3_600_000 : 4.5 * 86_400_000;
-  return age > limit ? fmtDate(inst.asOf) : null;
+  return age > 4.5 * 86_400_000 ? fmtDate(inst.asOf) : null;
 }
 
 export function Tabs<K extends string>({ value, onChange, tabs, label }: { value: K; onChange: (k: K) => void; tabs: { key: K; label: string; count?: number }[]; label: string }) {

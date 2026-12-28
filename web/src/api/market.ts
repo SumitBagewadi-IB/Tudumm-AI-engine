@@ -3,12 +3,12 @@
 // dropped or turned into an honest "not available" state — never filled with made-up values.
 import { api } from "./client";
 import type { Freshness, Instrument, LayerId, LayerScores, Regime, Signal, TradeSignal, Universe } from "../engine/types";
-import { LAYERS, MARKETS } from "../engine/universe";
+import { isCovered, LAYERS } from "../engine/universe";
 
 const enc = encodeURIComponent;
 const LAYER_IDS: LayerId[] = ["price", "flow", "derivatives", "fundamentals", "context"];
 const REGIMES: Regime[] = ["trending-up", "trending-down", "range", "high-vol"];
-const FRESH: Freshness[] = ["realtime", "delayed-15m", "eod", "daily-ref"];
+const FRESH: Freshness[] = ["realtime", "eod"];
 
 type Raw = Record<string, unknown>;
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
@@ -17,7 +17,6 @@ const str = (v: unknown): string | null => (typeof v === "string" && v ? v : nul
 export interface UnavailableInstrument {
   symbol: string;
   name: string;
-  market: string;
   reason: string;
 }
 
@@ -129,15 +128,13 @@ export function normalizeUniverse(raw: unknown): LiveUniverse {
   const unavailable: UnavailableInstrument[] = [];
   for (const i of list) {
     const symbol = str(i.symbol)?.toUpperCase();
-    if (!symbol) continue;
+    if (!symbol || !isCovered(symbol)) continue;
     const name = str(i.name) ?? symbol;
-    const market = (str(i.market) ?? "US") as Instrument["market"];
     const price = num(i.price);
     if (price === null || price <= 0) {
       unavailable.push({
         symbol,
         name,
-        market,
         reason:
           str(i.reason) ??
           str(i.unavailableReason) ??
@@ -152,9 +149,7 @@ export function normalizeUniverse(raw: unknown): LiveUniverse {
       symbol,
       name,
       exchange: str(i.exchange) ?? "",
-      market,
-      assetClass: (str(i.assetClass) ?? "equity") as Instrument["assetClass"],
-      currency: (str(i.currency) ?? "USD") as Instrument["currency"],
+      assetClass: i.assetClass === "index" ? "index" : "equity",
       decimals: Math.max(0, Math.min(8, Math.round(num(i.decimals) ?? 2))),
       price,
       prevClose: prev !== null && prev > 0 ? prev : price,
@@ -164,14 +159,11 @@ export function normalizeUniverse(raw: unknown): LiveUniverse {
       freshness: fresh,
       asOf: str(i.asOf),
       stale: i.stale === true,
-      proxyNote: str(i.proxyNote),
-      ohlc: i.ohlc === false ? false : true,
       live: true,
     });
   }
   const universe: Universe = {
     meta: (r.meta && typeof r.meta === "object" ? r.meta : null) as Universe["meta"],
-    markets: Array.isArray(r.markets) && r.markets.length ? (r.markets as Universe["markets"]) : MARKETS,
     layers: Array.isArray(r.layers) && r.layers.length ? (r.layers as Universe["layers"]) : LAYERS,
     instruments,
   };
@@ -192,7 +184,6 @@ export interface Bar {
 export interface CandlesRes {
   symbol: string;
   tf: string;
-  ohlc: boolean;
   bars: Bar[];
   source?: string;
   freshness?: string;
@@ -205,15 +196,6 @@ export interface CandlesRes {
 export interface DepthRes {
   available: boolean;
   reason?: string;
-  bids: [number, number][];
-  asks: [number, number][];
-  imbalance?: number | null;
-  bidAskRatio?: number | null;
-  mid?: number;
-  spreadBps?: number;
-  venue?: string;
-  source?: string;
-  asOf?: string;
 }
 
 export interface ChainRowRes {
@@ -240,7 +222,7 @@ export interface BuildUpRes {
 export interface DerivativesRes {
   available: boolean;
   reason?: string;
-  kind?: "option_chain" | "perp" | "futures" | "none" | string;
+  kind?: string;
   expiry?: string | null;
   dte?: number | null;
   underlying?: string;
@@ -262,16 +244,6 @@ export interface DerivativesRes {
   ageSec?: number;
   lotNote?: string;
   notes?: string[];
-  // perp
-  venue?: string;
-  funding?: { rate?: number | null; pct?: number | null; annualizedPct?: number | null; intervalHours?: number | null; nextAt?: string | null } | number | null;
-  fundingPct?: number | null;
-  fundingAnnualizedPct?: number | null;
-  fundingIntervalHours?: number | null;
-  nextFundingTime?: string | null;
-  markPrice?: number | null;
-  premiumPct?: number | null;
-  openInterest?: { contracts?: number | null; usd?: number | null; change24hPct?: number | null; window?: string | null } | number | null;
   asOf?: string;
   source?: string;
 }
@@ -336,6 +308,9 @@ export interface MarketHealth {
   ledgerEntries?: number;
 }
 
+/** The chain also holds older calls from markets Tudumm no longer covers: they're verified, never counted. */
+export const isIndian = (e: LedgerEntryV2): boolean => (e.market ? e.market === "IN" : isCovered(e.symbol));
+
 function pickLedgerItems(r: Raw): LedgerEntryV2[] {
   const arr = (Array.isArray(r.items) ? r.items : Array.isArray(r.entries) ? r.entries : Array.isArray(r.ledger) ? r.ledger : []) as Raw[];
   return arr.filter((e) => typeof e.hash === "string" && typeof e.seq === "number") as unknown as LedgerEntryV2[];
@@ -355,7 +330,7 @@ export const marketApi = {
     const next = str(r.nextCursor) ?? (typeof r.nextCursor === "number" ? String(r.nextCursor) : null) ?? str(r.cursor) ?? null;
     return { items: pickLedgerItems(r), nextCursor: next };
   },
-  /** Whole chain, oldest first (bounded). */
+  /** Whole chain, oldest first (bounded). Verify all of it, but only show and count `isIndian` entries. */
   async ledgerAll(max = 5000): Promise<LedgerEntryV2[]> {
     const out: LedgerEntryV2[] = [];
     let cursor: string | null = null;

@@ -73,6 +73,9 @@
     radial-gradient(80% 120% at 0% 0%, rgba(245, 184, 65, 0.06), transparent 60%),
     var(--surface);
 }
+.chain--solo {
+  grid-template-columns: minmax(0, 1fr);
+}
 .chain__main {
   display: grid;
   gap: 16px;
@@ -399,18 +402,7 @@
 }
 .hmap {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 16px;
-}
-.hmap__mkt {
-  grid-column: span 2;
-  display: grid;
   gap: 10px;
-  align-content: start;
-  min-width: 0;
-}
-.hmap__mkt--wide {
-  grid-column: span 3;
 }
 .hmap__head {
   display: flex;
@@ -437,7 +429,7 @@
 }
 .hmap__tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
 .tile {
@@ -542,16 +534,9 @@
 .prof__personas {
   margin-top: 0;
 }
-.prof__markets {
-  margin-top: 0;
-}
 .prof__risk {
   display: grid;
-  grid-template-columns: 1.4fr 1fr;
   gap: 12px;
-}
-.prof__slider {
-  grid-column: 1 / -1;
 }
 .prof__slider > span {
   display: flex;
@@ -562,7 +547,6 @@
   font-weight: 500;
 }
 .prof__preview {
-  grid-column: 1 / -1;
   font-size: 13px;
   color: var(--text-2);
 }
@@ -659,10 +643,6 @@
   .proof__two {
     grid-template-columns: minmax(0, 1fr);
   }
-  .hmap__mkt,
-  .hmap__mkt--wide {
-    grid-column: span 3;
-  }
 }
 @media (max-width: 1100px) {
   .chain {
@@ -706,13 +686,6 @@
   .chain__row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .hmap {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .hmap__mkt,
-  .hmap__mkt--wide {
-    grid-column: auto;
-  }
   .hmap__tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -721,9 +694,6 @@
   }
   .mkp__tools {
     flex-wrap: wrap;
-  }
-  .prof__risk {
-    grid-template-columns: minmax(0, 1fr);
   }
   .ledger__pager {
     flex-direction: column;

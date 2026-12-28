@@ -87,7 +87,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
       case "health":
         return cached(request, ctx, 30, async () => {
           const h = await engineHealth(env);
-          const [rows] = await db.read([stmt(`SELECT key, as_of FROM snapshots WHERE key IN ('meta:runner:nse-eod', 'meta:runner:us-daily', 'meta:runner:fx-backfill')`)]);
+          const [rows] = await db.read([stmt(`SELECT key, as_of FROM snapshots WHERE key = 'meta:runner:nse-eod'`)]);
           const r = new Map((rows ?? []).map((x) => [String(x.key), String(x.as_of)]));
           return {
             ok: h.sources.some((s) => s.ok),
@@ -97,7 +97,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
             liveSignals: h.liveSignals,
             ledgerEntries: h.ledgerEntries,
             sources: h.sources.map((s) => ({ source: s.source, ok: s.ok, staleSeconds: s.staleSeconds, freshness: s.freshness })),
-            runner: { nseEod: r.get("meta:runner:nse-eod") ?? null, usDaily: r.get("meta:runner:us-daily") ?? null, fx: r.get("meta:runner:fx-backfill") ?? null },
+            runner: { nseEod: r.get("meta:runner:nse-eod") ?? null },
           };
         });
       case "ledger/head":
@@ -143,12 +143,12 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
         if (!TFS.has(tf)) return bad("tf must be one of 15m, 1H, 4H, 1D, 1W");
         const limit = intParam(p.get("limit"), 300, 1, 1000);
         if (limit === null) return bad("limit must be 1..1000");
-        return cached(request, ctx, inst.source === "binance" || inst.market === "IN" ? 30 : 300, () => candlesView(db, inst, tf, limit));
+        return cached(request, ctx, 30, () => candlesView(db, inst, tf, limit));
       }
       case "depth":
-        return cached(request, ctx, 5, () => depthView(db, inst));
+        return cached(request, ctx, 5, async () => depthView(inst));
       case "derivatives":
-        return cached(request, ctx, inst.market === "IN" ? 5 : 60, () => derivativesView(db, inst));
+        return cached(request, ctx, 5, () => derivativesView(db, inst));
       case "fundamentals":
         return cached(request, ctx, 300, () => fundamentalsView(db, inst));
       case "context":

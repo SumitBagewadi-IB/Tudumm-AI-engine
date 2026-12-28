@@ -11,8 +11,8 @@ import { marketUnavailable } from "./http";
 
 const TFS = new Set<CandleTf>(["15m", "1H", "4H", "1D", "1W"]);
 const SRC = new Set<string>(SOURCES.map((s) => s.id));
-const AUX = new Set(["^VIX", "INDIAVIX"]);
-const KEY_RE = /^(deriv|depth|fund|ctx):[A-Z^]{2,16}$|^meta:runner:[a-z-]{2,20}$/;
+const AUX = new Set(["INDIAVIX"]);
+const KEY_RE = /^(deriv|fund):[A-Z]{2,16}$|^ctx:IN$|^meta:runner:[a-z-]{2,20}$/;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 const fin = (x: unknown, pos = false) => typeof x === "number" && Number.isFinite(x) && (!pos || x > 0);
 const finOrNull = (x: unknown) => x === null || x === undefined || fin(x);
@@ -108,7 +108,7 @@ export async function handleIngest(request: Request, env: Env, _ctx: ExecutionCo
   let engine: unknown = null;
   if (!runEngine.length && lifecycle) {
     // Lifecycle-only push: step calls only if one of the pushed instruments has an open call. Most
-    // pushes (e.g. crypto while every open call is on NSE) then cost one tiny indexed read.
+    // pushes then cost one tiny indexed read.
     try {
       const [open] = await db.read([stmt(`SELECT symbol FROM live_signals WHERE status IN ('pending', 'active', 't1_hit')`)]);
       const openSyms = new Set((open ?? []).map((r) => String(r.symbol)));

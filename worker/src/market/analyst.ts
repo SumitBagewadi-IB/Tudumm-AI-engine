@@ -97,9 +97,8 @@ export function anchorBar(i: InstrumentDef, bars: readonly Candle[], quote: { pr
   const stored = bars.find((b) => b.t === cur);
   const over = !intraday && nowSec >= cur + i.closeOffsetSec;
   if (over) return skip; // today's session is finished: its bar is history even if it arrives later
-  // Nothing printed yet today: the whole bar comes after the call. (NSE opens 03:45 UTC, US 13:30 UTC at
-  // the earliest; ECB reference rates are one fix per day, final by closeOffsetSec.)
-  const opens = i.market === "IN" ? 13_500 : i.ohlc ? 48_600 : i.closeOffsetSec;
+  // Nothing printed yet today: the whole bar comes after the call. (NSE opens 03:45 UTC.)
+  const opens = 13_500;
   if (!intraday && !stored && nowSec < cur + opens) return { ...skip, issuedBarT: cur - size };
   let hi = stored?.h ?? null;
   let lo = stored?.l ?? null;
@@ -118,8 +117,6 @@ export interface PublishInput {
   analyst: AnalystRef;
   now: Date;
   requireApproval: boolean;
-  /** Freshly fetched bars (crypto); otherwise the stored ones are used. */
-  bars?: Candle[];
   /** Extra writes committed in the same batch (draft removal, audit row). */
   extra?: (signalId: string) => SqlStmt[];
 }
@@ -145,16 +142,15 @@ export async function publishAnalystCall(db: MarketDb, input: PublishInput): Pro
   if (nowSec - Date.parse(String(qr.as_of)) / 1000 > i.staleAfterSec) throw new CallError("stale_price", `The last ${i.symbol} price is from ${String(qr.as_of)}. Publish once the feed is fresh.`, "symbol", 409);
 
   // in session the call may be "filled" at once, so the price must be one people can actually get
-  const old = i.market === "IN" ? indiaQuoteProblem({ as_of: String(qr.as_of), source: String(qr.source) }, now.getTime()) : null;
+  const old = indiaQuoteProblem({ as_of: String(qr.as_of), source: String(qr.source) }, now.getTime());
   if (old) throw new CallError("stale_price", `Live ${i.symbol} prices aren't current (${old.reason}). Publish once the feed is back.`, "symbol", 409);
-  if (i.source === "binance" && nowSec - Date.parse(String(qr.as_of)) / 1000 > 20 * 60) throw new CallError("stale_price", `Live ${i.symbol} prices aren't current. Publish once the feed is back.`, "symbol", 409);
 
   const decimals = price < 1 ? Math.max(i.decimals, 4) : i.decimals;
   const c = checkLevels(input.call, decimals, price);
   if (agreeing(c.layers) < MIN_AGREE) throw new CallError("insufficient_agreement", `At least ${MIN_AGREE} layers must score +${AGREE} or more for the call; ${agreeing(c.layers)} do.`, "layers");
 
   const num = (x: unknown) => (x === null || x === undefined ? null : Number(x));
-  const bars = input.bars ?? (stored ?? []).map((r) => ({ t: Number(r.t), o: Number(r.o), h: Number(r.h), l: Number(r.l), c: Number(r.c), v: Number(r.v) }));
+  const bars = (stored ?? []).map((r) => ({ t: Number(r.t), o: Number(r.o), h: Number(r.h), l: Number(r.l), c: Number(r.c), v: Number(r.v) }));
   const anchor = anchorBar(i, bars, { price, dayHigh: num(qr.day_high), dayLow: num(qr.day_low), asOf: String(qr.as_of) }, nowSec);
   const mid = (c.entryLow + c.entryHigh) / 2;
   const rr = (t: number) => roundTo(Math.abs(t - mid) / Math.abs(mid - c.stop), 2);

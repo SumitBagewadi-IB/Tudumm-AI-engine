@@ -9,15 +9,13 @@
 //   Quote-only changes are folded into the current engine; a new, removed or
 //   changed signal rebuilds the engine and calls onSignals({ added }) so the
 //   surface can re-render and run the Reveal on genuinely new calls.
-// - Crypto and the PAXG gold proxy tick from the Binance public stream
-//   (lib/ticks.js). Nothing is simulated: no random walk, no bundled data set.
+// - Nothing is simulated: no random walk, no bundled data set.
 // - Offline (the API can't be reached and there's no recent live data): no
 //   engine, onMode(payload) so the surface shows "Live data temporarily
 //   unavailable — retrying", and a retry after payload.retryInMs.
-// - Polling and the stream pause while the page is hidden.
+// - Polling pauses while the page is hidden.
 
 import { createEngine } from "./engine.js";
-import { binancePairs, createTickStream } from "./ticks.js";
 import * as P from "./platform.js";
 
 export const POLL_MS = 60_000;
@@ -34,37 +32,15 @@ export function newSignals(before, after) {
   return after.instruments.filter((i) => OPEN.has(i.signal.status) && !prev.has(i.signal.id)).map((i) => i.symbol);
 }
 
-export function createDataSession({ onSignals = () => {}, onMode = () => {}, onTickStatus = () => {}, loader = P.loadData, doc = globalThis.document } = {}) {
+export function createDataSession({ onSignals = () => {}, onMode = () => {}, loader = P.loadData, doc = globalThis.document } = {}) {
   let payload = null;
   let engine = null;
-  let stream = null;
   let timer = null;
   let retryTimer = null;
   let started = false;
-  let tickStatus = "off";
 
   function build(p, prevEngine) {
     return createEngine(p.universe, { loadedAt: prevEngine ? prevEngine.loadedAt : Date.now() });
-  }
-
-  function startStream() {
-    if (stream) stream.stop();
-    stream = null;
-    tickStatus = "off";
-    if (!engine || !engine.live) return onTickStatus("off");
-    const pairs = binancePairs(engine.instruments);
-    if (!pairs.length) return onTickStatus("off");
-    stream = createTickStream({
-      pairs,
-      onTick: (symbol, price, at) => {
-        if (engine) engine.setQuote(symbol, { price, at, source: "binance" });
-      },
-      onStatus: (s) => {
-        tickStatus = s;
-        onTickStatus(s);
-      },
-    });
-    stream.start();
   }
 
   async function refresh({ force = false } = {}) {
@@ -77,7 +53,6 @@ export function createDataSession({ onSignals = () => {}, onMode = () => {}, onT
     if (next.mode !== "live" || !next.universe) {
       // Offline: drop the engine (never keep showing old numbers as if current) and retry.
       engine = null;
-      startStream();
       retryTimer = setTimeout(() => {
         if (doc && doc.visibilityState === "hidden") return;
         refresh({ force: true }).catch(() => {});
@@ -94,17 +69,11 @@ export function createDataSession({ onSignals = () => {}, onMode = () => {}, onT
         if (prev.stale !== next.stale || prev.reason !== next.reason) onMode(payload, { modeChanged: false });
         return;
       }
-      // Carry real Binance prices that arrived since the universe was built.
-      for (const inst of prevEngine.instruments) {
-        const q = prevEngine.quote(inst.symbol);
-        if (q.price != null && q.at) candidate.setQuote(inst.symbol, { price: q.price, at: q.at });
-      }
       engine = candidate;
       onSignals({ added: newSignals(prevEngine, candidate) });
       return;
     }
     engine = build(next, null);
-    startStream();
     if (prev) onMode(payload, { modeChanged: true });
   }
 
@@ -126,9 +95,6 @@ export function createDataSession({ onSignals = () => {}, onMode = () => {}, onT
     get live() {
       return !!(payload && payload.mode === "live");
     },
-    get tickStatus() {
-      return tickStatus;
-    },
     async start() {
       if (started) return;
       started = true;
@@ -145,7 +111,6 @@ export function createDataSession({ onSignals = () => {}, onMode = () => {}, onT
     stop() {
       clearInterval(timer);
       clearTimeout(retryTimer);
-      if (stream) stream.stop();
     },
   };
 }

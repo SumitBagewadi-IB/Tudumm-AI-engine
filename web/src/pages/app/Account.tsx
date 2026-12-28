@@ -12,7 +12,6 @@ import { useCaps } from "../../api/config";
 import { setAnalyticsEnabled, useAnalyticsEnabled } from "../../api/events";
 import type { Alert, Consent, Me, SessionRow } from "../../api/types";
 import { PERSONA_BY_ID, useProfile } from "../../engine/profile";
-import { MARKET_LABEL } from "../../engine/universe";
 import { fmtMoney } from "../../engine/format";
 
 /* ---------------- helpers ---------------- */
@@ -84,7 +83,7 @@ const PLAN_SOURCE: Record<string, string> = {
 
 function fmtThreshold(v: number | null): string {
   if (v === null) return "";
-  return v.toLocaleString("en-US", { maximumFractionDigits: 8 });
+  return v.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 }
 
 function Section({ title, icon, aside, children, className = "" }: { title: string; icon?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
@@ -359,13 +358,9 @@ function ProfileSection({ me }: { me: Me }) {
           <dd>{PERSONA_BY_ID[profile.persona]?.label ?? profile.persona}</dd>
         </div>
         <div>
-          <dt>Markets</dt>
-          <dd>{profile.markets.map((m) => MARKET_LABEL[m] ?? m).join(", ") || "—"}</dd>
-        </div>
-        <div>
           <dt>Capital · risk per trade</dt>
           <dd className="mono">
-            {fmtMoney(profile.capital, profile.currency)} · {profile.riskPct}%
+            {fmtMoney(profile.capital)} · {profile.riskPct}%
           </dd>
         </div>
       </dl>
@@ -427,7 +422,7 @@ function AlertsSection() {
         <p className="acct__hint">
           No price or signal alerts yet. Open any instrument and use <b>Set price alert</b> or <b>Notify me about new signals</b>.{" "}
           <Link to="/app/markets" className="u-link">
-            Browse markets
+            Browse instruments
           </Link>
         </p>
       ) : (
@@ -542,7 +537,7 @@ function NotificationsSection({ me }: { me: Me }) {
         <Switch checked={me.user.marketingOptIn} onChange={(v) => busy === null && void setMarketing(v)}>
           Email me about product news
         </Switch>
-        <p className="acct__hint">Occasional updates about new markets and features. Never shared or sold.</p>
+        <p className="acct__hint">Occasional updates about new features. Never shared or sold.</p>
       </div>
       <p className={`acct__note ${caps.emailDelivery ? "" : "acct__note--warn"}`}>
         {caps.emailDelivery

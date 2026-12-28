@@ -6,13 +6,11 @@ import { SignalCard, regimeLabel } from "../../components/SignalCard";
 import { ConfluenceMeter, DirectionPill, LevelsRow, LivePrice, StatusPill, TradeMap } from "../../components/signal";
 import { SessionChip, toast } from "../../components/ui";
 import { useCountUp, useDocumentTitle } from "../../components/hooks";
-import { LAYER_LABEL, LAYER_ORDER, MARKET_LABEL, agreement, entryMid, getInstrument, instrumentsIn, rAt, riskPerUnit } from "../../engine/universe";
-import type { Currency, Instrument as Inst, LayerId, TradeSignal } from "../../engine/types";
+import { LAYER_LABEL, LAYER_ORDER, agreement, entryMid, getInstrument, instruments, rAt, riskPerUnit } from "../../engine/universe";
+import type { Instrument as Inst, LayerId, TradeSignal } from "../../engine/types";
 import { isTrade } from "../../engine/types";
-import { MARKET_SESSION } from "../../engine/sessions";
-import { useAllTicks, useLiveStatus, useTick } from "../../engine/live";
-import { CURRENCIES, trackingStore, toggleIn, useProfile, useStore, watchlistStore, type Persona, type ProfileCurrency } from "../../engine/profile";
-import { convert, rateNote } from "../../engine/fx";
+import { useLiveStatus, useTick } from "../../engine/live";
+import { trackingStore, toggleIn, useProfile, useStore, watchlistStore, type Persona } from "../../engine/profile";
 import { fmtMoney, fmtPrice, fmtR, fmtSignedPct, MINUS } from "../../engine/format";
 import { layerTone } from "../../engine/evidence";
 import { useDataset } from "../../engine/universe";
@@ -41,7 +39,7 @@ export default function Instrument() {
         <NAState title={u ? `No live data for ${u.symbol} yet` : `“${symbol}” isn’t in Tudumm’s live universe.`} reason={u ? u.reason : "Use search (⌘K / Ctrl K) to find a covered instrument by symbol, name or alias."}>
           <div className="inst-na__act">
             <Link to="/app/markets" className="btn btn--sm">
-              Browse all markets
+              Browse all instruments
             </Link>
           </div>
         </NAState>
@@ -64,7 +62,7 @@ function InstrumentView({ inst }: { inst: Inst }) {
   const trade = isTrade(s) && status !== "sit_out";
 
   useEffect(() => {
-    track("instrument_view", { symbol: inst.symbol, market: inst.market, live: !!inst.live });
+    track("instrument_view", { symbol: inst.symbol, live: !!inst.live });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inst.symbol]);
   useEffect(() => {
@@ -77,7 +75,7 @@ function InstrumentView({ inst }: { inst: Inst }) {
       <nav className="crumbs mono" aria-label="Breadcrumb">
         <Link to="/app">Signals</Link>
         <ChevronRight size={12} aria-hidden="true" />
-        <Link to="/app/markets">{MARKET_LABEL[inst.market]}</Link>
+        <Link to="/app/markets">Market</Link>
         <ChevronRight size={12} aria-hidden="true" />
         <span aria-current="page">{inst.symbol}</span>
       </nav>
@@ -90,18 +88,17 @@ function InstrumentView({ inst }: { inst: Inst }) {
             <span className="chip">{inst.exchange}</span>
             <span className="chip">{inst.assetClass}</span>
             <span className="chip">{regimeLabel(s.regime)}</span>
-            <SessionChip k={MARKET_SESSION[inst.market]} />
+            <SessionChip />
           </div>
           {inst.live && (
             <div className="ihead__fresh">
               <FreshnessBadge inst={inst} />
-              {inst.proxyNote && <p className="ihead__proxy">{inst.proxyNote}</p>}
             </div>
           )}
         </div>
         <div className="ihead__px">
           <LivePrice inst={inst} className="ihead__live" />
-          {inst.live && <SourceLine source={inst.source} asOf={t.at ? new Date(t.at).toISOString() : inst.asOf} extra={inst.freshness === "realtime" && !inst.stale ? "streaming" : undefined} />}
+          {inst.live && <SourceLine source={inst.source} asOf={t.at ? new Date(t.at).toISOString() : inst.asOf} extra={inst.freshness === "realtime" && !inst.stale ? "live" : undefined} />}
           <p className={`ihead__chg mono ${chg >= 0 ? "c-long" : "c-short"}`}>
             <span aria-hidden="true">{chg >= 0 ? "▲" : "▼"}</span> {chg >= 0 ? "+" : MINUS}
             {fmtPrice(inst, Math.abs(chg), { currency: false })} ({fmtSignedPct((chg / inst.prevClose) * 100)})
@@ -224,44 +221,35 @@ function SignalPanel({ inst, s }: { inst: Inst; s: TradeSignal }) {
 
 function PositionSizer({ inst, s }: { inst: Inst; s: TradeSignal }) {
   const profile = useProfile();
-  const ticks = useAllTicks();
   const [capital, setCapital] = useState(String(profile.capital));
   const [riskPct, setRiskPct] = useState(String(profile.riskPct));
-  const [cur, setCur] = useState<ProfileCurrency>(profile.currency);
   useEffect(() => {
     setCapital(String(profile.capital));
     setRiskPct(String(profile.riskPct));
-    setCur(profile.currency);
-  }, [profile.capital, profile.riskPct, profile.currency]);
+  }, [profile.capital, profile.riskPct]);
 
   const used = useRef(false);
   useEffect(() => {
     if (used.current) return;
-    if (capital === String(profile.capital) && riskPct === String(profile.riskPct) && cur === profile.currency) return;
+    if (capital === String(profile.capital) && riskPct === String(profile.riskPct)) return;
     used.current = true;
     track("sizer_use", { symbol: inst.symbol });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [capital, riskPct, cur]);
+  }, [capital, riskPct]);
 
   const cap = Number(capital.replace(/[^0-9.]/g, ""));
   const rp = Number(riskPct);
   const valid = cap > 0 && rp > 0 && rp <= 10;
-  const instCur: Currency = inst.currency;
-  const budgetProfile = valid ? (cap * rp) / 100 : 0;
-  const budget = convert(budgetProfile, cur, instCur, ticks);
-  const capInst = convert(cap, cur, instCur, ticks);
+  const budget = valid ? (cap * rp) / 100 : 0;
   const perUnit = riskPerUnit(s);
   const mid = entryMid(s);
-  const frac = inst.assetClass === "crypto";
-  const rawQty = budget / perUnit;
-  const qty = frac ? Math.floor(rawQty * 1000) / 1000 : inst.assetClass === "fx" ? Math.floor(rawQty / 1000) * 1000 : Math.floor(rawQty);
+  const qty = Math.floor(budget / perUnit);
   const notional = qty * mid;
   const maxLoss = qty * perUnit;
   const r1 = qty * Math.abs(s.target1 - mid);
   const r2 = qty * Math.abs(s.target2 - mid);
-  const lev = capInst > 0 ? notional / capInst : 0;
-  const note = rateNote(cur, instCur, ticks);
-  const unit = inst.assetClass === "fx" ? `units of ${inst.symbol.slice(0, 3)}` : inst.assetClass === "index" ? "index units" : frac ? inst.symbol.replace("USDT", "") : inst.assetClass === "commodity" ? (inst.symbol === "XAUUSD" ? "oz" : "bbl") : "shares";
+  const lev = cap > 0 ? notional / cap : 0;
+  const unit = inst.assetClass === "index" ? "index units" : "shares";
 
   return (
     <div className="sizer">
@@ -271,15 +259,8 @@ function PositionSizer({ inst, s }: { inst: Inst; s: TradeSignal }) {
       </div>
       <div className="sizer__inputs">
         <label className="field">
-          <span>Capital</span>
-          <div className="input-group">
-            <select className="select" value={cur} onChange={(e) => setCur(e.target.value as ProfileCurrency)} aria-label="Capital currency">
-              {CURRENCIES.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-            <input className="input mono" inputMode="decimal" value={capital} onChange={(e) => setCapital(e.target.value)} aria-invalid={!(cap > 0)} />
-          </div>
+          <span>Capital (₹)</span>
+          <input className="input mono" inputMode="decimal" value={capital} onChange={(e) => setCapital(e.target.value)} aria-invalid={!(cap > 0)} />
         </label>
         <label className="field">
           <span>Risk %</span>
@@ -288,47 +269,42 @@ function PositionSizer({ inst, s }: { inst: Inst; s: TradeSignal }) {
       </div>
       {!valid ? (
         <p className="sizer__warn">Enter capital above zero and a risk between 0 and 10%.</p>
-      ) : !Number.isFinite(budget) ? (
-        <p className="sizer__warn">
-          No live {cur}→{instCur === "USDT" ? "USD" : instCur} rate yet, so Tudumm can’t convert your capital. Set the capital currency to {instCur === "USDT" ? "USD" : instCur} to size this trade.
-        </p>
       ) : qty <= 0 ? (
         <p className="sizer__warn">
-          Your risk budget ({fmtMoney(budget, instCur)}) is smaller than the risk on one {unit === "shares" ? "share" : "unit"} ({fmtMoney(perUnit, instCur)}). Raise capital or risk %, or skip this trade.
+          Your risk budget ({fmtMoney(budget)}) is smaller than the risk on one {unit === "shares" ? "share" : "unit"} ({fmtMoney(perUnit)}). Raise capital or risk %, or skip this trade.
         </p>
       ) : (
         <dl className="sizer__out mono">
           <div className="is-key">
             <dt>Quantity</dt>
             <dd>
-              {qty.toLocaleString("en-US", { maximumFractionDigits: 3 })} <span className="t3">{unit}</span>
+              {qty.toLocaleString("en-IN")} <span className="t3">{unit}</span>
             </dd>
           </div>
           <div>
             <dt>Notional</dt>
-            <dd>{fmtMoney(notional, instCur)}</dd>
+            <dd>{fmtMoney(notional)}</dd>
           </div>
           <div>
             <dt>Max loss at SL</dt>
-            <dd className="c-short">{fmtMoney(-maxLoss, instCur)}</dd>
+            <dd className="c-short">{fmtMoney(-maxLoss)}</dd>
           </div>
           <div>
             <dt>Reward at T1</dt>
-            <dd className="c-long">+{fmtMoney(r1, instCur)}</dd>
+            <dd className="c-long">+{fmtMoney(r1)}</dd>
           </div>
           <div>
             <dt>Reward at T2</dt>
-            <dd className="c-long">+{fmtMoney(r2, instCur)}</dd>
+            <dd className="c-long">+{fmtMoney(r2)}</dd>
           </div>
           <div>
             <dt>Risk per unit</dt>
-            <dd>{fmtMoney(perUnit, instCur, inst.decimals > 2 ? inst.decimals : 2)}</dd>
+            <dd>{fmtMoney(perUnit, 2)}</dd>
           </div>
         </dl>
       )}
       <p className="sizer__fine">
-        Risk budget {fmtMoney(budgetProfile, cur)}
-        {note ? ` ≈ ${fmtMoney(budget, instCur)} ${note}` : ""}. Sized from entry mid {fmtPrice(inst, mid, { currency: false })} to stop.
+        Risk budget {fmtMoney(budget)}. Sized from entry mid {fmtPrice(inst, mid, { currency: false })} to stop.
         {lev > 1 && valid && qty > 0 && ` Notional is ${lev.toFixed(1)}× capital, so this needs margin or leverage.`}
       </p>
       {inst.assetClass === "index" && <p className="sizer__fine sizer__fine--note">Trade via futures/options; lot sizes vary.</p>}
@@ -395,18 +371,18 @@ function AnalystNote({ inst }: { inst: Inst }) {
 }
 
 function Related({ inst }: { inst: Inst }) {
-  const others = instrumentsIn(inst.market).filter((i) => i.symbol !== inst.symbol);
+  const others = instruments.filter((i) => i.symbol !== inst.symbol);
   return (
     <section className="panel related">
       <header className="panel__head">
-        <span className="eyebrow">More in {MARKET_LABEL[inst.market]}</span>
+        <span className="eyebrow">More on NSE</span>
         <Link to="/app/markets" className="u-link mono related__all">
-          All markets
+          See all
         </Link>
       </header>
       {others.length === 0 ? (
         <p className="related__empty">
-          {inst.symbol} is the only {MARKET_LABEL[inst.market]} instrument with live data right now. See the{" "}
+          {inst.symbol} is the only instrument with live data right now. See the{" "}
           <Link className="u-link" to="/app">
             full feed
           </Link>
@@ -448,26 +424,24 @@ function RelatedRow({ inst }: { inst: Inst }) {
 
 /* ---------------- live chart panel ---------------- */
 function liveTimeframes(inst: Inst): string[] {
-  if (inst.market === "IN" && inst.freshness === "realtime") return ["15m", "1D", "1W"];
-  return inst.source === "binance" || inst.symbol === "XAUUSD" ? ["15m", "1H", "4H", "1D", "1W"] : ["1D", "1W"];
+  return inst.freshness === "realtime" ? ["15m", "1D", "1W"] : ["1D", "1W"];
 }
 
 function LiveChartPanel({ inst, status }: { inst: Inst; status: ReturnType<typeof useLiveStatus> }) {
   const tfs = liveTimeframes(inst);
   const s = inst.signal;
   const sigTf = (s as { timeframe?: string }).timeframe;
-  const [tf, setTf] = useState<string>(sigTf && tfs.includes(sigTf) ? sigTf : tfs.includes("4H") ? "4H" : tfs.includes("15m") ? "15m" : "1D");
+  const [tf, setTf] = useState<string>(sigTf && tfs.includes(sigTf) ? sigTf : tfs.includes("15m") ? "15m" : "1D");
   const [showEma, setShowEma] = useState(true);
   const [showVwap, setShowVwap] = useState(true);
   const [showProfile, setShowProfile] = useState(false);
   const realtime = inst.freshness === "realtime";
-  const intraday = inst.market === "IN" && realtime && tf === "15m";
+  const intraday = realtime && tf === "15m";
   const q = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:${tf}`, () => marketApi.candles(inst.symbol, tf, 400), {
     refreshMs: realtime ? 60_000 : 300_000,
     staleMs: 20_000,
   });
   const d = q.data;
-  const line = d ? d.ohlc === false : inst.ohlc === false;
   const bars = d?.bars ?? [];
   const effTf = (d as (CandlesRes & { requestedTf?: string; note?: string | null }) | undefined)?.tf ?? tf;
   const note = (d as (CandlesRes & { note?: string | null }) | undefined)?.note ?? null;
@@ -550,14 +524,13 @@ function LiveChartPanel({ inst, status }: { inst: Inst; status: ReturnType<typeo
           <NAState title="No bars stored yet" reason={note ?? "The ingest job hasn't produced history for this instrument and timeframe yet."} />
         </div>
       ) : (
-        <LiveChart inst={inst} bars={bars} line={line} tfSec={TF_SECONDS[effTf] ?? 86400} tickable={realtime && effTf === tf} showEma={showEma} showVwap={showVwap} showProfile={showProfile} status={status} />
+        <LiveChart inst={inst} bars={bars} tfSec={TF_SECONDS[effTf] ?? 86400} tickable={realtime && effTf === tf} showEma={showEma} showVwap={showVwap} showProfile={showProfile} status={status} />
       )}
       <p className="chart-panel__foot">
         {d ? (
           <>
             {bars.length} {effTf} bars · <SourceInline source={d.source} asOf={d.asOf} />
-            {line ? " · close-only reference rates, drawn as a line" : ""}
-            {realtime && effTf === tf ? " · last bar follows the live stream" : ""}. {note ? `${note} ` : ""}
+            {realtime && effTf === tf ? " · last bar follows the live price" : ""}. {note ? `${note} ` : ""}
           </>
         ) : null}
         Chart by{" "}

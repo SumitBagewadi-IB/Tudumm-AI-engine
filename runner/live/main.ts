@@ -1,4 +1,4 @@
-// Tudumm live feed: India realtime from 5paisa + crypto from this machine's egress -> Worker ingest.
+// Tudumm live feed: India realtime from 5paisa -> Worker ingest.
 // Calls (signals) then refresh in near-realtime: every quote push steps open calls' lifecycle
 // (entry fill, stop, T1, T2) on the Worker; completed bars trigger a fresh evaluation.
 //
@@ -14,7 +14,6 @@ import type { FpConfig } from "./fivepaisa.ts";
 import { IN_DEFS, IndiaBook, VIX, backfillDaily, dayT, istYmd, loadScripCatalog, loadScrips, vixSnapshot } from "./india.ts";
 import type { ScripRow } from "./india.ts";
 import { IndiaDerivativesBook, selectNseIndexDerivatives } from "./derivatives.ts";
-import { CRYPTO_SYMBOLS, CryptoFeed } from "./crypto.ts";
 import { Ingest } from "./push.ts";
 import type { IngestBody, IngestResult } from "./push.ts";
 
@@ -31,10 +30,7 @@ interface Cfg {
   fp: FpConfig | null;
   scripOverrides: Record<string, number>;
   india: boolean;
-  crypto: boolean;
   pushMsIn: number;
-  pushMsCrypto: number;
-  cryptoJobMs: number;
   once: boolean;
   dryRun: boolean;
 }
@@ -76,10 +72,7 @@ function loadCfg(argv: string[]): Cfg {
     fp,
     scripOverrides,
     india: !!fp && !has("--no-india") && e.LIVE_INDIA !== "off",
-    crypto: !has("--no-crypto") && e.LIVE_CRYPTO !== "off",
     pushMsIn: num(e.PUSH_MS_IN, 5_000, 2_000),
-    pushMsCrypto: num(e.PUSH_MS_CRYPTO, 30_000, 5_000),
-    cryptoJobMs: num(e.CRYPTO_JOB_MS, 300_000, 60_000),
     once: has("--once"),
     dryRun: has("--dry-run"),
   };
@@ -113,8 +106,8 @@ export async function main(argv: string[]): Promise<number> {
     console.error("✖ INGEST_TOKEN is not set and ~/.config/tudumm/ingest-token doesn't exist. Run scripts/set-secrets.sh, or put INGEST_TOKEN in runner/live.env.");
     return 2;
   }
-  if (!cfg.india && !cfg.crypto) {
-    console.error("✖ nothing to do: India needs FIVEPAISA_* in runner/live.env (see runner/live.env.example); crypto is disabled.");
+  if (!cfg.india) {
+    console.error("✖ nothing to do: India needs FIVEPAISA_* in runner/live.env (see runner/live.env.example).");
     return 2;
   }
   const ingest = new Ingest(cfg.ingestUrl, cfg.token);
@@ -126,7 +119,7 @@ export async function main(argv: string[]): Promise<number> {
     return ingest.send(b);
   };
   log("live", `ingest → ${cfg.ingestUrl}${cfg.dryRun ? " (dry-run: nothing is sent)" : ""}`);
-  log("live", `India (5paisa): ${cfg.india ? `on, push every ${cfg.pushMsIn / 1000}s in session` : cfg.fp ? "off" : "off — add FIVEPAISA_* to runner/live.env"}; crypto: ${cfg.crypto ? `on, quotes every ${cfg.pushMsCrypto / 1000}s` : "off"}`);
+  log("live", `India (5paisa): ${cfg.india ? `on, push every ${cfg.pushMsIn / 1000}s in session` : cfg.fp ? "off" : "off — add FIVEPAISA_* to runner/live.env"}`);
 
   const timers: ReturnType<typeof setInterval>[] = [];
   let feed: FpFeed | null = null;
@@ -138,49 +131,6 @@ export async function main(argv: string[]): Promise<number> {
   };
   process.on("SIGINT", () => shutdown(0));
   process.on("SIGTERM", () => shutdown(0));
-
-  /* ---------- crypto ---------- */
-  const cf = new CryptoFeed();
-  let cryptoBusy = false;
-  const cryptoFull = async () => {
-    if (cryptoBusy) return;
-    cryptoBusy = true;
-    try {
-      const now = Date.now();
-      const j = await cf.fullJob(now);
-      const bad = j.health.filter((h) => !h.ok);
-      if (!j.rows.quotes.length && !j.rows.candles.length) {
-        warn("crypto", `no data from Binance or Bybit (${bad.map((h) => `${h.source}: ${h.error}`).join("; ") || "unknown"})`);
-        await send({ job: "live-crypto", health: j.health });
-        return;
-      }
-      const r = cfg.dryRun
-        ? await send({ job: "live-crypto", candles: j.rows.candles, quotes: j.rows.quotes, snapshots: j.rows.snapshots, health: j.health, runEngine: j.evaluate, lifecycle: true })
-        : await ingest.sendChunked("live-crypto", j.rows.candles, { quotes: j.rows.quotes, snapshots: j.rows.snapshots, health: j.health, runEngine: j.evaluate, lifecycle: true });
-      cf.markUploaded(j.evaluate.length ? j.completed : null);
-      log("crypto", `full refresh: ${j.rows.quotes.length} quotes, ${j.rows.candles.length} bars${j.firstUpload ? " (initial history)" : ""}, ${j.rows.snapshots.length} snapshots${j.evaluate.length ? `; evaluated ${j.evaluate.join(",")}` : ""}${bad.length ? `; degraded: ${bad.map((h) => h.source).join(",")}` : ""}`);
-      reportEngine("crypto", r);
-    } catch (e) {
-      warn("crypto", e instanceof Error ? e.message : "full refresh failed");
-    } finally {
-      cryptoBusy = false;
-    }
-  };
-  let cryptoHealth = { key: "", at: 0 };
-  const cryptoQuotes = async () => {
-    if (cryptoBusy) return;
-    try {
-      const q = await cf.quotes(Date.now());
-      if (!q.quotes.length) return;
-      // source health only when it changes, or every 5 minutes: each row counts towards D1's daily writes
-      const key = q.health.map((h) => `${h.source}:${h.ok}`).join();
-      const due = key !== cryptoHealth.key || Date.now() - cryptoHealth.at > 300_000;
-      reportEngine("crypto", await send({ job: "live-crypto", quotes: q.quotes, health: due ? q.health : [], lifecycle: true }));
-      if (due) cryptoHealth = { key, at: Date.now() };
-    } catch (e) {
-      warn("crypto", e instanceof Error ? e.message : "quote push failed");
-    }
-  };
 
   /* ---------- India ---------- */
   const fp = cfg.fp ? new FivePaisa(cfg.fp) : null;
@@ -490,7 +440,6 @@ export async function main(argv: string[]): Promise<number> {
   };
 
   /* ---------- start ---------- */
-  if (cfg.crypto) await cryptoFull();
   if (cfg.india) {
     await indiaTick();
     if (cfg.once && fp?.accessToken) {
@@ -503,23 +452,12 @@ export async function main(argv: string[]): Promise<number> {
     log("live", "--once: done");
     return 0;
   }
-  if (cfg.crypto) {
-    timers.push(setInterval(cryptoQuotes, cfg.pushMsCrypto));
-    timers.push(setInterval(cryptoFull, cfg.cryptoJobMs));
-    // and right after every 4H boundary (+40 s) so a completed bar is evaluated promptly
-    timers.push(
-      setInterval(() => {
-        const s = Math.floor(Date.now() / 1000) % 14400;
-        if (s >= 40 && s < 70) void cryptoFull();
-      }, 30_000),
-    );
-  }
   if (cfg.india) {
     timers.push(setInterval(indiaTick, 20_000));
     timers.push(setInterval(indiaPush, cfg.pushMsIn));
     timers.push(setInterval(indiaRest, 10_000));
   }
-  log("live", `running (${[cfg.india ? "India" : null, cfg.crypto ? `crypto ${CRYPTO_SYMBOLS.join("/")}` : null].filter(Boolean).join(" + ")}). Ctrl-C to stop.`);
+  log("live", `running (India). Ctrl-C to stop.`);
   return await new Promise<number>(() => {
     /* run until a signal */
   });

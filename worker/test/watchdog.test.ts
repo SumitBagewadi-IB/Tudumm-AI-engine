@@ -30,19 +30,13 @@ test("decide: first sight ok -> no alert; ok -> down alerts once; repeats every 
   assert.equal(r.next.feeds.india?.ok, true);
 });
 
-test("decide: no data at all counts as down; feeds not checked this pass keep their state", () => {
-  const r1 = W.decide(null, IST(10, 0), { crypto: null });
-  assert.deepEqual(r1.alerts.map((a) => `${a.feed}:${a.kind}`), ["crypto:down"]);
-  const r2 = W.decide({ ...r1.next, feeds: { ...r1.next.feeds, india: { ok: false, since: "x", lastAlertAt: new Date(IST(9, 50)).toISOString(), ageSec: 999 } } }, IST(10, 5), { crypto: 5 });
-  assert.equal(r2.next.feeds.india?.ok, false, "india untouched when not checked");
-  assert.deepEqual(r2.alerts.map((a) => a.kind), ["recovered"]);
-});
-
-test("thresholds: india 180 s, crypto 600 s", () => {
+test("decide: no data at all counts as down; not checked keeps the state; the limit is 180 s", () => {
+  const r1 = W.decide(null, IST(10, 0), { india: null });
+  assert.deepEqual(r1.alerts.map((a) => a.kind), ["down"]);
+  const r2 = W.decide(r1.next, IST(10, 5), {});
+  assert.deepEqual([r2.alerts.length, r2.next.feeds.india?.ok], [0, false]);
   assert.equal(W.decide(null, IST(10, 0), { india: 180 }).next.feeds.india?.ok, true);
   assert.equal(W.decide(null, IST(10, 0), { india: 181 }).next.feeds.india?.ok, false);
-  assert.equal(W.decide(null, IST(10, 0), { crypto: 600 }).next.feeds.crypto?.ok, true);
-  assert.equal(W.decide(null, IST(10, 0), { crypto: 601 }).next.feeds.crypto?.ok, false);
 });
 
 test("order guard: needs a fresh 5paisa quote during the session; doesn't block outside it", () => {

@@ -4,19 +4,17 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { regimeLabel } from "../../components/SignalCard";
 import { SessionChip } from "../../components/ui";
 import { useDocumentTitle } from "../../components/hooks";
-import { instruments, instrumentsIn, MARKET_LABEL, MARKET_ORDER, MARKET_SHORT } from "../../engine/universe";
-import type { Instrument, LiveStatus } from "../../engine/types";
+import { instruments } from "../../engine/universe";
+import type { Instrument, LiveStatus, Regime } from "../../engine/types";
 import { isTrade } from "../../engine/types";
 import { useAllTicks, useStatuses, type Tick } from "../../engine/live";
-import { MARKET_SESSION } from "../../engine/sessions";
 import { fmtPrice, fmtSignedPct } from "../../engine/format";
-import { marketRegime } from "./Signals";
 import { useDataset } from "../../engine/universe";
 import { useData } from "../../components/DataProvider";
 import { EngineTag, FreshnessBadge, LiveUnavailable } from "../../components/badges";
 
 type View = "heatmap" | "table";
-type SortKey = "symbol" | "market" | "chg" | "conf";
+type SortKey = "symbol" | "chg" | "conf";
 
 function chgOf(inst: Instrument, ticks: Record<string, Tick>) {
   const p = ticks[inst.symbol]?.price ?? inst.price;
@@ -28,7 +26,7 @@ function heatBg(chg: number): string {
 }
 
 export default function Markets() {
-  useDocumentTitle("Markets · Tudumm");
+  useDocumentTitle("Market · Tudumm");
   useDataset();
   const data = useData();
   const [view, setView] = useState<View>("heatmap");
@@ -39,12 +37,13 @@ export default function Markets() {
       <header className="phead">
         <div>
           <p className="eyebrow phead__eyebrow">
-            Markets · live beta <EngineTag />
+            Market · live beta <EngineTag />
           </p>
           <h1 className="phead__title serif">
-            {instruments.length} instruments, <em>six markets.</em>
+            {instruments.length > 0 && `${instruments.length} instruments `}
+            <em>on NSE.</em>
           </h1>
-          <p className="phead__note">Every price shows whether it is real-time or delayed.</p>
+          <p className="phead__note">Every price shows whether it is real-time or end of day.</p>
         </div>
         <div className="mkp__tools">
           <div className="seg" role="group" aria-label="View">
@@ -69,6 +68,12 @@ export default function Markets() {
       ) : (
         <MarketTable ticks={ticks} statuses={statuses} />
       )}
+      {data.phase === "ready" &&
+        data.unavailable.map((u) => (
+          <p key={u.symbol} className="hmap__na">
+            <b className="mono">{u.symbol}</b>: {u.reason}
+          </p>
+        ))}
     </div>
   );
 }
@@ -83,73 +88,57 @@ function SignalBadge({ inst, status }: { inst: Instrument; status: LiveStatus })
   );
 }
 
+/** The regime most instruments share, or "mixed". */
+function marketRegime(): Regime | "mixed" {
+  const counts = new Map<Regime, number>();
+  for (const i of instruments) counts.set(i.signal.regime, (counts.get(i.signal.regime) ?? 0) + 1);
+  const [top, n] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] ?? ["unknown" as const, 0];
+  return n > instruments.length / 2 ? top : "mixed";
+}
+
 function Heatmap({ ticks, statuses }: { ticks: Record<string, Tick>; statuses: Record<string, LiveStatus> }) {
-  const data = useData();
+  const liveN = instruments.filter((i) => ["active", "pending", "t1_hit"].includes(statuses[i.symbol])).length;
   return (
-    <div className="hmap">
-      {MARKET_ORDER.map((m) => {
-        const list = instrumentsIn(m);
-        const waiting = data.unavailable.filter((u) => u.market === m);
-        if (!list.length) {
-          if (!waiting.length) return null;
+    <section className="hmap" aria-label="NSE heatmap">
+      <header className="hmap__head">
+        <h2 className="serif">NSE</h2>
+        <span className="hmap__reg serif">{regimeLabel(marketRegime())}</span>
+        <span className="mono t3 hmap__n">
+          {liveN} live · {instruments.filter((i) => statuses[i.symbol] === "sit_out").length} out
+        </span>
+        <SessionChip />
+      </header>
+      <div className="hmap__tiles">
+        {instruments.map((inst) => {
+          const chg = chgOf(inst, ticks);
+          const t = ticks[inst.symbol];
           return (
-            <section key={m} className="hmap__mkt hmap__mkt--narrow" aria-label={MARKET_LABEL[m]}>
-              <header className="hmap__head">
-                <h2 className="serif">{MARKET_LABEL[m]}</h2>
-                <span className="hmap__reg serif">No data yet</span>
-                <SessionChip k={MARKET_SESSION[m]} />
-              </header>
-              <p className="hmap__na">
-                {waiting.map((w) => w.symbol).join(", ")}: {waiting[0].reason}
-              </p>
-            </section>
-          );
-        }
-        const liveN = list.filter((i) => ["active", "pending", "t1_hit"].includes(statuses[i.symbol])).length;
-        return (
-          <section key={m} className={`hmap__mkt hmap__mkt--${list.length > 4 ? "wide" : "narrow"}`} aria-label={MARKET_LABEL[m]}>
-            <header className="hmap__head">
-              <h2 className="serif">{MARKET_LABEL[m]}</h2>
-              <span className="hmap__reg serif">{regimeLabel(marketRegime(m))}</span>
-              <span className="mono t3 hmap__n">
-                {liveN} live · {list.filter((i) => statuses[i.symbol] === "sit_out").length} out
+            <Link key={inst.symbol} to={`/app/i/${inst.symbol}`} className="tile" style={{ background: heatBg(chg) }}>
+              <span className="tile__top">
+                <b className="mono">{inst.symbol}</b>
+                <span className={`mono tile__chg ${chg >= 0 ? "c-long" : "c-short"}`}>
+                  {chg >= 0 ? "▲" : "▼"} {fmtSignedPct(chg)}
+                </span>
               </span>
-              <SessionChip k={MARKET_SESSION[m]} />
-            </header>
-            <div className="hmap__tiles">
-              {list.map((inst) => {
-                const chg = chgOf(inst, ticks);
-                const t = ticks[inst.symbol];
-                return (
-                  <Link key={inst.symbol} to={`/app/i/${inst.symbol}`} className="tile" style={{ background: heatBg(chg) }}>
-                    <span className="tile__top">
-                      <b className="mono">{inst.symbol}</b>
-                      <span className={`mono tile__chg ${chg >= 0 ? "c-long" : "c-short"}`}>
-                        {chg >= 0 ? "▲" : "▼"} {fmtSignedPct(chg)}
-                      </span>
-                    </span>
-                    <span className="tile__name">{inst.name}</span>
-                    <span className="tile__px mono">
-                      {fmtPrice(inst, t?.price ?? inst.price)} <FreshnessBadge inst={inst} compact />
-                    </span>
-                    <SignalBadge inst={inst} status={statuses[inst.symbol]} />
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-        );
-      })}
-    </div>
+              <span className="tile__name">{inst.name}</span>
+              <span className="tile__px mono">
+                {fmtPrice(inst, t?.price ?? inst.price)} <FreshnessBadge inst={inst} compact />
+              </span>
+              <SignalBadge inst={inst} status={statuses[inst.symbol]} />
+            </Link>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
 function MarketTable({ ticks, statuses }: { ticks: Record<string, Tick>; statuses: Record<string, LiveStatus> }) {
-  const [sort, setSort] = useState<{ k: SortKey; dir: 1 | -1 }>({ k: "market", dir: 1 });
+  const [sort, setSort] = useState<{ k: SortKey; dir: 1 | -1 }>({ k: "symbol", dir: 1 });
   const rows = useMemo(() => {
     const conf = (i: Instrument) => (isTrade(i.signal) && statuses[i.symbol] !== "sit_out" ? i.signal.confidence : -1);
     const val = (i: Instrument): number | string =>
-      sort.k === "symbol" ? i.symbol : sort.k === "market" ? MARKET_ORDER.indexOf(i.market) : sort.k === "chg" ? chgOf(i, ticks) : conf(i);
+      sort.k === "symbol" ? i.symbol : sort.k === "chg" ? chgOf(i, ticks) : conf(i);
     return [...instruments].sort((a, b) => {
       const va = val(a);
       const vb = val(b);
@@ -159,7 +148,7 @@ function MarketTable({ ticks, statuses }: { ticks: Record<string, Tick>; statuse
   }, [sort, ticks, statuses]);
   const th = (k: SortKey, label: string, right = false) => (
     <th className={right ? "r" : ""} aria-sort={sort.k === k ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
-      <button type="button" className="th-sort" onClick={() => setSort((s) => ({ k, dir: s.k === k ? ((-s.dir) as 1 | -1) : k === "symbol" || k === "market" ? 1 : -1 }))}>
+      <button type="button" className="th-sort" onClick={() => setSort((s) => ({ k, dir: s.k === k ? ((-s.dir) as 1 | -1) : k === "symbol" ? 1 : -1 }))}>
         {label}
         {sort.k === k && (sort.dir === 1 ? <ArrowUp size={11} aria-hidden="true" /> : <ArrowDown size={11} aria-hidden="true" />)}
       </button>
@@ -172,7 +161,6 @@ function MarketTable({ ticks, statuses }: { ticks: Record<string, Tick>; statuse
           <thead>
             <tr>
               {th("symbol", "Symbol")}
-              {th("market", "Market")}
               <th className="r">Price</th>
               {th("chg", "Chg %", true)}
               <th>Signal</th>
@@ -194,7 +182,6 @@ function MarketTable({ ticks, statuses }: { ticks: Record<string, Tick>; statuse
                       <b>{inst.symbol}</b> <span className="t3">{inst.name}</span>
                     </Link>
                   </td>
-                  <td className="t2">{MARKET_SHORT[inst.market]}</td>
                   <td className="r">{fmtPrice(inst, px)}</td>
                   <td className={`r ${chg >= 0 ? "c-long" : "c-short"}`}>
                     {chg >= 0 ? "▲" : "▼"} {fmtSignedPct(chg)}

@@ -23,9 +23,9 @@ export const NO_CAPS: Capabilities = {
 
 /** Static fallback mirroring worker/src/lib/plans.ts, used only until config loads. */
 export const FALLBACK_PLANS: PlanDef[] = [
-  { id: "free", name: "Free", priceUsdCents: 0, priceInrPaise: 0, features: ["Every sit-out, with the reason", "3 live calls a day, one market", "The public ledger and chain check", "Extension chip on supported sites"] },
-  { id: "pro", name: "Pro", priceUsdCents: 2400, priceInrPaise: 199900, features: ["Trade room: follow calls, with analyst notes", "All live calls across all six markets", "Full five-layer evidence and position sizer", "Extension side panel and watchlist", "Signal and price alerts"] },
-  { id: "elite", name: "Elite", priceUsdCents: 6900, priceInrPaise: 549900, features: ["Everything in Pro", "Invest room: long-term ideas and your holdings", "Raw layer scores and history export", "API and webhooks (at launch)", "Early access to new instruments"] },
+  { id: "free", name: "Free", priceInrPaise: 0, features: ["Every sit-out, with the reason", "3 live calls a day", "The public ledger and chain check", "Extension chip on supported sites"] },
+  { id: "pro", name: "Pro", priceInrPaise: 199900, features: ["Trade room: follow calls, with analyst notes", "All live calls on NIFTY, Bank Nifty and large NSE stocks", "Full five-layer evidence and position sizer", "Extension side panel and watchlist", "Signal and price alerts"] },
+  { id: "elite", name: "Elite", priceInrPaise: 549900, features: ["Everything in Pro", "Invest room: long-term ideas and your holdings", "Raw layer scores and history export", "API and webhooks (at launch)", "Early access to new instruments"] },
 ];
 
 export interface ConfigState {

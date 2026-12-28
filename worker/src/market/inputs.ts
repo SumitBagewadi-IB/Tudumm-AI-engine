@@ -1,11 +1,10 @@
 // Turn stored snapshots/quotes/bars into an EngineInput for one instrument (pure; runner-safe).
-import type { Candle, ContextInput, EngineInput, FundamentalsInput } from "../engine/types";
+import type { Candle, ContextInput, EngineInput } from "../engine/types";
 import { percentileRank } from "../engine/util";
 import type { InstrumentDef } from "./types";
 import { naReasons } from "./instruments";
-import type { ChainSnapshot, DepthSnapshot, FngSnapshot, IndexFundSnapshot, PerpSnapshot, UsdSnapshot, VixHistorySnapshot } from "./snapshots";
+import type { ChainSnapshot, IndexFundSnapshot, VixHistorySnapshot } from "./snapshots";
 import { benchmarkTrend } from "./snapshots";
-import type { SecFundamentals } from "../data/sec";
 
 export interface LoadedQuote {
   price: number;
@@ -21,23 +20,14 @@ export interface LoadedData {
 
 /** Keys an instrument's engine input reads. */
 export function snapshotKeysFor(i: InstrumentDef): string[] {
-  const k: string[] = [];
-  if (i.flowMode === "book") k.push(`depth:${i.symbol}`);
+  const k: string[] = ["ctx:IN"];
   if (i.derivKind !== "none") k.push(`deriv:${i.symbol}`);
-  if (i.market === "US" || i.market === "EU" || (i.market === "IN" && i.assetClass === "index")) k.push(`fund:${i.symbol}`);
-  if (i.assetClass === "crypto") k.push("ctx:CRYPTO");
-  if (i.source === "cboe" && i.symbol !== "CL") k.push("ctx:US");
-  if (i.market === "IN") k.push("ctx:IN");
-  if (i.symbol === "XAUUSD") k.push("ctx:USD");
+  if (i.assetClass === "index") k.push(`fund:${i.symbol}`);
   return k;
 }
 
 export function auxQuotesFor(i: InstrumentDef): string[] {
-  const q = [i.symbol];
-  if (i.source === "cboe" && i.symbol !== "CL") q.push("^VIX");
-  if (i.market === "IN") q.push("INDIAVIX");
-  if (i.symbol === "ASML") q.push("EURUSD");
-  return q;
+  return [i.symbol, "INDIAVIX"];
 }
 
 /** A bar is final once its session is over (daily) or its 4H window has closed. */
@@ -48,21 +38,14 @@ export function completedBars(i: InstrumentDef, bars: Candle[], nowSec: number):
 
 /**
  * Do we hold data from the END of this ended bar? If the feed stops mid-bar, the stored bar looks complete
- * by the clock but is missing its last part, close included. Crypto: the order book is stored by the same
- * refresh as the bars. India: the live quote of that day must reach (almost) the 15:30 IST close; a quote
- * from another day says nothing about the bar, which then came from an end-of-day file.
+ * by the clock but is missing its last part, close included. The live quote of that day must reach (almost) the
+ * 15:30 IST close; a quote from another day says nothing about the bar, which then came from an
+ * end-of-day file.
  */
 export function barIsFinal(i: InstrumentDef, bar: Candle, d: LoadedData): boolean {
-  if (i.tf === "4H" && i.source === "binance") {
-    const at = d.snapshots.get(`depth:${i.symbol}`)?.asOf;
-    return !at || Date.parse(at) / 1000 >= bar.t + i.tfSec;
-  }
-  if (i.market === "IN") {
-    const at = d.quotes.get(i.symbol)?.asOf;
-    if (!at || at.slice(0, 10) !== new Date(bar.t * 1000).toISOString().slice(0, 10)) return true;
-    return Date.parse(at) / 1000 >= bar.t + i.closeOffsetSec - 35 * 60;
-  }
-  return true;
+  const at = d.quotes.get(i.symbol)?.asOf;
+  if (!at || at.slice(0, 10) !== new Date(bar.t * 1000).toISOString().slice(0, 10)) return true;
+  return Date.parse(at) / 1000 >= bar.t + i.closeOffsetSec - 35 * 60;
 }
 
 const ageSec = (iso: string, nowSec: number) => nowSec - Math.floor(Date.parse(iso) / 1000);
@@ -103,18 +86,8 @@ export function buildEngineInput(i: InstrumentDef, completed: Candle[], lastPric
     flowMode: i.flowMode,
     naReasons: naReasons(i),
   };
-  // ---- flow
-  if (i.flowMode === "book") {
-    const dp = snap<DepthSnapshot>(d, `depth:${i.symbol}`, 3600, nowSec);
-    input.depth = dp ? { bids: dp.bids, asks: dp.asks, asOf: dp.asOf, venue: dp.venue } : null;
-  }
   // ---- derivatives
-  if (i.derivKind === "perp") {
-    const p = snap<PerpSnapshot>(d, `deriv:${i.symbol}`, 2 * 3600, nowSec);
-    input.perp = p
-      ? { fundingRate: p.fundingRate, fundingIntervalHours: p.fundingIntervalHours, oiChange24hPct: p.openInterest.change24hPct, priceChange24hPct: p.priceChange24hPct, venue: p.venue, asOf: p.asOf }
-      : null;
-  } else if (i.derivKind === "option_chain") {
+  if (i.derivKind === "option_chain") {
     const c = snap<ChainSnapshot>(d, `deriv:${i.symbol}`, 7 * 86400, nowSec);
     if (c) {
       input.chain = {
@@ -134,10 +107,7 @@ export function buildEngineInput(i: InstrumentDef, completed: Candle[], lastPric
     }
   }
   // ---- fundamentals
-  if (i.cik) {
-    const f = snap<SecFundamentals & { asOf: string }>(d, `fund:${i.symbol}`, 30 * 86400, nowSec);
-    if (f) input.fundamentals = secToInput(f, lastPrice, d);
-  } else if (i.market === "IN" && i.assetClass === "index") {
+  if (i.assetClass === "index") {
     const f = snap<IndexFundSnapshot>(d, `fund:${i.symbol}`, 10 * 86400, nowSec);
     if (f && f.pe !== null) {
       const pctl = f.peHistory.length >= 60 ? percentileRank(f.peHistory.map((x) => x[1]), f.pe) : null;
@@ -146,23 +116,8 @@ export function buildEngineInput(i: InstrumentDef, completed: Candle[], lastPric
   }
   // ---- context
   const ctx: ContextInput = {};
-  let any = false;
-  if (i.assetClass === "crypto") {
-    const f = snap<FngSnapshot>(d, "ctx:CRYPTO", 3 * 86400, nowSec);
-    const p0 = f?.points[0];
-    if (p0) {
-      ctx.fearGreed = { value: p0.value, prev: f?.points[1]?.value ?? null };
-      any = true;
-    }
-  }
-  if (i.source === "cboe" && i.symbol !== "CL") {
-    ctx.vix = vixInput(d, "^VIX", "ctx:US", nowSec, "VIX", 15, 25);
-    any ||= !!ctx.vix;
-  }
-  if (i.market === "IN") {
-    ctx.vix = vixInput(d, "INDIAVIX", "ctx:IN", nowSec, "India VIX", 13, 20);
-    any ||= !!ctx.vix;
-  }
+  ctx.vix = vixInput(d, "INDIAVIX", "ctx:IN", nowSec, "India VIX", 13, 20);
+  let any = !!ctx.vix;
   if (i.benchmark) {
     const bb = d.bars.get(i.benchmark);
     const bt = bb ? benchmarkTrend(i.benchmark, bb) : null;
@@ -171,38 +126,6 @@ export function buildEngineInput(i: InstrumentDef, completed: Candle[], lastPric
       any = true;
     }
   }
-  if (i.symbol === "XAUUSD") {
-    const u = snap<UsdSnapshot>(d, "ctx:USD", 7 * 86400, nowSec);
-    if (u) {
-      ctx.usdTrend = { eurusdChange20dPct: u.eurusdChange20dPct };
-      any = true;
-    }
-  }
   input.context = any ? ctx : null;
   return input;
-}
-
-export function secToInput(f: SecFundamentals, price: number, d: LoadedData): FundamentalsInput {
-  return {
-    kind: "equity",
-    revenueGrowthPct: f.revenueGrowthPct,
-    netMarginPct: f.netMarginPct,
-    epsGrowthPct: f.epsGrowthPct,
-    pe: peOf(f, price, d),
-    label: `SEC ${f.form ?? "filings"} to ${f.periodEnd}, ${f.basis}`,
-  };
-}
-
-/** P/E from the live price and diluted EPS (TTM or FY), converting EUR filers with the ECB rate. */
-export function peOf(f: SecFundamentals, price: number, d: LoadedData): number | null {
-  if (f.epsTtm === null || !(price > 0)) return null;
-  let eps = f.epsTtm;
-  if (f.currency !== "USD") {
-    if (f.currency !== "EUR") return null;
-    const fx = d.quotes.get("EURUSD");
-    if (!fx) return null;
-    eps = eps * fx.price;
-  }
-  if (eps === 0) return null;
-  return Math.round((price / eps) * 10) / 10;
 }

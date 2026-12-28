@@ -148,7 +148,7 @@ export function AlertsPanel({ inst }: { inst: Instrument }) {
               </select>
             </label>
             <label className="field">
-              <span>Price ({inst.currency})</span>
+              <span>Price (₹)</span>
               <input className="input mono" inputMode="decimal" value={threshold} onChange={(e) => setThreshold(e.target.value)} aria-invalid={!!err} />
             </label>
             <label className="alert-form__chk">
@@ -169,7 +169,7 @@ export function AlertsPanel({ inst }: { inst: Instrument }) {
               </button>
             </div>
             <p className="ev__fine">
-              Checked each time the price refreshes ({inst.freshness === "realtime" ? "about every 15 minutes on the server" : "when the delayed or end-of-day price updates"}). Alerts arrive in your notifications
+              Checked each time the price refreshes ({inst.freshness === "realtime" ? "about every 15 minutes on the server" : "when the end-of-day price updates"}). Alerts arrive in your notifications
               {cfg.caps.emailDelivery ? " and by email." : "; email copies aren't switched on yet."}
             </p>
           </form>

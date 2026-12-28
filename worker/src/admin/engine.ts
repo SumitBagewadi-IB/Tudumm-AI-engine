@@ -39,7 +39,7 @@ async function signals(c: Ctx): Promise<Response> {
   const status = sp.get("status");
   if (status) opts.status = v.oneOf(status, "status", ["pending", "active", "t1_hit", "sit_out", "closed", "held", "invalidated"] as const);
   const market = sp.get("market");
-  if (market) opts.market = v.oneOf(market, "market", ["IN", "US", "EU", "CRYPTO", "FX", "CMDTY"] as const);
+  if (market) opts.market = v.oneOf(market, "market", ["IN"] as const);
   const q = sp.get("q");
   if (q) opts.q = v.str(q, "q", { max: 40, pattern: /^[A-Za-z0-9 ._:-]+$/ });
   return json(await guarded(c.env, a.actor, "engine.signals", null, () => listSignals(c.env, opts)));
@@ -75,7 +75,7 @@ async function setStrategy(c: Ctx): Promise<Response> {
   const a = requireAdmin(c);
   const body = await readJsonObject(c.req, 2048);
   const strategy = v.str(body.strategy, "strategy", { max: 40, pattern: KEY_RE });
-  const market = v.oneOf(body.market, "market", ["IN", "US", "EU", "CRYPTO", "FX", "CMDTY"] as const);
+  const market = v.oneOf(body.market, "market", ["IN"] as const);
   const enabled = v.bool(body.enabled, "enabled");
   await audit(c.env, a.actor, "engine.strategy_set", "strategy", `${strategy}:${market}`, { enabled });
   await guarded(c.env, a.actor, "engine.strategy_set", `${strategy}:${market}`, () => setStrategyEnabled(c.env, strategy, market, enabled, a.actor));

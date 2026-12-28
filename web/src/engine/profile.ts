@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
-import type { MarketId, Style } from "./types";
-import { MARKET_ORDER } from "./universe";
+import type { Style } from "./types";
+import { isCovered } from "./universe";
 
 /* ---------- safe localStorage (works when blocked / private mode) ---------- */
 const memory = new Map<string, string>();
@@ -152,13 +152,11 @@ export function useStore<T>(s: Store<T>): T {
 
 /* ---------- profile ---------- */
 export type Persona = "scalper" | "swing" | "options" | "investor";
-export type ProfileCurrency = "INR" | "USD" | "EUR" | "JPY";
 
 export interface Profile {
   persona: Persona;
-  markets: MarketId[];
+  /** Rupees. */
   capital: number;
-  currency: ProfileCurrency;
   riskPct: number;
   onboarded: boolean;
 }
@@ -168,7 +166,7 @@ export const PERSONAS: { id: Persona; label: string; short: string; blurb: strin
     id: "scalper",
     label: "Intraday / Scalper",
     short: "Intraday",
-    blurb: "Minutes to hours. Opening ranges, order-book pushes, VWAP reclaims.",
+    blurb: "Minutes to hours. Opening ranges, volume surges, VWAP reclaims.",
     styles: ["intraday"],
   },
   {
@@ -198,35 +196,26 @@ export const PERSONA_BY_ID = Object.fromEntries(PERSONAS.map((p) => [p.id, p])) 
   (typeof PERSONAS)[number]
 >;
 
-export const CURRENCIES: ProfileCurrency[] = ["INR", "USD", "EUR", "JPY"];
-
 export const DEFAULT_PROFILE: Profile = {
   persona: "swing",
-  markets: [...MARKET_ORDER],
   capital: 500000,
-  currency: "INR",
   riskPct: 1,
   onboarded: false,
 };
 
 export function validateProfile(v: unknown): Profile | null {
   if (!v || typeof v !== "object") return null;
-  const o = v as Partial<Profile>;
+  const o = v as Partial<Profile> & { currency?: unknown };
   const rawPersona = (o.persona as string) === "intraday" ? "scalper" : o.persona;
   const persona = PERSONAS.some((p) => p.id === rawPersona) ? (rawPersona as Persona) : DEFAULT_PROFILE.persona;
-  const markets = Array.isArray(o.markets)
-    ? (o.markets.filter((m) => MARKET_ORDER.includes(m as MarketId)) as MarketId[])
-    : DEFAULT_PROFILE.markets;
-  const capital = typeof o.capital === "number" && o.capital > 0 ? o.capital : DEFAULT_PROFILE.capital;
-  const rawCur = (o.currency as string) === "USDT" ? "USD" : o.currency;
-  const currency = CURRENCIES.includes(rawCur as ProfileCurrency) ? (rawCur as ProfileCurrency) : DEFAULT_PROFILE.currency;
+  // An older profile may hold capital in another currency; that number would be wrong in rupees.
+  const inRupees = o.currency === undefined || o.currency === "INR";
+  const capital = inRupees && typeof o.capital === "number" && o.capital > 0 ? o.capital : DEFAULT_PROFILE.capital;
   const riskPct =
     typeof o.riskPct === "number" && o.riskPct > 0 && o.riskPct <= 10 ? o.riskPct : DEFAULT_PROFILE.riskPct;
   return {
     persona,
-    markets: markets.length ? markets : DEFAULT_PROFILE.markets,
     capital,
-    currency,
     riskPct,
     onboarded: Boolean(o.onboarded),
   };
@@ -235,15 +224,16 @@ export function validateProfile(v: unknown): Profile | null {
 const KEY_PREFIX = "tudumm.";
 export const profileStore = persistent<Profile>(`${KEY_PREFIX}profile.v1`, DEFAULT_PROFILE, validateProfile);
 
-const strList = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : null);
+/** Symbols Tudumm no longer covers are dropped from saved lists. */
+const symbolList = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && isCovered(x)) : null);
 
 /** Server profile shape (worker/src/api/userdata.ts). */
 export function toServerProfile(p: Profile) {
   return {
     persona: p.persona === "scalper" ? ("intraday" as const) : p.persona,
-    markets: p.markets,
+    markets: ["IN"],
     capital: p.capital,
-    currency: p.currency,
+    currency: "INR" as const,
     riskPct: Math.min(5, Math.max(0.1, p.riskPct)),
     onboarded: p.onboarded,
   };
@@ -254,8 +244,8 @@ let toggleHook: ((store: "watchlist" | "tracking", symbol: string, on: boolean) 
 export function onListToggle(fn: typeof toggleHook) {
   toggleHook = fn;
 }
-export const watchlistStore = persistent<string[]>(`${KEY_PREFIX}watchlist.v1`, [], strList);
-export const trackingStore = persistent<string[]>(`${KEY_PREFIX}tracking.v1`, [], strList);
+export const watchlistStore = persistent<string[]>(`${KEY_PREFIX}watchlist.v1`, [], symbolList);
+export const trackingStore = persistent<string[]>(`${KEY_PREFIX}tracking.v1`, [], symbolList);
 
 export function useProfile() {
   return useStore(profileStore);

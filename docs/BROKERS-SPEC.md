@@ -1,5 +1,7 @@
 # Tudumm — "Connect your broker" (multi-broker, multi-market) spec
 
+> **December 2026:** Tudumm covers Indian markets only (NIFTY, BANKNIFTY and six NSE stocks). Mentions of US, EU, crypto, FX or commodity markets below are history, not scope.
+
 Goal: every Tudumm user can connect **their own** broker or exchange account for each market they trade. Connections serve two purposes:
 - **(a) Portfolio sync:** holdings, positions, orders and funds, so signals are portfolio-aware.
 - **(b) One-click order tickets from a signal**, always confirmed by the user. There is no auto-trading.

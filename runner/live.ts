@@ -1,5 +1,5 @@
-// Tudumm live feed entry: India realtime via 5paisa + crypto from this machine -> the Worker.
-// Usage: npm run live [-- --once | --dry-run | --no-india | --no-crypto]   (config: runner/live.env)
+// Tudumm live feed entry: India realtime via 5paisa -> the Worker.
+// Usage: npm run live [-- --once | --dry-run]   (config: runner/live.env)
 import "./lib/register.ts";
 import { IngestDeferred } from "./live/push.ts";
 

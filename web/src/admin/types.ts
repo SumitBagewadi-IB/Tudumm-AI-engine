@@ -113,7 +113,6 @@ export interface UserDetail {
   rawPlan: { plan: string; source: string; expiresAt: string | null };
   profile: {
     persona: string;
-    markets: string[];
     capital: number;
     currency: string;
     riskPct: number;
@@ -207,7 +206,7 @@ export interface SourceHealth {
   lastSuccessAt: string | null;
   lastError: string | null;
   staleSeconds: number | null;
-  freshness: "realtime" | "delayed-15m" | "eod" | "daily-ref" | string;
+  freshness: string;
   /** Optional extension some engines may add. */
   stale?: boolean;
 }

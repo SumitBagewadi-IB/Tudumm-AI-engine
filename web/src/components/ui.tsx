@@ -1,6 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { useNow } from "../engine/live";
-import { session, type SessionKey } from "../engine/sessions";
+import { nseSession } from "../engine/sessions";
 
 /* ---------- toast ---------- */
 type ToastItem = { id: number; text: string };
@@ -43,14 +43,14 @@ export function SessionDot({ state }: { state: string }) {
   return <i className={`sdot sdot--${state}`} aria-hidden="true" />;
 }
 
-export function SessionChip({ k, showTime = true }: { k: SessionKey; showTime?: boolean }) {
+export function SessionChip({ showTime = true }: { showTime?: boolean }) {
   const now = useNow(15_000);
-  const s = session(k, now);
+  const s = nseSession(now);
   return (
     <span className={`schip schip--${s.state}`} title={`${s.label}: ${s.status} · ${s.hours}`}>
       <SessionDot state={s.state} />
       <span className="schip__lab">{s.label}</span>
-      {showTime && k !== "CRYPTO" && <span className="schip__time mono">{s.time}</span>}
+      {showTime && <span className="schip__time mono">{s.time}</span>}
       <span className="schip__st">{s.status}</span>
     </span>
   );

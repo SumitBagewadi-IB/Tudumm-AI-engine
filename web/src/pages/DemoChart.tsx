@@ -84,7 +84,6 @@ export default function DemoChart() {
               <LiveChart
                 inst={instrument}
                 bars={bars}
-                line={false}
                 tfSec={900}
                 tickable={false}
                 showEma={showEma}

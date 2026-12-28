@@ -10,8 +10,7 @@ import { useNow } from "../engine/live";
 export interface FreshInfo {
   label: string;
   short: string;
-  tone: "rt" | "delayed" | "eod" | "ref" | "old";
-  proxy: string | null;
+  tone: "rt" | "delayed" | "eod" | "old";
   title: string;
 }
 
@@ -25,12 +24,6 @@ export function fmtAsOf(iso: string | null | undefined, opts: { date?: boolean }
   return `${d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} ${hm}`;
 }
 
-const PROXY_SHORT: Record<string, string> = {
-  XAUUSD: "PAXG PROXY FOR GOLD",
-  CL: "USO ETF PROXY FOR WTI",
-  ASML: "ASML ADR (NASDAQ)",
-};
-
 export function freshness(inst: Instrument): FreshInfo | null {
   if (!inst.freshness && !inst.source) return null;
   let label: string;
@@ -42,40 +35,28 @@ export function freshness(inst: Instrument): FreshInfo | null {
       short = "RT";
       tone = "rt";
       break;
-    case "delayed-15m":
-      label = "DELAYED 15 MIN";
-      short = "15M";
-      tone = "delayed";
-      break;
     case "eod":
       label = "END OF DAY";
       short = "EOD";
       tone = "eod";
-      break;
-    case "daily-ref":
-      label = "DAILY REFERENCE";
-      short = "REF";
-      tone = "ref";
       break;
     default:
       label = "LIVE";
       short = "SRC";
       tone = "delayed";
   }
-  // an old price must never carry a "real-time" or "15 min" label
+  // an old price must never carry a "real-time" label
   if (inst.stale) {
     label = `OLD PRICE${inst.asOf ? ` · ${fmtAsOf(inst.asOf)}` : ""}`;
     short = "OLD";
     tone = "old";
   }
-  const proxy = PROXY_SHORT[inst.symbol] ?? (inst.proxyNote ? "PROXY" : null);
-  const asOf = inst.asOf && !inst.stale ? ` · price as of ${fmtAsOf(inst.asOf, { date: inst.freshness === "eod" || inst.freshness === "daily-ref" })}` : "";
-  const title = `${label}${asOf}${proxy ? ". Proxy price: it tracks the asset closely but isn't its exact market rate." : ""}`;
-  return { label, short, tone, proxy, title };
+  const asOf = inst.asOf && !inst.stale ? ` · price as of ${fmtAsOf(inst.asOf, { date: inst.freshness === "eod" })}` : "";
+  return { label, short, tone, title: `${label}${asOf}` };
 }
 
-/** Full freshness badge, e.g. `DELAYED 15 MIN` (+ proxy chip). */
-export function FreshnessBadge({ inst, compact = false, showProxy = true }: { inst: Instrument; compact?: boolean; showProxy?: boolean }) {
+/** Full freshness badge, e.g. `REAL-TIME`. */
+export function FreshnessBadge({ inst, compact = false }: { inst: Instrument; compact?: boolean }) {
   const f = freshness(inst);
   if (!f) return null;
   return (
@@ -84,11 +65,6 @@ export function FreshnessBadge({ inst, compact = false, showProxy = true }: { in
         <i aria-hidden="true" />
         {compact ? f.short : f.label}
       </span>
-      {showProxy && f.proxy && !compact && (
-        <span className="fresh fresh--proxy" title="Proxy price: it tracks the asset closely but isn't its exact market rate.">
-          {f.proxy}
-        </span>
-      )}
     </span>
   );
 }
@@ -106,7 +82,7 @@ export function EngineTag(_props: { className?: string }) {
 /* ---------------- disclaimer ---------------- */
 export const BETA_DISCLAIMER = "Tudumm is in beta. Signals are probabilistic and not investment advice. Trading involves risk of loss.";
 export const LIVE_DISCLAIMER =
-  "Calls are informational, not investment advice, and any call can lose money. Each price shows whether it is real-time or delayed.";
+  "Calls are informational, not investment advice, and any call can lose money. Each price shows whether it is real-time or end of day.";
 
 export function Disclaimer({ className = "" }: { className?: string }) {
   return <p className={`disclaimer ${className}`}>{LIVE_DISCLAIMER}</p>;

@@ -6,7 +6,7 @@ Automated with Playwright in `e2e/`.
 - Every run checks at 1440×900 and 390×844, and fails on any console error, any horizontal page scroll, or any **demo/simulated/dummy text**.
 
 ## 0. Global invariants (run on every page)
-- No "demo", "simulated", "dummy", "sample data" or "seed" text. Every price carries a freshness badge (`REAL-TIME` / `DELAYED 15M` / `END OF DAY` / `DAILY REF`) plus its source, and proxies are labelled.
+- No "demo", "simulated", "dummy", "sample data" or "seed" text. Every price carries a freshness badge (`REAL-TIME` / `END OF DAY`) plus its source, and proxies are labelled.
 - Live signals show `ENGINE V0 · UNCALIBRATED`. The words "accuracy" and "guaranteed" appear nowhere.
 - Footer disclaimer and legal links are present. Security headers are present. HTTP→HTTPS and www→apex redirects work.
 - With the API blocked, pages show the "Live data temporarily unavailable — retrying" state and never fall back to fake numbers.
@@ -21,13 +21,13 @@ Automated with Playwright in `e2e/`.
    - The onboarding wizard runs (persona → markets → capital/risk → consent prompt to sign in).
    - The feed filters work (market, style, direction, status, sort).
    - The sit-out rail and the "engine last run" line are shown.
-3. **Instrument pages, for one of each:** NSE stock, NSE index, US stock, crypto, FX, the gold proxy, the crude proxy.
+3. **Instrument pages, for one of each:** NSE stock, NSE index.
    - Chart timeframes, with a line series when there's no OHLC data.
    - The 5 evidence tabs show real data or an honest N/A with its reason.
    - Position sizer maths, including INR grouping.
    - Watchlist and Track saved to localStorage for guests.
 4. **Markets heatmap and table view.** **Proof:** Verify chain reports intact; Tamper test breaks at the edited row, and Reset restores it.
-5. **⌘K search:** symbol, name and alias (`GC=F` → XAUUSD; `RELIANCE.NS` → RELIANCE). Unknown symbols show a clear message.
+5. **⌘K search:** symbol, name and alias (`RELIANCE.NS` → RELIANCE). Unknown symbols show a clear message.
 6. **Legal pages, the 404 page, and deep links** (refresh on `/app/i/NIFTY` keeps the page).
 
 ## 2. Sign-up / sign-in
@@ -62,7 +62,7 @@ Automated with Playwright in `e2e/`.
 
 ## 4. Extension
 - Load unpacked in Chrome (CDP).
-- The chip appears on supported sites. Covered URL patterns: TradingView, Yahoo, Google Finance, Kite, NSE, Binance, Investing.com, Moneycontrol.
+- The chip appears on supported sites. Covered URL patterns: TradingView, Yahoo, Google Finance, Kite, NSE, Investing.com, Moneycontrol.
 - Unknown ticker shows "Not covered yet".
 - The chip and popup show live data with badges, offline state when the API is unreachable, and the × dismiss with Undo.
 - Linking:
@@ -100,7 +100,7 @@ Automated with Playwright in `e2e/`.
 - Overview KPIs equal the counts from direct D1 queries.
 - Users: search, detail timeline (events from flows 1–3), suspend, unsuspend, grant plan with expiry, note, revoke sessions. Each writes an audit row.
 - Engine:
-  - source health (Binance 403 → Bybit fallback is visible)
+  - source health (5paisa and the NSE archives)
   - hold/release a signal, which hides and unhides it in the user feed
   - invalidate with a reason, which appends a ledger event
   - strategy kill switch, after which no new signals come from it
@@ -111,7 +111,6 @@ Automated with Playwright in `e2e/`.
 ## 8. Data pipeline
 - The */15 cron runs within limits (D1 statement count logged).
 - The NSE EOD runner (remote) is idempotent on rerun.
-- US daily, FX and the gold proxy work.
 - When a source fails, health turns red in admin, the UI shows stale age, and no fake data appears.
 - Live ledger v2: the browser verification matches `/ledger/head`.
 

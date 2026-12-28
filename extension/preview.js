@@ -1,6 +1,6 @@
 // Preview showcase: mounts the real content-script chip on a mock chart page and
 // drives the real popup + side panel (in iframes) from the same page.
-// Everything shown is live API data (or a recorded live snapshot with
+// Everything shown is live API data (or a sample data file with
 // ?universe=…): the mock page's chart draws real daily candles from
 // /api/v1/market/candles, or says there are none. Nothing is generated.
 import { createEngine, siteFor, terminalUrl, formatPct } from "./lib/engine.js";
@@ -12,22 +12,15 @@ const EXAMPLES = [
   { label: "TradingView · chart · NSE:RELIANCE", url: "https://www.tradingview.com/chart/?symbol=NSE%3ARELIANCE", title: "RELIANCE · Unnamed" },
   { label: "TradingView · symbol page · NSE-RELIANCE", url: "https://www.tradingview.com/symbols/NSE-RELIANCE/", title: "Reliance Industries Ltd. Stock Price | NSE:RELIANCE" },
   { label: "Yahoo Finance · RELIANCE.NS", url: "https://finance.yahoo.com/quote/RELIANCE.NS", title: "Reliance Industries Limited (RELIANCE.NS) Stock Price" },
-  { label: "Yahoo Finance · BTC-USD", url: "https://finance.yahoo.com/quote/BTC-USD", title: "Bitcoin USD (BTC-USD) Price, Value, News & History" },
-  { label: "Yahoo Finance · EURUSD=X", url: "https://finance.yahoo.com/quote/EURUSD=X", title: "EUR/USD (EURUSD=X) Live Rate, Chart & News" },
-  { label: "Yahoo Finance · GC=F (gold)", url: "https://finance.yahoo.com/quote/GC=F", title: "Gold Dec 26 (GC=F) Stock Price, News, Quote & History" },
   { label: "Yahoo Finance · ^NSEI (NIFTY 50)", url: "https://finance.yahoo.com/quote/%5ENSEI", title: "NIFTY 50 (^NSEI) Charts, Data & News" },
-  { label: "Yahoo Finance · TSLA", url: "https://finance.yahoo.com/quote/TSLA", title: "Tesla, Inc. (TSLA) Stock Price, News, Quote & History" },
   { label: "Yahoo Finance · ICICIBANK.NS", url: "https://finance.yahoo.com/quote/ICICIBANK.NS", title: "ICICI Bank Limited (ICICIBANK.NS) Stock Price" },
   { label: "Google Finance · RELIANCE:NSE", url: "https://www.google.com/finance/quote/RELIANCE:NSE", title: "Reliance Industries Ltd (RELIANCE) Stock Price & News - Google Finance" },
   { label: "Zerodha Kite · ciq NSE/RELIANCE", url: "https://kite.zerodha.com/chart/ext/ciq/NSE/RELIANCE/738561", title: "RELIANCE / Kite" },
   { label: "Zerodha Kite · tvc NSE/SBIN", url: "https://kite.zerodha.com/chart/web/tvc/NSE/SBIN/779521", title: "SBIN / Kite" },
   { label: "NSE India · get-quotes RELIANCE", url: "https://www.nseindia.com/get-quotes/equity?symbol=RELIANCE", title: "RELIANCE Share Price Today - NSE India" },
-  { label: "Binance · spot BTC_USDT", url: "https://www.binance.com/en/trade/BTC_USDT", title: "BTCUSDT | Binance Spot" },
-  { label: "Binance · futures BTCUSDT", url: "https://www.binance.com/en/futures/BTCUSDT", title: "BTCUSDT Perpetual | Binance Futures" },
-  { label: "Binance · spot SOL_USDT", url: "https://www.binance.com/en/trade/SOL_USDT", title: "SOLUSDT | Binance Spot" },
-  { label: "Investing.com · title “Apple Inc (AAPL)…”", url: "https://www.investing.com/equities/apple-computer-inc", title: "Apple Inc (AAPL) Stock Price Today - Investing.com" },
+  { label: "Investing.com · title “Reliance Industries…”", url: "https://www.investing.com/equities/reliance-industries", title: "Reliance Industries Stock Price Today - Investing.com" },
   { label: "Moneycontrol · title “Nifty Bank…”", url: "https://www.moneycontrol.com/indian-indices/nifty-bank-23.html", title: "Nifty Bank Live - Nifty Bank Index Today | Moneycontrol" },
-  { label: "TradingView · NASDAQ:AMZN (not covered yet)", url: "https://www.tradingview.com/chart/?symbol=NASDAQ%3AAMZN", title: "AMZN · Unnamed" },
+  { label: "TradingView · NSE:WIPRO (not covered yet)", url: "https://www.tradingview.com/chart/?symbol=NSE%3AWIPRO", title: "WIPRO · Unnamed" },
   { label: "google.com/search (unsupported site: no chip)", url: "https://www.google.com/search?q=reliance+share+price", title: "reliance share price - Google Search" },
 ];
 
@@ -261,7 +254,7 @@ function renderHost() {
   } else {
     host.replaceChildren(
       h("div", { class: "host-nav" }, h("span", { class: "host-logo" }, "Unsupported page (mock)")),
-      h("div", { class: "host-empty" }, h("b", {}, "No chip on this page"), h("span", {}, "The content script only runs on the eight supported sites, and only shows when it finds a ticker.")),
+      h("div", { class: "host-empty" }, h("b", {}, "No chip on this page"), h("span", {}, "The content script only runs on the seven supported sites, and only shows when it finds a ticker.")),
     );
   }
   P.getSettings().then(renderHiddenBanner);
@@ -315,7 +308,7 @@ function describe(d) {
 function framesTo(page, initial) {
   const qs = (extra) => {
     const p = new URLSearchParams({ url: page.url, title: page.title || "", ...extra });
-    // Pass a recorded live universe through to the frames (preview only).
+    // Pass a sample universe through to the frames (preview only).
     if (P.PARAMS.get("universe")) p.set("universe", P.PARAMS.get("universe"));
     return p.toString();
   };
@@ -381,7 +374,7 @@ async function init() {
     try {
       u = new URL(raw);
     } catch {
-      P.toast("That isn't a valid URL. Try https://finance.yahoo.com/quote/NVDA", { tone: "warn" });
+      P.toast("That isn't a valid URL. Try https://finance.yahoo.com/quote/INFY.NS", { tone: "warn" });
       return;
     }
     if (u.protocol !== "https:") {

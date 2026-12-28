@@ -1,6 +1,6 @@
 // Unit checks for URL/title → symbol detection, alias resolution, formatting,
 // and the live engine's honesty rules (no random walk, no client-side reveals,
-// ledger stats from closed calls only), over a recorded live universe.
+// ledger stats from closed calls only), over a sample Indian universe.
 // Run from the repo root:  node extension/tests/detect.test.mjs
 import { readFileSync } from "node:fs";
 import { createEngine, siteFor, SITES } from "../lib/engine.js";
@@ -26,25 +26,25 @@ const CASES = [
   ["https://www.tradingview.com/chart/?symbol=NSE%3ARELIANCE", "", "RELIANCE"],
   ["https://www.tradingview.com/symbols/NSE-RELIANCE/", "", "RELIANCE"],
   ["https://finance.yahoo.com/quote/RELIANCE.NS", "", "RELIANCE"],
-  ["https://finance.yahoo.com/quote/BTC-USD", "", "BTCUSDT"],
-  ["https://finance.yahoo.com/quote/EURUSD=X", "", "EURUSD"],
-  ["https://finance.yahoo.com/quote/GC=F", "", "XAUUSD"],
   ["https://finance.yahoo.com/quote/%5ENSEI", "", "NIFTY"],
   ["https://www.google.com/finance/quote/RELIANCE:NSE", "", "RELIANCE"],
   ["https://kite.zerodha.com/chart/ext/ciq/NSE/RELIANCE/738561", "", "RELIANCE"],
   ["https://kite.zerodha.com/chart/web/tvc/NSE/RELIANCE/738561", "", "RELIANCE"],
   ["https://www.nseindia.com/get-quotes/equity?symbol=RELIANCE", "", "RELIANCE"],
-  ["https://www.binance.com/en/trade/BTC_USDT", "", "BTCUSDT"],
-  ["https://www.binance.com/en/futures/BTCUSDT", "", "BTCUSDT"],
   // Title-only sites
-  ["https://www.investing.com/equities/apple-computer-inc", "Apple Inc (AAPL) Stock Price Today - Investing.com", "AAPL"],
-  ["https://www.investing.com/currencies/eur-usd", "EUR/USD - Euro US Dollar Live Rate - Investing.com", "EURUSD"],
-  ["https://www.investing.com/crypto/bitcoin", "Bitcoin Price Today | BTC USD Live Chart - Investing.com", "BTCUSDT"],
+  ["https://www.investing.com/equities/reliance-industries", "Reliance Industries Stock Price Today - Investing.com", "RELIANCE"],
+  ["https://www.investing.com/equities/infosys", "Infosys Ltd (INFY) Stock Price Today - Investing.com", "INFY"],
+  ["https://www.investing.com/indices/s-p-cnx-nifty", "Nifty 50 Index Today - Investing.com", "NIFTY"],
   ["https://www.moneycontrol.com/india/stockpricequote/refineries/relianceindustries/RI", "Reliance Industries Share Price Today, Reliance Industries Stock Price NSE/BSE", "RELIANCE"],
   ["https://www.moneycontrol.com/indian-indices/nifty-bank-23.html", "Nifty Bank Live - Nifty Bank Index Today | Moneycontrol", "BANKNIFTY"],
   ["https://www.moneycontrol.com/indian-indices/nifty-50-9.html", "Nifty 50 Live - NIFTY 50 Index Today | Moneycontrol", "NIFTY"],
   // Variants seen in the wild
-  ["https://www.tradingview.com/chart/xyz123/?symbol=BINANCE%3ABTCUSDT", "", "BTCUSDT"],
+  ["https://www.tradingview.com/chart/xyz123/?symbol=BSE%3ASBIN", "", "SBIN"],
+  ["https://www.tradingview.com/chart/xyz123/?symbol=NSE%3AINFY", "", "INFY"],
+  ["https://finance.yahoo.com/quote/INFY.NS", "", "INFY"],
+  ["https://finance.yahoo.com/quote/SBIN.BO", "", "SBIN"],
+  ["https://www.google.com/finance/quote/INFY:NSE", "", "INFY"],
+  ["https://www.moneycontrol.com/india/stockpricequote/banks-public-sector/statebankindia/SBI", "SBI Share Price Today - Moneycontrol", "SBIN"],
   ["https://www.tradingview.com/chart/abc/", "RELIANCE 1,486.20 ▲ +0.99% Unnamed", "RELIANCE"],
   ["https://finance.yahoo.com/quote/RELIANCE.NS/", "", "RELIANCE"],
   ["https://finance.yahoo.com/quote/^NSEI/", "", "NIFTY"],
@@ -52,14 +52,33 @@ const CASES = [
   ["https://kite.zerodha.com/chart/ext/ciq/NSE/NIFTY%2050/256265", "", "NIFTY"],
   ["https://kite.zerodha.com/chart/web/tvc/NSE/SBIN/779521", "", "SBIN"],
   ["https://www.nseindia.com/get-quotes/derivatives?symbol=BANKNIFTY", "", "BANKNIFTY"],
-  ["https://www.binance.com/en/trade/SOL_USDT?type=spot", "", "SOLUSDT"],
-  ["https://www.binance.com/en-IN/futures/ETHUSDT", "", "ETHUSDT"],
-  ["https://www.binance.com/en/price/bitcoin", "", "BTCUSDT"],
-  // Supported site, ticker not in the 22 → "Not covered yet"
+  // Supported site, ticker not covered → "Not covered yet"
   ["https://www.tradingview.com/chart/?symbol=NASDAQ%3AAMZN", "", null, "AMZN"],
   ["https://www.tradingview.com/symbols/NASDAQ-AMZN/", "", null, "AMZN"],
   ["https://kite.zerodha.com/chart/ext/ciq/NSE/WIPRO/969473", "", null, "WIPRO"],
   ["https://finance.yahoo.com/quote/AMZN", "", null, "AMZN"],
+  // Same ticker or name, another listing: never matched to the Indian one
+  ["https://www.tradingview.com/chart/?symbol=NYSE%3AINFY", "", null, "NYSE:INFY"],
+  ["https://www.tradingview.com/symbols/NYSE-INFY/", "", null, "NYSE:INFY"],
+  ["https://www.tradingview.com/symbols/NASDAQ-SBIN/", "", null, "NASDAQ:SBIN"],
+  ["https://www.tradingview.com/chart/?symbol=NSE%3ARELIANCE%2FNSE%3ATCS", "", null],
+  ["https://www.google.com/finance/quote/INFY:NYSE", "", null, "NYSE:INFY"],
+  ["https://www.google.com/finance/quote/TCS:NYSE", "", null, "NYSE:TCS"],
+  ["https://kite.zerodha.com/chart/ext/ciq/MCX/RELIANCE/1", "", null, "MCX:RELIANCE"],
+  // …and with no exchange to tell them apart, nothing is shown
+  ["https://finance.yahoo.com/quote/INFY", "Infosys Limited (INFY)", null, null],
+  ["https://finance.yahoo.com/quote/SBIN", "", null, null],
+  ["https://www.tradingview.com/symbols/INFY/", "", null, null],
+  ["https://www.tradingview.com/chart/abc/", "INFY 17.20 ▲ +0.99% Unnamed", null, null],
+  ["https://www.tradingview.com/chart/abc/", "AMZN 210.10 ▲ +0.99% RELIANCE watch", null, "AMZN"],
+  ["https://www.investing.com/equities/infosys-technologies-adr", "Infosys ADR (INFY) Stock Price Today - Investing.com", null, null],
+  ["https://www.investing.com/equities/infosys?cid=1", "Infosys Ltd (INFY) Stock Price Today - Investing.com", null, null],
+  ["https://www.investing.com/equities/icici-bank-ltd", "ICICI Bank Ltd (IBN) Stock Price Today - Investing.com", null, null],
+  ["https://www.investing.com/equities/container-store-group", "Container Store Group Inc (TCS) Stock Price Today - Investing.com", null, null],
+  ["https://www.investing.com/equities/sbi-holdings", "SBI Holdings Inc Stock Price Today - Investing.com", null, null],
+  ["https://www.investing.com/equities/reliance-steel", "Reliance Steel & Aluminum (RS) Stock Price Today - Investing.com", null, null],
+  ["https://www.moneycontrol.com/us-markets/stockpricequote/infosys/INFY", "Infosys Share Price", null, null],
+  ["https://www.moneycontrol.com/india/stockpricequote/finance/sbicards/SCP", "SBI Cards Share Price Today - Moneycontrol", null, null],
   // Supported site, nothing to detect → no chip
   ["https://www.tradingview.com/", "TradingView — Track All Markets", null, null],
   ["https://kite.zerodha.com/dashboard", "Dashboard / Kite", null, null],
@@ -74,12 +93,12 @@ for (const [url, title, sym, ticker] of CASES) {
 }
 
 // Unsupported sites are ignored entirely
-for (const url of ["https://www.google.com/search?q=reliance", "https://example.com/quote/RELIANCE.NS", "http://finance.yahoo.com/quote/AAPL", "not a url"]) {
+for (const url of ["https://www.google.com/search?q=reliance", "https://example.com/quote/RELIANCE.NS", "http://finance.yahoo.com/quote/INFY.NS", "not a url"]) {
   const d = engine.detect(url, "Reliance Industries");
   check(`unsupported ${url}`, d.site === null && d.symbol === null, JSON.stringify(d));
 }
-check("google finance requires /finance path", siteFor("https://www.google.com/finance/quote/AAPL:NASDAQ")?.key === "google" && siteFor("https://www.google.com/maps") === null);
-check("8 supported sites", SITES.length === 8);
+check("google finance requires /finance path", siteFor("https://www.google.com/finance/quote/TCS:NSE")?.key === "google" && siteFor("https://www.google.com/maps") === null);
+check("7 supported sites", SITES.length === 7);
 
 // Every alias resolves to its own instrument (no cross-symbol collisions)
 for (const inst of universe.instruments) {
@@ -100,10 +119,10 @@ for (const inst of universe.instruments) {
 
 // A legacy "queued" signal (v0.1 demo drumroll) is never shown: no client-side reveal.
 {
-  const btc = universe.instruments.find((i) => i.symbol === "BTCUSDT");
-  const legacy = createEngine({ ...universe, instruments: [{ ...btc, signal: { ...NIFTY_SETUP, symbol: "BTCUSDT", status: "queued", revealAfterSec: 25 } }] });
-  const later = legacy.signalState("BTCUSDT");
-  const snap = legacy.snapshot("BTCUSDT");
+  const tcs = universe.instruments.find((i) => i.symbol === "TCS");
+  const legacy = createEngine({ ...universe, instruments: [{ ...tcs, signal: { ...NIFTY_SETUP, symbol: "TCS", status: "queued", revealAfterSec: 25 } }] });
+  const later = legacy.signalState("TCS");
+  const snap = legacy.snapshot("TCS");
   check("legacy queued → sitting out", legacy.instruments[0].signal.status === "sit_out" && later.status === "sit_out" && snap.status === "sit_out");
   check("no countdown / reveal fields", !("countdown" in snap) && !("secondsToReveal" in snap) && !("revealAt" in later));
 }
@@ -114,17 +133,21 @@ check("NIFTY levels", nifty.levels.entry === "25,900–25,960" && nifty.levels.s
 check("NIFTY confidence 71%", nifty.confidencePct === 71);
 check("NIFTY map labels", nifty.map.stop.rText === "−1R" && nifty.map.entry.rText === "0" && nifty.map.t1.rText === "+1.5R" && nifty.map.t2.rText === "+2.5R");
 check("INR grouping", engine.snapshot("NIFTY").priceText.startsWith("₹") && /₹\d{2},\d{3}\.\d{2}/.test(nifty.priceText), nifty.priceText);
-check("USDT suffix", engine.snapshot("BTCUSDT").priceText.endsWith(" USDT"));
+check("stock price in rupees", engine.snapshot("TCS").priceText === "₹3,120.50", engine.snapshot("TCS").priceText);
 check("sit-out has no levels", engine.snapshot("BANKNIFTY").levels === null && engine.snapshot("BANKNIFTY").invalidation === null);
 
 // Ledger stats computed from the live (v2) ledger, never hard-coded: closed calls only.
 const L = universe.ledger;
+const IN = L.filter((e) => e.market === "IN");
 const ls = engine.ledgerStats();
-check("ledger: issues aren't counted as closed calls", L.length > 0 && ls.entries === L.length && ls.count === L.filter((e) => e.type === "close" && e.r != null).length && ls.head === L[L.length - 1].hash);
+check("ledger: issues aren't counted as closed calls", ls.entries === IN.length && ls.count === 1 && ls.head === L[L.length - 1].hash);
 check("ledger: under 30 closes is too few to judge", ls.tooFew === true);
 {
-  const close = { ...L[0], type: "close", r: 1.5, outcome: "target", hash: "f".repeat(64) };
+  const close = { ...IN[0], type: "close", r: 1.5, outcome: "target", hash: "f".repeat(64) };
   const st = createEngine({ ...universe, ledger: [...L, close] }).ledgerStats();
+  const old = createEngine({ ...universe, ledger: [...L, { ...close, market: "US" }] }).ledgerStats();
+  check("ledger: closes for markets no longer covered aren't counted", L.some((e) => e.type === "close" && e.market !== "IN") && ls.totalR === -1 && old.count === ls.count && old.entries === ls.entries && old.totalR === ls.totalR);
+  check("ledger: the head is the whole chain's", old.head === close.hash);
   check("ledger: a close counts, with its R", st.count === ls.count + 1 && st.totalR === (ls.totalR || 0) + 1.5 && st.head === close.hash);
 }
 

@@ -8,7 +8,7 @@ import { getInstrument } from "../../engine/universe";
 import type { Instrument } from "../../engine/types";
 import { hasWebCrypto, sha256Hex } from "../../engine/ledger";
 import { fmtLevel, MINUS, shortHash } from "../../engine/format";
-import { marketApi, type LedgerEntryV2, type LedgerHead } from "../../api/market";
+import { isIndian, marketApi, type LedgerEntryV2, type LedgerHead } from "../../api/market";
 import { track } from "../../api/events";
 
 const signedR = (v: number, d = 2) => `${v > 0 ? "+" : v < 0 ? MINUS : ""}${Math.abs(v).toFixed(d)}R`;
@@ -100,7 +100,7 @@ function instFor(symbol: string): Instrument | undefined {
 function lv(e: LedgerEntryV2, v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
   const inst = instFor(e.symbol);
-  return inst ? fmtLevel(inst, v) : v.toLocaleString("en-US", { maximumFractionDigits: 8 });
+  return inst ? fmtLevel(inst, v) : v.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 }
 function fmtAt(iso: string): string {
   const d = new Date(iso);
@@ -171,7 +171,10 @@ function LiveLedger() {
     };
   }, [load]);
 
-  const closes = useMemo(() => entries.filter((e) => e.type === "close"), [entries]);
+  // The whole chain is verified; only calls on covered markets are listed and counted.
+  const listed = useMemo(() => entries.filter(isIndian), [entries]);
+  const retiredCalls = useMemo(() => new Set(entries.filter((e) => !isIndian(e)).map((e) => e.signalId)).size, [entries]);
+  const closes = useMemo(() => listed.filter((e) => e.type === "close"), [listed]);
   const stats = useMemo(() => {
     const rs = closes.map((e) => (typeof e.r === "number" && Number.isFinite(e.r) ? e.r : 0));
     const n = rs.length;
@@ -182,8 +185,8 @@ function LiveLedger() {
   }, [closes]);
   const openCalls = useMemo(() => {
     const closed = new Set(closes.map((e) => e.signalId));
-    return entries.filter((e) => e.type === "issue" && !closed.has(e.signalId)).length;
-  }, [entries, closes]);
+    return listed.filter((e) => e.type === "issue" && !closed.has(e.signalId)).length;
+  }, [listed, closes]);
 
   if (phase.kind === "loading") {
     return (
@@ -233,7 +236,6 @@ function LiveLedger() {
 
   const computedHead = result?.ok ? result.headHash : null;
   const published = head?.headHash ?? null;
-  const lastSeq = entries[entries.length - 1].seq;
   const headAhead = head && typeof head.count === "number" && head.count > entries.length;
   const headMatch = computedHead && published ? computedHead === published : null;
 
@@ -302,11 +304,11 @@ function LiveLedger() {
         </div>
       </dl>
       <p className="proof__fine">
-        From {entries.length} ledger {entries.length === 1 ? "entry" : "entries"} (seq 1–{lastSeq}). R = result in multiples of the risk taken; an unfilled call that expires
+        From {listed.length} ledger {listed.length === 1 ? "entry" : "entries"}. R = result in multiples of the risk taken; an unfilled call that expires
         counts as 0R.
       </p>
 
-      <section className="panel chain" aria-label="Live chain verification">
+      <section className={`panel chain ${listed.length ? "" : "chain--solo"}`} aria-label="Live chain verification">
         <div className="chain__main">
           <div className="chain__head">
             <div>
@@ -318,6 +320,12 @@ function LiveLedger() {
                 Each hash is SHA-256 of the previous hash plus the entry’s seq, type, signal id, symbol, direction, entry zone, stop, both targets,
                 exit, outcome, R and time — the v2 rule published in the API docs. Change any field and every hash after it stops matching.
               </p>
+              {retiredCalls > 0 && (
+                <p className="chain__copy">
+                  The chain also holds {retiredCalls} earlier {retiredCalls === 1 ? "call" : "calls"} from markets Tudumm no longer covers. {retiredCalls === 1 ? "It is" : "They are"} verified here but not
+                  counted in these results.
+                </p>
+              )}
             </div>
             <div className="chain__acts">
               <button type="button" className="btn btn--primary" onClick={() => void verify(work, true)} disabled={running}>
@@ -393,10 +401,10 @@ function LiveLedger() {
           </div>
         </div>
 
-        <LiveTamper entries={entries} running={running} tampered={tampered} onTamper={applyTamper} onReset={resetTamper} />
+        {listed.length > 0 && <LiveTamper entries={listed} running={running} tampered={tampered} onTamper={applyTamper} onReset={resetTamper} />}
       </section>
 
-      <LiveTable entries={work} cells={cells} tamperedSeq={tampered?.seq ?? null} />
+      <LiveTable chain={work} cells={cells} tamperedSeq={tampered?.seq ?? null} />
     </div>
   );
 }
@@ -496,10 +504,10 @@ function LiveTamper({
 }
 
 const LPAGE = 25;
-function LiveTable({ entries, cells, tamperedSeq }: { entries: LedgerEntryV2[]; cells: CellState[]; tamperedSeq: number | null }) {
+function LiveTable({ chain, cells, tamperedSeq }: { chain: LedgerEntryV2[]; cells: CellState[]; tamperedSeq: number | null }) {
   const [page, setPage] = useState(0);
-  const idx = useMemo(() => new Map(entries.map((e, i) => [e.seq, i])), [entries]);
-  const rows = useMemo(() => [...entries].reverse(), [entries]);
+  const idx = useMemo(() => new Map(chain.map((e, i) => [e.seq, i])), [chain]);
+  const rows = useMemo(() => chain.filter(isIndian).reverse(), [chain]);
   const pages = Math.max(1, Math.ceil(rows.length / LPAGE));
   const slice = rows.slice(page * LPAGE, page * LPAGE + LPAGE);
   useEffect(() => {
@@ -534,6 +542,13 @@ function LiveTable({ entries, cells, tamperedSeq }: { entries: LedgerEntryV2[]; 
             </tr>
           </thead>
           <tbody>
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={14} className="t2">
+                  No calls to list yet.
+                </td>
+              </tr>
+            )}
             {slice.map((e) => {
               const c = cells[idx.get(e.seq) ?? 0] ?? "idle";
               const edited = e.seq === tamperedSeq;

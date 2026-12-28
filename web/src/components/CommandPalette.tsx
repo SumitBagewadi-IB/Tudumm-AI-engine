@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, CornerDownLeft, Search } from "lucide-react";
-import { instruments, MARKET_SHORT } from "../engine/universe";
+import { instruments } from "../engine/universe";
 import type { Instrument } from "../engine/types";
 import { isTrade } from "../engine/types";
 import { useStatuses } from "../engine/live";
@@ -18,9 +18,9 @@ interface Item {
 
 const PAGES: Item[] = [
   { key: "p-signals", kind: "page", title: "Signals feed", sub: "All live calls and sit-outs", to: "/app" },
-  { key: "p-markets", kind: "page", title: "Markets heatmap", sub: "Every instrument by market", to: "/app/markets" },
+  { key: "p-markets", kind: "page", title: "Market heatmap", sub: "Every instrument at a glance", to: "/app/markets" },
   { key: "p-proof", kind: "page", title: "Proof · track record", sub: "Ledger, stats and chain verification", to: "/app/proof" },
-  { key: "p-profile", kind: "page", title: "Profile", sub: "Persona, markets, capital and risk", to: "/app/profile" },
+  { key: "p-profile", kind: "page", title: "Profile", sub: "Persona, capital and risk", to: "/app/profile" },
   { key: "p-home", kind: "page", title: "Tudumm home", sub: "The landing page", to: "/" },
 ];
 
@@ -34,7 +34,7 @@ function rank(inst: Instrument, q: string): { score: number; matched?: string } 
   if (inst.name.toLowerCase().startsWith(q)) return { score: 60 };
   if (aliasP) return { score: 50, matched: aliasP };
   if (inst.name.toLowerCase().includes(q)) return { score: 40 };
-  if (inst.exchange.toLowerCase().includes(q) || MARKET_SHORT[inst.market].toLowerCase().startsWith(q)) return { score: 20 };
+  if (inst.exchange.toLowerCase().includes(q)) return { score: 20 };
   return { score: 0 };
 }
 
@@ -123,7 +123,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           <input
             ref={inputRef}
             className="cmdk__input"
-            placeholder="Search symbols, names or aliases (RELIANCE.NS, BTC-USD, GC=F)…"
+            placeholder="Search symbols, names or aliases (NIFTY, RELIANCE.NS, HDFC)…"
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
@@ -140,8 +140,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         <ul className="cmdk__list" id="cmdk-list" role="listbox" ref={listRef}>
           {items.length === 0 && (
             <li className="cmdk__empty">
-              No instrument matches “{q}”. Tudumm covers {instruments.length} instruments across India, US, Europe, crypto, FX
-              and commodities.
+              No instrument matches “{q}”. Tudumm covers {instruments.length} instruments on NSE.
             </li>
           )}
           {items.map((it, idx) => {

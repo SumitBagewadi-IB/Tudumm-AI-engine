@@ -35,7 +35,7 @@ export function Composer({ item, me, draft, onSaved, onPublished }: { item: Desk
 
   const todo = problems(f, item, me.rules);
   const agree = agreeCount(f, me.rules.agreeScore);
-  const bar = item.timeframe === "4H" ? "4-hour bars" : "trading days";
+  const bar = "trading days";
   const e = item.engine;
   // the engine scores layers for the direction it was considering; flip them if the analyst disagrees
   const flip = e?.candidate && e.candidate !== f.direction ? -1 : 1;

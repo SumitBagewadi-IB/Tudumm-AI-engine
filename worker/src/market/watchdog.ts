@@ -1,5 +1,5 @@
 // Feed watchdog (runs from Cloudflare, so it still works when the owner's Mac or VPS is down).
-// Every minute during NSE hours (+ every 15 min for crypto) it checks how old the newest live quote
+// Every minute during NSE hours it checks how old the newest live quote
 // is, records the state in snapshots `meta:watchdog:<feed>`, and pushes a phone alert via ntfy (NTFY_TOPIC)
 // when a feed stops, every 30 min while it stays down, and when it recovers. It also reminds the
 // owner to log in to Kite on trading days (Kite requires a manual login every day).
@@ -11,11 +11,9 @@ import { INSTRUMENTS, nseSessionOpen } from "./instruments";
 const IN_SYMBOLS = INSTRUMENTS.filter((i) => i.market === "IN").map((i) => i.symbol);
 /** No India quote for this long during the session = the feed is down. */
 export const INDIA_STALE_SEC = 180;
-/** Crypto is pushed every 15 s by the live runner; the Worker can't fetch it itself (403s). */
-export const CRYPTO_STALE_SEC = 600;
 const REPEAT_MS = 30 * 60_000;
 
-export type FeedName = "india" | "crypto";
+export type FeedName = "india";
 export interface FeedState {
   ok: boolean;
   since: string; // when it entered this state
@@ -64,8 +62,7 @@ export function decide(
   const alerts: { feed: FeedName; kind: "down" | "still_down" | "recovered"; ageSec: number | null }[] = [];
   for (const feed of Object.keys(ages) as FeedName[]) {
     const age = ages[feed] ?? null;
-    const limit = feed === "india" ? INDIA_STALE_SEC : CRYPTO_STALE_SEC;
-    const ok = age !== null && age <= limit;
+    const ok = age !== null && age <= INDIA_STALE_SEC;
     const was = next.feeds[feed];
     if (!was) {
       next.feeds[feed] = { ok, since: now, lastAlertAt: ok ? null : now, ageSec: age };
@@ -105,8 +102,8 @@ export async function pushAlert(env: Pick<Env, "NTFY_TOPIC">, title: string, bod
 
 const mins = (s: number | null) => (s === null ? "no data" : s < 120 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`);
 
-function alertText(feed: FeedName, kind: "down" | "still_down" | "recovered", ageSec: number | null, nowMs: number): { title: string; body: string; priority: "high" | "default"; tags: string } {
-  const what = feed === "india" ? "India live data (5paisa)" : "Crypto live data";
+function alertText(kind: "down" | "still_down" | "recovered", ageSec: number | null, nowMs: number): { title: string; body: string; priority: "high" | "default"; tags: string } {
+  const what = "India live data (5paisa)";
   const at = `${ist(nowMs).hhmm} IST`;
   if (kind === "recovered") return { title: `Tudumm: ${what} recovered`, body: `${what} is updating again (${at}).`, priority: "default", tags: "white_check_mark" };
   return {
@@ -118,13 +115,11 @@ function alertText(feed: FeedName, kind: "down" | "still_down" | "recovered", ag
 }
 
 /** One watchdog pass (cron). Returns a short summary for the cron log. */
-export async function runWatchdog(env: Env, db: MarketDb, nowMs: number, scope: FeedName): Promise<string> {
-  // one state row per scope: the minute cron (india) and the 15-min cron (crypto) can run in the same minute
-  const key = `meta:watchdog:${scope}`;
+export async function runWatchdog(env: Env, db: MarketDb, nowMs: number): Promise<string> {
+  const key = "meta:watchdog:india";
   const [qRows, stRows, kiteRows] = await db.read([
     stmt(
-      `SELECT (SELECT MAX(as_of) FROM quotes WHERE source = '5paisa' AND symbol IN (SELECT value FROM json_each(?))) AS india_as_of,
-              (SELECT as_of FROM quotes WHERE symbol = 'BTCUSDT') AS crypto_as_of`,
+      `SELECT MAX(as_of) AS india_as_of FROM quotes WHERE source = '5paisa' AND symbol IN (SELECT value FROM json_each(?))`,
       JSON.stringify(IN_SYMBOLS),
     ),
     stmt(`SELECT json FROM snapshots WHERE key = ?`, key),
@@ -132,20 +127,19 @@ export async function runWatchdog(env: Env, db: MarketDb, nowMs: number, scope: 
   ]);
   const age = (iso: unknown) => (iso ? Math.max(0, (nowMs - Date.parse(String(iso))) / 1000) : null);
   const ages: Partial<Record<FeedName, number | null>> = {};
-  if (scope === "india" && indiaCheckDue(nowMs)) ages.india = age(qRows?.[0]?.india_as_of);
-  if (scope === "crypto") ages.crypto = age(qRows?.[0]?.crypto_as_of);
+  if (indiaCheckDue(nowMs)) ages.india = age(qRows?.[0]?.india_as_of);
   const prev = parseJson<WatchdogState | null>(stRows?.[0]?.json, null);
   const { next, alerts } = decide(prev, nowMs, ages);
   const sent: string[] = [];
   for (const a of alerts) {
-    const t = alertText(a.feed, a.kind, a.ageSec, nowMs);
+    const t = alertText(a.kind, a.ageSec, nowMs);
     const ok = await pushAlert(env, t.title, t.body, t.priority, t.tags);
     sent.push(`${a.feed}:${a.kind}${ok ? "" : "(not sent)"}`);
     console.log(JSON.stringify({ component: "watchdog", feed: a.feed, kind: a.kind, ageSec: a.ageSec, pushed: ok }));
   }
   // Kite needs a manual login every trading day (tokens end 06:00 IST): one reminder at ~09:00 IST.
   const p = ist(nowMs);
-  if (scope === "india" && env.KITE_API_KEY && p.dow >= 1 && p.dow <= 5 && p.min >= 9 * 60 && p.min < 9 * 60 + 15 && next.kiteReminderDay !== p.ymd && Number(kiteRows?.[0]?.n ?? 0) === 0) {
+  if (env.KITE_API_KEY && p.dow >= 1 && p.dow <= 5 && p.min >= 9 * 60 && p.min < 9 * 60 + 15 && next.kiteReminderDay !== p.ymd && Number(kiteRows?.[0]?.n ?? 0) === 0) {
     next.kiteReminderDay = p.ymd;
     const ok = await pushAlert(env, "Tudumm: log in to Kite for today", "Kite sessions end at 06:00 IST. Open tudumm.in/admin -> Broker -> Connect Kite before you trade.", "default", "key");
     sent.push(`kite:reminder${ok ? "" : "(not sent)"}`);

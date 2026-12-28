@@ -132,7 +132,7 @@ function ideaProblems(f: IdeaForm, me: AnalystMe, item: DeskItem | undefined): s
   if (me.approvalRequired) out.push("The owner is reviewing all research first, so ideas can't be published right now.");
   if (!f.symbol) out.push("Choose an instrument.");
   else if (!item || item.price === null) out.push(`There's no price for ${f.symbol} yet.`);
-  if (item?.paused) out.push(`Research is paused for ${item.market}.`);
+  if (item?.paused) out.push(`Research is paused for ${item.symbol}.`);
   if (len(f.title) < 8) out.push("Write a headline (at least 8 characters).");
   if (len(f.thesis) < 100) out.push("Write the reasoning (at least 100 characters).");
   if (len(f.risks) < 40) out.push("Describe the risks (at least 40 characters).");
@@ -161,7 +161,7 @@ export function Ideas({ q, me, items }: { q: Q; me: AnalystMe; items: DeskItem[]
               <select className="select" value={f.symbol} onChange={(e) => set("symbol", e.target.value)}>
                 <option value="">Choose…</option>
                 {items
-                  .filter((i) => i.market !== "FX" && !NOT_INVESTABLE.has(i.symbol))
+                  .filter((i) => !NOT_INVESTABLE.has(i.symbol))
                   .map((i) => (
                     <option key={i.symbol} value={i.symbol}>
                       {i.symbol} · {i.name}

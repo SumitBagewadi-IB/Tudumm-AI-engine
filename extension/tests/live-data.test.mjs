@@ -1,14 +1,15 @@
 // v0.2 live data: universe source + explicit offline state (no demo / seed
-// fallback), live engine honesty rules, Binance tick stream.
+// fallback), live engine honesty rules, the 60 s refresh.
 // Run: node extension/tests/live-data.test.mjs
 import { readFileSync } from "node:fs";
 import { check, done, section } from "./harness.mjs";
 import * as Engine from "../lib/engine.js";
-import { createEngine, freshnessText, proxyText, asOfText, binanceStreamPair, safeWebUrl, webUrlProblem, apiOrigin, mergeSettings, DEFAULT_SETTINGS } from "../lib/engine.js";
+import { createEngine, freshnessText, asOfText, safeWebUrl, webUrlProblem, apiOrigin, mergeSettings, DEFAULT_SETTINGS } from "../lib/engine.js";
 import { sanitizeUniverse, fetchUniverse, createUniverseSource, reasonText, UNIVERSE_TTL_MS, FAIL_BACKOFF_MS } from "../lib/datasource.js";
-import { binancePairs, streamUrl, parseMiniTicker, backoffDelay, createTickStream, BACKOFF_MAX_MS } from "../lib/ticks.js";
+import { createDataSession, POLL_MS } from "../lib/live.js";
 
 const raw = JSON.parse(readFileSync(new URL("./fixtures/universe-live.json", import.meta.url), "utf8"));
+const NEW_SETUP = { id: "SIG-TCS-TEST", status: "active", direction: "LONG", confidence: 0.6, entryLow: 3110, entryHigh: 3130, stop: 3080, target1: 3180, target2: 3220 };
 const json = (body, status = 200, type = "application/json; charset=utf-8") => new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "content-type": type } });
 
 section("settings & URLs");
@@ -18,22 +19,28 @@ check("https accepted", safeWebUrl("https://tudumm.in/") === "https://tudumm.in"
 check("http rejected for a public host", safeWebUrl("http://tudumm.in") === null && /https/.test(webUrlProblem("http://tudumm.in")));
 check("http allowed for localhost / 127.0.0.1", safeWebUrl("http://localhost:5180") === "http://localhost:5180" && safeWebUrl("http://127.0.0.1:8789") === "http://127.0.0.1:8789");
 check("javascript:/data:/file: rejected", [`javascript:alert(1)`, "data:text/html,x", "file:///etc/passwd"].every((u) => safeWebUrl(u) === null));
+check("capital is in rupees: an amount saved in another currency is reset", mergeSettings({ currency: "EUR", capital: 9000 }).currency === "INR" && mergeSettings({ currency: "EUR", capital: 9000 }).capital === DEFAULT_SETTINGS.capital && mergeSettings({ currency: "INR", capital: 9000 }).capital === 9000);
+check("settings for removed sites are dropped, kept sites stay", !("oldsite" in mergeSettings({ sites: { oldsite: false, nse: false } }).sites) && mergeSettings({ sites: { nse: false } }).sites.nse === false);
 check("credentials in URL rejected", safeWebUrl("https://a:b@tudumm.in") === null);
 check("apiOrigin strips the path", apiOrigin("https://tudumm.in/app") === "https://tudumm.in");
 
 section("universe sanitize");
 const good = sanitizeUniverse(raw);
-check("recorded universe accepted", good.ok && good.universe.instruments.length === 22, good.reason);
+check("sample universe accepted", good.ok && good.universe.instruments.length === 8, good.reason);
 check("withData counts priced instruments", good.withData === raw.instruments.filter((i) => i.price != null).length);
 check("simulated universe refused", sanitizeUniverse({ ...raw, meta: { ...raw.meta, simulated: true } }).reason === "bad-data");
 check("missing instruments refused", sanitizeUniverse({ meta: { simulated: false } }).reason === "bad-data");
 const few = { ...raw, instruments: raw.instruments.map((i, n) => ({ ...i, price: n < 2 ? i.price || 1 : null })) };
 check("fewer than 3 priced → too-few", sanitizeUniverse(few).reason === "too-few" && /Only a few instruments/.test(reasonText("too-few", "https://tudumm.in")));
-const hostile = { ...raw, instruments: [...raw.instruments, { symbol: "<img src=x>", price: 1 }, { symbol: "OK1", price: Infinity }, null] };
+const hostile = { ...raw, instruments: [...raw.instruments, { symbol: "<img src=x>", market: "IN", price: 1 }, { symbol: "OK1", market: "IN", price: Infinity }, null] };
 const hs = sanitizeUniverse(hostile);
 check("bad symbols dropped", hs.ok && !hs.universe.instruments.some((i) => /</.test(i.symbol)));
 check("non-finite price → null", hs.universe.instruments.find((i) => i.symbol === "OK1").price === null);
 check("ledger keeps only hashed entries", sanitizeUniverse({ ...raw, ledger: [{ hash: "nope" }, ...raw.ledger] }).universe.ledger.length === raw.ledger.length);
+
+const mixed = sanitizeUniverse({ ...raw, markets: [...raw.markets, { id: "US", label: "United States" }], instruments: [...raw.instruments, { symbol: "OTHER1", market: "US", price: 1 }, { symbol: "OTHER2", price: 1 }] }).universe;
+check("only Indian instruments and markets are kept", mixed.instruments.length === 8 && mixed.instruments.every((i) => i.market === "IN") && mixed.markets.length === 1 && mixed.markets[0].id === "IN");
+check("the full ledger chain is kept, with each entry's market", good.universe.ledger.length === raw.ledger.length && good.universe.ledger.every((e, n) => e.market === raw.ledger[n].market && e.prevHash === (n ? good.universe.ledger[n - 1].hash : "0".repeat(64))) && good.universe.ledger.some((e) => e.market !== "IN"));
 
 section("universe fetch");
 const okFetch = async () => json(raw);
@@ -95,88 +102,79 @@ section("universe source (cache + offline)");
 
 section("live engine honesty");
 const live = createEngine(good.universe, { live: true });
-const btc = live.get("BTCUSDT");
+const tcs = live.get("TCS");
 check("engine is live", live.live === true);
-const p1 = live.priceAt("BTCUSDT", Date.now());
-const p2 = live.priceAt("BTCUSDT", Date.now() + 3_600_000);
-check("Live never random-walks (price is constant without ticks)", p1 === p2 && p1 === btc.price);
+const p1 = live.priceAt("TCS", Date.now());
+const p2 = live.priceAt("TCS", Date.now() + 3_600_000);
+check("Live never random-walks (price is constant without new data)", p1 === p2 && p1 === tcs.price);
 const noPrice = live.instruments.find((i) => i.price == null);
 if (noPrice) {
   const sn = live.snapshot(noPrice.symbol);
   check("no price → '—', hasPrice false, no fake as-of", sn.priceText === "—" && sn.hasPrice === false && (sn.asOfText === null || typeof sn.asOfText === "string"));
 }
-const snap = live.snapshot("BTCUSDT");
-check("freshness badge text", snap.freshnessText === freshnessText(btc) && /^REAL-TIME · /.test(snap.freshnessText), snap.freshnessText);
+const snap = live.snapshot("TCS");
+check("freshness badge text", snap.freshnessText === freshnessText(tcs) && /^REAL-TIME · /.test(snap.freshnessText), snap.freshnessText);
 check("engine tag on live signals", snap.engineText === "ENGINE V0 · UNCALIBRATED");
 check("no queued drumroll in live", live.instruments.every((i) => live.signalState(i.symbol).status !== "queued"));
-const nextPx = btc.price + 10;
-check("tick: newer price applies", live.setQuote("BTCUSDT", { price: nextPx, at: Date.now() + 1000, source: "binance" }) === true && live.quote("BTCUSDT").price === nextPx);
-check("tick: older price ignored", live.setQuote("BTCUSDT", { price: 1, at: Date.now() - 86_400_000 }) === false);
-check("tick relabels the source (BINANCE)", /BINANCE$/.test(live.snapshot("BTCUSDT").freshnessText));
-check("tick bumps the tick counter", live.quote("BTCUSDT").tick >= 1);
+const nextPx = tcs.price + 10;
+check("new quote: newer price applies", live.setQuote("TCS", { price: nextPx, at: Date.now() + 1000, source: "nse-archives" }) === true && live.quote("TCS").price === nextPx);
+check("new quote: older price ignored", live.setQuote("TCS", { price: 1, at: Date.now() - 86_400_000 }) === false);
+check("a new price relabels the source", / · NSE$/.test(live.snapshot("TCS").freshnessText));
+check("a new price bumps the tick counter", live.quote("TCS").tick >= 1);
 check("as-of null for missing time (no 1 Jan 1970)", asOfText(null) === null && asOfText(0) === null && asOfText("nope") === null);
-check("gold labelled as a proxy", proxyText({ symbol: "XAUUSD", source: "binance" }) === "PAXG PROXY FOR GOLD" && proxyText({ symbol: "XAUUSD", source: "bybit" }) === "XAUT PROXY FOR GOLD" && proxyText({ symbol: "CL" }) === "USO ETF PROXY FOR WTI");
 const ls = live.ledgerStats();
-check("live ledger: closes only, too few to judge under 30", ls.live && ls.count === raw.ledger.filter((e) => e.type === "close" && e.r != null).length && ls.tooFew === true);
+check("live ledger: closes only, too few to judge under 30", ls.live && ls.count === raw.ledger.filter((e) => e.market === "IN" && e.type === "close" && e.r != null).length && ls.tooFew === true);
 check("no demo engine: no simulation or seed loader exported", !("loadSeed" in Engine) && !("mulberry32" in Engine) && !("hashString" in Engine) && createEngine({ instruments: [] }).live === true);
-const broken = createEngine({ ...good.universe, instruments: [{ ...good.universe.instruments[14], signal: { ...raw.instruments[14].signal, status: "active", direction: "LONG", entryLow: 10, entryHigh: 11, stop: 20, target1: 30, target2: 40 } }] }, { live: true });
+const broken = createEngine({ ...good.universe, instruments: [{ ...good.universe.instruments[4], signal: { ...raw.instruments[4].signal, status: "active", direction: "LONG", entryLow: 10, entryHigh: 11, stop: 20, target1: 30, target2: 40 } }] }, { live: true });
 check("inconsistent levels become an honest sit-out", broken.instruments[0].signal.status === "sit_out");
 const unknown = createEngine({ ...good.universe, instruments: [{ ...good.universe.instruments[0], signal: { status: "held" } }] }, { live: true });
 check("unknown status → sitting out", unknown.instruments[0].signal.status === "sit_out");
-check("live sizing without an FX rate explains instead of guessing", (() => {
-  const e = createEngine({ ...good.universe, instruments: good.universe.instruments.filter((i) => i.symbol !== "USDINR") }, { live: true });
-  const open = e.instruments.find((i) => ["active", "pending", "t1_hit"].includes(i.signal.status) && i.currency !== "INR");
-  if (!open) return true;
-  const r = e.sizePosition(open.symbol, { capital: 500000, currency: "INR", riskPct: 1 });
-  return r && typeof r.unavailable === "string";
-})());
+const size = live.sizePosition("RELIANCE", { capital: 500000, currency: "INR", riskPct: 1 });
+check("sizing in rupees: 1% of ₹5,00,000 over a ₹24 stop → 208 shares", size.riskCap === 5000 && size.qty === 208 && size.unit === "shares" && size.maxLoss === 4992, JSON.stringify(size));
+check("sizing in another currency explains instead of guessing", typeof live.sizePosition("RELIANCE", { capital: 5000, currency: "EUR", riskPct: 1 }).unavailable === "string");
 
-section("binance ticks");
-const liveInsts = live.instruments;
-const pairs = binancePairs(liveInsts);
-check("crypto + PAXG streamed", pairs.some((p) => p.pair === "BTCUSDT") && pairs.some((p) => p.symbol === "XAUUSD" && p.pair === "PAXGUSDT"));
-check("Bybit-served crypto still streams from Binance", binanceStreamPair({ live: true, symbol: "ETHUSDT", source: "bybit", assetClass: "crypto", freshness: "realtime" }) === "ETHUSDT");
-check("non-crypto never streamed", binanceStreamPair({ live: true, symbol: "AAPL", source: "cboe", assetClass: "equity", freshness: "delayed-15m" }) === null);
-check("instruments not marked live are never streamed", binanceStreamPair({ live: false, symbol: "BTCUSDT", source: "binance", assetClass: "crypto", freshness: "realtime" }) === null && binancePairs([{ live: false, symbol: "BTCUSDT", source: "binance", assetClass: "crypto", freshness: "realtime" }]).length === 0);
-check("stream URL", streamUrl([{ pair: "BTCUSDT" }, { pair: "PAXGUSDT" }]) === "wss://data-stream.binance.vision/stream?streams=btcusdt@miniTicker/paxgusdt@miniTicker");
-const frame = JSON.stringify({ stream: "btcusdt@miniTicker", data: { e: "24hrMiniTicker", E: 1700000000000, s: "BTCUSDT", c: "73850.10" } });
-const t1 = parseMiniTicker(frame);
-check("miniTicker parsed", t1 && t1.pair === "BTCUSDT" && t1.price === 73850.1 && t1.at === 1700000000000);
-check("junk frames ignored", parseMiniTicker("x".repeat(5000)) === null && parseMiniTicker('{"data":{"e":"trade"}}') === null && parseMiniTicker('{"data":{"e":"24hrMiniTicker","s":"X","c":"-1"}}') === null);
-check("backoff grows and caps at 30 s", backoffDelay(0, () => 0.5) === 1000 && backoffDelay(3, () => 0.5) === 8000 && backoffDelay(20, () => 1) <= BACKOFF_MAX_MS * 1.25);
+section("data session (60 s refresh)");
 {
-  const sockets = [];
-  class FakeWS {
-    constructor(url) {
-      this.url = url;
-      sockets.push(this);
-    }
-    close() {
-      this.closed = true;
-    }
-  }
-  const timers = [];
-  const fakeTimers = { setTimeout: (fn, ms) => (timers.push({ fn, ms }), timers.length), clearTimeout: () => {} };
-  const doc = { visibilityState: "visible", listeners: {}, addEventListener(t, f) { this.listeners[t] = f; }, removeEventListener() {} };
-  const ticks = [];
-  const statuses = [];
-  const s = createTickStream({ pairs: [{ symbol: "XAUUSD", pair: "PAXGUSDT" }], onTick: (sym, price) => ticks.push([sym, price]), onStatus: (x) => statuses.push(x), WebSocketImpl: FakeWS, doc, timers: fakeTimers, rnd: () => 0.5 });
-  check("stream starts", s.start() === true && sockets.length === 1 && /paxgusdt@miniTicker/.test(sockets[0].url));
-  sockets[0].onopen();
-  sockets[0].onmessage({ data: JSON.stringify({ data: { e: "24hrMiniTicker", E: 1, s: "PAXGUSDT", c: "4050.5" } }) });
-  check("tick mapped to our symbol", ticks.length === 1 && ticks[0][0] === "XAUUSD" && ticks[0][1] === 4050.5 && s.status === "live");
-  sockets[0].onclose();
-  check("reconnect scheduled with backoff", s.status === "retrying" && timers.some((x) => x.ms === 1000));
-  timers.find((x) => x.ms === 1000).fn();
-  check("reconnected", sockets.length === 2);
+  const store = { set: setInterval, clear: clearInterval };
+  let poll = null;
+  globalThis.setInterval = (fn, ms) => ((poll = { fn, ms }), 1);
+  globalThis.clearInterval = () => {};
+  const doc = { visibilityState: "visible", listeners: {}, addEventListener(t, f) { this.listeners[t] = f; } };
+  let universe = good.universe;
+  let mode = "live";
+  let loads = 0;
+  const modes = [];
+  const signals = [];
+  const payload = () => ({ mode, universe: mode === "live" ? universe : null, origin: "https://tudumm.in", fetchedAt: Date.now(), stale: false, reason: null, retryInMs: 15_000 });
+  const session = createDataSession({ loader: async () => (loads++, payload()), doc, onMode: (p) => modes.push(p.mode), onSignals: (x) => signals.push(x.added) });
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  await session.start();
+  const first = session.engine;
+  check("polls every 60 s", poll.ms === POLL_MS && POLL_MS === 60_000 && loads === 1);
+  const at = new Date(Date.parse(good.universe.instruments.find((i) => i.symbol === "TCS").asOf) + 60_000).toISOString();
+  universe = { ...good.universe, instruments: good.universe.instruments.map((i) => (i.symbol === "TCS" ? { ...i, price: 3125, asOf: at } : i)) };
+  poll.fn();
+  await settle();
+  check("a refresh updates Indian prices in place", session.engine === first && first.quote("TCS").price === 3125 && first.quote("TCS").tick === 1);
   doc.visibilityState = "hidden";
-  doc.listeners.visibilitychange();
-  check("closed while the page is hidden", s.status === "paused" && sockets[1].closed === true);
+  poll.fn();
+  await settle();
+  check("no polling while the page is hidden", loads === 2);
   doc.visibilityState = "visible";
-  doc.listeners.visibilitychange();
-  check("reopens when visible", sockets.length === 3);
-  s.stop();
-  check("stop closes", s.status === "off" && sockets[2].closed === true);
+  universe = { ...universe, instruments: universe.instruments.map((i) => (i.symbol === "TCS" ? { ...i, stale: true, signal: { ...NEW_SETUP } } : i)) };
+  poll.fn();
+  await settle();
+  check("a new signal rebuilds the engine and keeps the stale mark", session.engine !== first && signals.length === 1 && signals[0].join() === "TCS" && session.engine.snapshot("TCS").stale === true);
+  mode = "offline";
+  poll.fn();
+  await settle();
+  check("offline drops the engine and says so", session.engine === null && modes.at(-1) === "offline");
+  mode = "live";
+  await session.retry();
+  check("retry recovers", session.engine !== null && modes.at(-1) === "live");
+  session.stop();
+  globalThis.setInterval = store.set;
+  globalThis.clearInterval = store.clear;
 }
 
 await done(import.meta.url);

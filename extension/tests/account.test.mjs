@@ -28,7 +28,7 @@ function memStore() {
 /** A fake Tudumm API: records every request (url, method, headers, body). */
 function fakeServer() {
   const calls = [];
-  const state = { approved: false, consumed: false, revoked: false, watchlist: ["AAPL"], linking: true, watchFull: false };
+  const state = { approved: false, consumed: false, revoked: false, watchlist: ["TCS"], linking: true, watchFull: false };
   const res = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   async function fetchImpl(url, init = {}) {
     const u = new URL(url);
@@ -49,7 +49,7 @@ function fakeServer() {
     }
     if (!authed) return res({ error: "unauthorized" }, 401);
     if (p === "/api/v1/me") return res({ user: { email: "trader@example.com", displayName: null }, plan: { id: "free", name: "Free" }, counts: { watchlist: state.watchlist.length } });
-    if (p === "/api/v1/tracked") return res({ items: [{ symbol: "BTCUSDT", signalId: null }] });
+    if (p === "/api/v1/tracked") return res({ items: [{ symbol: "RELIANCE", signalId: null }] });
     if (p === "/api/v1/watchlist" && (init.method || "GET") === "GET") return res({ symbols: state.watchlist });
     if (p === "/api/v1/watchlist" && init.method === "PUT") {
       state.watchlist = body.symbols;
@@ -74,13 +74,13 @@ function fakeServer() {
   return { calls, state, fetchImpl };
 }
 
-function setup({ webUrl = ORIGIN } = {}) {
+function setup({ webUrl = ORIGIN, covered } = {}) {
   const server = fakeServer();
   const store = memStore();
   const settings = { webUrl };
   const opened = [];
   let t = 1_000_000;
-  const svc = createAccountService({ fetchImpl: server.fetchImpl, store, getSettings: async () => settings, now: () => t, sleep: async () => {}, openTab: (u) => opened.push(u) });
+  const svc = createAccountService({ fetchImpl: server.fetchImpl, store, getSettings: async () => settings, now: () => t, sleep: async () => {}, openTab: (u) => opened.push(u), covered });
   return { server, store, settings, opened, svc, tick: (ms) => (t += ms) };
 }
 
@@ -109,22 +109,22 @@ section("device-code linking");
   check("device token forgotten once claimed", !store.areas.session[KEYS.linkDevice] && !store.areas.session[KEYS.linkState]);
   const st = await svc.status();
   check("linked status has the account, never the token", st.linked && st.user.email === "trader@example.com" && !JSON.stringify(st).includes(TOKEN));
-  check("first sync merges local stars up (union)", server.state.watchlist.includes("AAPL"));
-  check("tracked pulled from the account", store.areas.local[KEYS.tracked]?.[0]?.symbol === "BTCUSDT");
+  check("first sync merges local stars up (union)", server.state.watchlist.includes("TCS"));
+  check("tracked pulled from the account", store.areas.local[KEYS.tracked]?.[0]?.symbol === "RELIANCE");
   const authCalls = server.calls.filter((c) => c.headers.authorization);
   check("Bearer only ever sent to the web app origin", authCalls.length > 0 && authCalls.every((c) => c.origin === ORIGIN));
   check("no cookies, no redirects followed, no referrer", server.calls.every((c) => c.init.credentials === "omit" && c.init.redirect === "error" && c.init.referrerPolicy === "no-referrer"));
   check("link start/poll carry no Authorization", server.calls.filter((c) => /ext\/link/.test(c.path)).every((c) => !c.headers.authorization));
 
   section("watchlist sync");
-  const add = await svc.setWatch("NVDA", true);
-  check("star → POST /watchlist/NVDA and synced", add.ok && add.synced && server.state.watchlist.includes("NVDA") && server.calls.at(-1).method === "POST");
-  server.state.watchlist.push("ETHUSDT"); // added on the website
-  const del = await svc.setWatch("NVDA", false);
-  check("unstar → DELETE and server list adopted (two-way)", del.ok && !server.state.watchlist.includes("NVDA") && store.areas.local[KEYS.watchlist].includes("ETHUSDT"));
+  const add = await svc.setWatch("SBIN", true);
+  check("star → POST /watchlist/SBIN and synced", add.ok && add.synced && server.state.watchlist.includes("SBIN") && server.calls.at(-1).method === "POST");
+  server.state.watchlist.push("HDFCBANK"); // added on the website
+  const del = await svc.setWatch("SBIN", false);
+  check("unstar → DELETE and server list adopted (two-way)", del.ok && !server.state.watchlist.includes("SBIN") && store.areas.local[KEYS.watchlist].includes("HDFCBANK"));
   server.state.watchFull = true;
   const before = [...store.areas.local[KEYS.watchlist]];
-  const full = await svc.setWatch("TSLA", true);
+  const full = await svc.setWatch("ICICIBANK", true);
   check("server refusal rolls the star back", full.ok === false && /full/.test(full.error) && JSON.stringify(store.areas.local[KEYS.watchlist]) === JSON.stringify(before));
   server.state.watchFull = false;
   check("bad symbol refused before any request", (await svc.setWatch("<x>", true)).ok === false);
@@ -136,13 +136,26 @@ section("device-code linking");
   const n = server.calls.length;
   const moved = await svc.status();
   check("web URL changed → origin mismatch shown", moved.originMismatch === true);
-  const w = await svc.setWatch("AAPL", true);
+  const w = await svc.setWatch("TCS", true);
   check("no token sent after the web URL moved", w.synced === false && server.calls.slice(n).every((c) => !c.headers.authorization));
   const ref = await svc.refresh({ force: true });
   check("refresh refuses on a foreign origin", ref.ok === false && server.calls.slice(n).every((c) => !c.headers.authorization));
   const un1 = await svc.unlink();
   check("unlink on a foreign origin removes locally and says to revoke on the site", un1.ok && un1.revoked === false && /Revoke it/.test(un1.error) && !store.areas.local[KEYS.auth]);
   check("still nothing sent with a token", server.calls.slice(n).every((c) => !c.headers.authorization));
+}
+
+section("old stars");
+for (const [name, covered, sent] of [
+  ["stars for instruments no longer covered aren't sent up", async () => ["TCS", "INFY"], ["TCS", "INFY"]],
+  ["unknown coverage (offline) keeps every star", async () => null, ["TCS", "INFY", "OLD1"]],
+]) {
+  const { server, store, svc } = setup({ covered });
+  store.areas.local[KEYS.watchlist] = ["INFY", "OLD1"];
+  await svc.startLink();
+  server.state.approved = true;
+  await svc.pollOnce();
+  check(name, JSON.stringify(server.state.watchlist) === JSON.stringify(sent) && JSON.stringify(store.areas.local[KEYS.watchlist]) === JSON.stringify(sent), JSON.stringify(server.state.watchlist));
 }
 
 section("unlink & revocation");
@@ -197,7 +210,7 @@ check("pages may send every type", [...PAGE_ONLY_TYPES, ...CONTENT_TYPES].every(
 check("unknown sender may send nothing", !allowedFrom(null, "snapshot"));
 check("linkStart validates", validateMessage({ type: "linkStart" })?.type === "linkStart");
 check("extra keys rejected", validateMessage({ type: "linkStart", token: "x" }) === null && validateMessage({ type: "unlink", url: "https://x" }) === null);
-check("watchSet needs a symbol and boolean", validateMessage({ type: "watchSet", symbol: "BTCUSDT", on: true })?.on === true && validateMessage({ type: "watchSet", symbol: "btc", on: true }) === null && validateMessage({ type: "watchSet", symbol: "BTCUSDT", on: "yes" }) === null);
+check("watchSet needs a symbol and boolean", validateMessage({ type: "watchSet", symbol: "RELIANCE", on: true })?.on === true && validateMessage({ type: "watchSet", symbol: "tcs", on: true }) === null && validateMessage({ type: "watchSet", symbol: "RELIANCE", on: "yes" }) === null);
 check("watchClear validates", validateMessage({ type: "watchClear" })?.type === "watchClear");
 check("universe force must be boolean", validateMessage({ type: "universe", force: "1" }) === null && validateMessage({ type: "universe" })?.force === false);
 check("unknown type rejected", validateMessage({ type: "getToken" }) === null && validateMessage({ type: "__proto__" }) === null);

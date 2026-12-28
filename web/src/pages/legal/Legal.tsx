@@ -221,12 +221,11 @@ function termsSections(): Section[] {
       body: (
         <>
           <p>
-            Market data comes from: a broker market-data feed (India, real-time), Binance public market data (crypto, real-time), Cboe
-            delayed quotes (US, 15-minute delayed), NSE archive files (India history and option data, end of day), ECB reference rates via
-            Frankfurter (FX, daily), SEC EDGAR (US fundamentals) and alternative.me (crypto sentiment). Each price shows how fresh it is.
+            Market data comes from a broker market-data feed (real-time) and NSE archive files (history and option data, end of day). Each price
+            shows how fresh it is.
           </p>
           <p>
-            Several of these sources restrict commercial use. During the beta Tudumm is offered for evaluation, and we are pursuing proper licences
+            Some of these sources restrict commercial use. During the beta Tudumm is offered for evaluation, and we are pursuing proper licences
             before any paid launch. Data is provided as-is; it can be delayed, wrong or missing, and you must not redistribute it. Tudumm never
             fills gaps with made-up numbers: when a source is down, the app says so.
           </p>
@@ -499,7 +498,7 @@ function riskSections(): Section[] {
       title: "Where calls come from: engine v0 and research analysts",
       body: (
         <ul>
-          <li>Most live calls come from engine v0: transparent rules on trend, momentum, order book, options and sentiment, applied to free public data.</li>
+          <li>Most live calls come from engine v0: transparent rules on trend, momentum, options and sentiment, applied to free public data.</li>
           <li>
             Its confidence number is a heuristic score, not a measured probability. It hasn't yet been calibrated against enough closed outcomes, so
             read it as a ranking within Tudumm, not as a chance of winning.
@@ -520,16 +519,10 @@ function riskSections(): Section[] {
           <p>Each price carries a freshness badge. In live beta:</p>
           <ul>
             <li>
-              <b>Crypto</b>: real-time from Binance public data.
+              <b>Real time</b>: during NSE hours, while our live feed is running.
             </li>
             <li>
-              <b>US</b>: 15-minute delayed quotes (Cboe) and daily history.
-            </li>
-            <li>
-              <b>India</b>: end of day, from NSE archive files published after the close. Nothing intraday.
-            </li>
-            <li>
-              <b>FX</b>: daily ECB reference rates (one fixing a day, no intraday high or low).
+              <b>End of day</b>: otherwise, from NSE archive files published after the close.
             </li>
           </ul>
           <p>
@@ -537,23 +530,6 @@ function riskSections(): Section[] {
             price with your broker before you place an order.
           </p>
         </>
-      ),
-    },
-    {
-      id: "proxies",
-      title: "Some instruments are proxies",
-      body: (
-        <ul>
-          <li>
-            <b>Gold (XAUUSD)</b> is tracked through PAXG, a gold-backed token on Binance. It can trade at a premium or discount to spot gold.
-          </li>
-          <li>
-            <b>WTI crude (CL)</b> is tracked through the USO ETF, which holds futures and can drift from the spot or front-month price.
-          </li>
-          <li>
-            <b>ASML</b> uses its NASDAQ listing (ADR, USD), not the Euronext Amsterdam shares.
-          </li>
-        </ul>
       ),
     },
     {
@@ -574,10 +550,9 @@ function riskSections(): Section[] {
       title: "You can lose money",
       body: (
         <ul>
-          <li>Trading involves risk of loss, and leveraged products (futures, options, margin, perpetual swaps) can lose more than your stake.</li>
+          <li>Trading involves risk of loss, and leveraged products (futures, options, margin) can lose more than your stake.</li>
           <li>Stops are not guaranteed: gaps, slippage and fast markets can fill you far beyond a stop.</li>
           <li>The position sizer is arithmetic on your inputs. It doesn't know your broker's margin, lot sizes, fees or taxes.</li>
-          <li>Crypto markets run 24/7 and can move sharply while you're away.</li>
         </ul>
       ),
     },

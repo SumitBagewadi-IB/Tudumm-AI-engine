@@ -1,10 +1,10 @@
 // Broker integration: normalized shapes + the adapter contract (docs/BROKERS-SPEC.md).
 // Phase 1 ships ONE adapter (Zerodha Kite, owner's own account). Phase 2 adds per-user
-// connections and more adapters (Upstox, Angel One, Dhan, Fyers, Alpaca, Bybit, Binance, OANDA)
+// connections and more adapters (Upstox, Angel One, Dhan, Fyers)
 // behind the same interface, the same D1 tables and the same static-IP relay protocol.
 import type { Env } from "../env";
 
-export type MarketId = "IN" | "US" | "EU" | "CRYPTO" | "FX" | "CMDTY";
+export type MarketId = "IN";
 
 /** `broker_connections.user_id` / `order_intents.user_id` value for the owner's own account. */
 export const OWNER = "owner";

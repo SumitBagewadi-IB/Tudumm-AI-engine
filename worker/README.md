@@ -47,8 +47,8 @@ User = { id, email, emailVerified: boolean, displayName: string|null, status: "a
 
 // profile — mirrors web/src/engine/profile.ts (localStorage `tudumm.profile.v1`)
 Profile = { persona: "intraday"|"swing"|"options"|"investor",   // input also accepts the web's "scalper" (=> "intraday")
-            markets: ("IN"|"US"|"EU"|"CRYPTO"|"FX"|"CMDTY")[],  // non-empty
-            capital: number /* >0 */, currency: "INR"|"USD"|"EUR"|"USDT"|"JPY",
+            markets: "IN"[],  // non-empty
+            capital: number /* >0 */, currency: "INR",
             riskPct: number /* 0.1–5 (web allows up to 10: sync clamps, PUT rejects) */,
             onboarded: boolean, updatedAt: string|null }
 // profile is null until the user saves one (=> show onboarding)
@@ -64,7 +64,7 @@ Alert = { id, symbol /* or "*" = any watchlist symbol (signal kinds only) */,
           active: boolean, createdAt, lastTriggeredAt: string|null }
 
 Notification = { id, kind: "price_alert"|"new_signal"|"signal_update"|"support_reply"|"system",
-                 title, body, link /* relative, e.g. "/app/i/BTCUSDT" */, createdAt, readAt: string|null }
+                 title, body, link /* relative, e.g. "/app/i/RELIANCE" */, createdAt, readAt: string|null }
 
 Ticket = { id, userId, email, category: "bug"|"billing"|"signal"|"account"|"grievance"|"other",
            subject, body, status: "open"|"pending"|"resolved"|"closed", createdAt, updatedAt,

@@ -9,8 +9,8 @@ import { REQUIRED_CONSENTS } from "../lib/plans";
 
 export const PERSONAS = ["intraday", "swing", "options", "investor"] as const;
 export type Persona = (typeof PERSONAS)[number];
-export const MARKETS = ["IN", "US", "EU", "CRYPTO", "FX", "CMDTY"] as const;
-export const CURRENCIES = ["INR", "USD", "EUR", "USDT", "JPY"] as const;
+export const MARKETS = ["IN"] as const;
+export const CURRENCIES = ["INR"] as const;
 
 export interface Profile {
   persona: Persona;
@@ -45,7 +45,7 @@ export function mapProfile(r: ProfileRow | null): Profile | null {
   if (!r) return null;
   return {
     persona: r.persona,
-    markets: parseJson<string[]>(r.markets, []),
+    markets: [...MARKETS],
     capital: r.capital,
     currency: r.currency,
     riskPct: r.risk_pct,

@@ -101,7 +101,7 @@
     ".ft{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:9px;letter-spacing:.1em;color:var(--text-3)}",
     ".ft b{color:var(--brand);font-weight:600;border:1px solid rgba(245,184,65,.32);background:var(--brand-dim);border-radius:3px;padding:1px 4px}",
     ".ft{flex-wrap:wrap;row-gap:4px}.ft b.lv2{color:var(--long);border-color:rgba(61,214,140,.32);background:var(--long-dim)}.ft b.lv2.stale{color:var(--brand);border-color:rgba(245,184,65,.32);background:var(--brand-dim)}",
-    ".ft .eng{color:var(--text-2);border:1px dashed var(--line-strong);border-radius:3px;padding:0 4px;cursor:help}.ft .px{color:var(--info)}",
+    ".ft .eng{color:var(--text-2);border:1px dashed var(--line-strong);border-radius:3px;padding:0 4px;cursor:help}",
     ".gone{display:inline-flex;align-items:center;gap:10px;height:34px;padding:0 6px 0 12px;border-radius:8px;background:var(--bg);border:1px solid var(--line-strong);color:var(--text-2);font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.35)}",
     ".gone button{appearance:none;border:0;background:transparent;color:var(--brand);font-weight:600;font-size:12px;padding:6px}",
     ".flash-up{animation:fu .3s ease-out}.flash-down{animation:fd .3s ease-out}",
@@ -336,7 +336,7 @@
 
       if (!s) {
         add(c,
-          el("p", "note", "Tudumm doesn't cover " + str(state.det.ticker, 24) + " yet. Tudumm covers 22 instruments across India, the US, Europe, crypto, FX and commodities."),
+          el("p", "note", "Tudumm doesn't cover " + str(state.det.ticker, 24) + ". It covers NIFTY, BANKNIFTY and selected NSE stocks."),
           actions(null));
         return add(c, footer());
       }
@@ -400,7 +400,6 @@
         if (s.freshnessHelp) fresh.title = str(s.freshnessHelp, 400);
         var when = el("span", "when", s.hasPrice ? str(s.asOfText || "", 24) + (s.stale ? " · stale" : "") : "no price yet");
         add(f, fresh, when);
-        if (s.proxyText) f.appendChild(el("span", "px", str(s.proxyText, 40)));
         add(f, el("span", null, "Beta · not investment advice"));
         return f;
       }

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Instrument, Layer, LayerId, Market, MarketId, Universe, TradeSignal, Style } from "./types";
+import type { Instrument, Layer, LayerId, Universe, TradeSignal, Style } from "./types";
 import { isTrade } from "./types";
 
 /**
@@ -10,15 +10,12 @@ import { isTrade } from "./types";
  * from it subscribe with `useDataset()`.
  */
 
-/** Static labels (not market data). The API sends the same lists. */
-export const MARKETS: Market[] = [
-  { id: "IN", label: "India", flag: "IN" },
-  { id: "US", label: "United States", flag: "US" },
-  { id: "EU", label: "Europe", flag: "EU" },
-  { id: "CRYPTO", label: "Crypto", flag: "CRYPTO" },
-  { id: "FX", label: "Forex", flag: "FX" },
-  { id: "CMDTY", label: "Commodities", flag: "CMDTY" },
-];
+/** Everything Tudumm covers. Saved lists, alerts and room entries for any other symbol are dropped,
+ *  so a new instrument must be added here as well as on the server. */
+const COVERED = new Set(["NIFTY", "BANKNIFTY", "RELIANCE", "HDFCBANK", "TCS", "INFY", "ICICIBANK", "SBIN"]);
+export const isCovered = (symbol: string): boolean => COVERED.has(symbol.toUpperCase());
+
+/** Static labels (not market data). The API sends the same list. */
 export const LAYERS: Layer[] = [
   { id: "price", label: "Price & Structure" },
   { id: "flow", label: "Order Flow" },
@@ -27,11 +24,10 @@ export const LAYERS: Layer[] = [
   { id: "context", label: "Context & Sentiment" },
 ];
 
-export const EMPTY_UNIVERSE: Universe = { meta: null, markets: MARKETS, layers: LAYERS, instruments: [] };
+export const EMPTY_UNIVERSE: Universe = { meta: null, layers: LAYERS, instruments: [] };
 
 export let universe: Universe = EMPTY_UNIVERSE;
 export let instruments: Instrument[] = [];
-export let markets: Market[] = MARKETS;
 export let layers: Layer[] = LAYERS;
 
 let bySymbol = new Map<string, Instrument>();
@@ -57,7 +53,6 @@ const listeners = new Set<() => void>();
 export function setDataset(next: Universe) {
   universe = next;
   instruments = next.instruments;
-  markets = next.markets?.length ? next.markets : MARKETS;
   layers = next.layers?.length ? next.layers : LAYERS;
   index(instruments);
   version++;
@@ -88,24 +83,6 @@ export function resolveAlias(q: string): Instrument | undefined {
   return aliasIndex.get(q.trim().toUpperCase());
 }
 
-export const MARKET_LABEL: Record<MarketId, string> = {
-  IN: "India",
-  US: "United States",
-  EU: "Europe",
-  CRYPTO: "Crypto",
-  FX: "Forex",
-  CMDTY: "Commodities",
-};
-export const MARKET_SHORT: Record<MarketId, string> = {
-  IN: "India",
-  US: "US",
-  EU: "Europe",
-  CRYPTO: "Crypto",
-  FX: "FX",
-  CMDTY: "Commodities",
-};
-export const MARKET_ORDER: MarketId[] = ["IN", "US", "EU", "CRYPTO", "FX", "CMDTY"];
-
 export const LAYER_ORDER: LayerId[] = ["price", "flow", "derivatives", "fundamentals", "context"];
 export const LAYER_SHORT: Record<LayerId, string> = {
   price: "Price",
@@ -128,10 +105,6 @@ export const STYLE_LABEL: Record<Style, string> = {
   positional: "Positional",
   investing: "Investing",
 };
-
-export function instrumentsIn(market: MarketId): Instrument[] {
-  return instruments.filter((i) => i.market === market);
-}
 
 export function entryMid(s: TradeSignal): number {
   return (s.entryLow + s.entryHigh) / 2;

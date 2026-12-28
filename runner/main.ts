@@ -1,4 +1,4 @@
-// Runner jobs: nse-eod | us-daily | fx-backfill | all. Heavy parsing happens here; compact rows go to D1.
+// Runner job: nse-eod. Heavy parsing happens here; compact rows go to D1.
 import { parseArgs } from "./lib/args.ts";
 import type { Args } from "./lib/args.ts";
 import { WranglerDb, emptyBatch, postIngest } from "./lib/sink.ts";
@@ -6,8 +6,6 @@ import type { Batch } from "./lib/sink.ts";
 import { healthStmts, parseJson, pruneCandles, readSnapshotsStmt, upsertCandles, upsertQuotes, upsertSnapshots } from "../worker/src/market/store.ts";
 import { readFlag, runCycle } from "../worker/src/market/service.ts";
 import { nseEod } from "./jobs/nse.ts";
-import { usDaily } from "./jobs/us.ts";
-import { fxBackfill } from "./jobs/fx.ts";
 
 export interface Ctx {
   a: Args;
@@ -19,7 +17,7 @@ export interface Ctx {
   commit(job: string, b: Batch, engineSymbols: string[]): Promise<void>;
 }
 
-const JOBS = ["nse-eod", "us-daily", "fx-backfill", "all"];
+const JOBS = ["nse-eod"];
 
 function makeCtx(a: Args): Ctx {
   const db = a.ingestUrl ? null : new WranglerDb(a);
@@ -90,7 +88,7 @@ export async function main(argv: string[]): Promise<number> {
     return 2;
   }
   if (!JOBS.includes(a.job)) {
-    console.error(`usage: node --experimental-strip-types runner/ingest.ts <${JOBS.join("|")}> [--local|--remote] [--persist-to DIR] [--config PATH] [--ingest-url URL] [--date YYYYMMDD] [--backfill N] [--no-engine] [--dry-run] [--force-sec]`);
+    console.error(`usage: node --experimental-strip-types runner/ingest.ts <${JOBS.join("|")}> [--local|--remote] [--persist-to DIR] [--config PATH] [--ingest-url URL] [--date YYYYMMDD] [--backfill N] [--no-engine] [--dry-run]`);
     return 2;
   }
   const ctx = makeCtx(a);
@@ -101,9 +99,7 @@ export async function main(argv: string[]): Promise<number> {
     await fn(ctx);
     console.log(`  done in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   };
-  if (a.job === "fx-backfill" || a.job === "all") await run("fx-backfill", fxBackfill);
-  if (a.job === "nse-eod" || a.job === "all") await run("nse-eod", nseEod);
-  if (a.job === "us-daily" || a.job === "all") await run("us-daily", usDaily);
+  await run("nse-eod", nseEod);
   return 0;
 }
 

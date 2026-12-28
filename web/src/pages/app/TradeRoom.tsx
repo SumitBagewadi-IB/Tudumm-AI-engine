@@ -147,7 +147,7 @@ function Live({ inst, s, status }: { inst: Instrument; s: TradeSignal; status: L
     <>
       <div className="room__px">
         <LivePrice inst={inst} showChange />
-        <FreshnessBadge inst={inst} compact showProxy={false} />
+        <FreshnessBadge inst={inst} compact />
         {status !== "pending" && <b className={`mono ${r > 0 ? "c-long" : r < 0 ? "c-short" : ""}`}>{fmtR(r)}</b>}
       </div>
       <TradeMap inst={inst} signal={s} status={status} />

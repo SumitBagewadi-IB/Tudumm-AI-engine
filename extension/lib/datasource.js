@@ -8,7 +8,9 @@
 //
 // Universe shape (GET /api/v1/market/universe): meta, markets, layers,
 // instruments[] (price, prevClose, changePct, source, freshness, asOf, stale,
-// hasData, proxyNote, signal{engine:"v0", calibrated:false}), ledger[] (v2).
+// hasData, signal{engine:"v0", calibrated:false}), ledger[] (v2).
+// Tudumm covers Indian markets only: other instruments are dropped. The ledger keeps every
+// entry, with its market, because the hash chain verifies only as a whole.
 
 import { apiOrigin } from "./engine.js";
 
@@ -23,6 +25,7 @@ const MAX_BYTES = 3 * 1024 * 1024;
 /** A universe with fewer priced instruments than this isn't usable: the surfaces say so instead. */
 export const MIN_PRICED = 3;
 const SYMBOL_RE = /^[A-Z0-9]{1,15}$/;
+const MARKET = "IN";
 const MARKET_RE = /^[A-Z]{2,8}$/;
 
 const finite = (v) => typeof v === "number" && Number.isFinite(v);
@@ -74,6 +77,7 @@ export function sanitizeUniverse(raw) {
   const instruments = [];
   for (const r of raw.instruments.slice(0, 400)) {
     if (!r || typeof r !== "object" || typeof r.symbol !== "string" || !SYMBOL_RE.test(r.symbol)) continue;
+    if (r.market !== MARKET) continue;
     if (instruments.some((i) => i.symbol === r.symbol)) continue;
     const decimals = Number.isInteger(r.decimals) && r.decimals >= 0 && r.decimals <= 8 ? r.decimals : 2;
     const aliases = [...new Set((Array.isArray(r.aliases) ? r.aliases : []).filter((a) => typeof a === "string" && a.length <= 40))].slice(0, 30);
@@ -82,21 +86,19 @@ export function sanitizeUniverse(raw) {
       symbol: r.symbol,
       name: str(r.name, 80) || r.symbol,
       exchange: str(r.exchange, 40) || "",
-      market: typeof r.market === "string" && MARKET_RE.test(r.market) ? r.market : "OTHER",
+      market: MARKET,
       assetClass: str(r.assetClass, 16) || "equity",
-      currency: typeof r.currency === "string" && /^[A-Z]{3,4}$/.test(r.currency) ? r.currency : "USD",
+      currency: typeof r.currency === "string" && /^[A-Z]{3,4}$/.test(r.currency) ? r.currency : "INR",
       decimals,
       price,
       prevClose: finite(r.prevClose) && r.prevClose > 0 ? r.prevClose : null,
       changePct: finite(r.changePct) ? r.changePct : null,
       aliases,
       source: str(r.source, 32),
-      dataSymbol: typeof r.dataSymbol === "string" && SYMBOL_RE.test(r.dataSymbol) ? r.dataSymbol : null,
       freshness: str(r.freshness, 24),
       asOf: typeof r.asOf === "string" && Number.isFinite(Date.parse(r.asOf)) ? r.asOf : null,
       stale: r.stale === true,
       hasData: r.hasData === false ? false : price != null,
-      proxyNote: str(r.proxyNote, 400),
       ohlc: r.ohlc !== false,
       live: true,
       engine: str(r.engine, 8) || "v0",
@@ -107,13 +109,13 @@ export function sanitizeUniverse(raw) {
   const withData = instruments.filter((i) => i.price != null).length;
   if (!instruments.length) return { ok: false, reason: "empty", withData };
   if (withData < MIN_PRICED) return { ok: false, reason: "too-few", withData };
-  const markets = Array.isArray(raw.markets) ? raw.markets.filter((m) => m && typeof m.id === "string" && MARKET_RE.test(m.id)).map((m) => ({ id: m.id, label: str(m.label, 40) || m.id })) : [];
+  const markets = Array.isArray(raw.markets) ? raw.markets.filter((m) => m && m.id === MARKET).map((m) => ({ id: m.id, label: str(m.label, 40) || m.id })) : [];
   const layers = Array.isArray(raw.layers) ? raw.layers.filter((l) => l && typeof l.id === "string").map((l) => ({ id: str(l.id, 24), label: str(l.label, 40) || l.id, short: str(l.short, 12) || l.id })) : [];
   const ledger = Array.isArray(raw.ledger)
     ? raw.ledger
         .slice(-500)
         .filter((e) => e && typeof e === "object" && typeof e.hash === "string" && /^[0-9a-f]{64}$/.test(e.hash))
-        .map((e) => ({ seq: e.seq, type: e.type === "close" ? "close" : "issue", signalId: str(e.signalId, 64), symbol: str(e.symbol, 15), direction: str(e.direction, 5), r: finite(e.r) ? e.r : null, outcome: str(e.outcome, 16), at: str(e.at, 40), hash: e.hash, prevHash: str(e.prevHash, 64) }))
+        .map((e) => ({ seq: e.seq, type: e.type === "close" ? "close" : "issue", signalId: str(e.signalId, 64), symbol: str(e.symbol, 15), market: typeof e.market === "string" && MARKET_RE.test(e.market) ? e.market : null, direction: str(e.direction, 5), r: finite(e.r) ? e.r : null, outcome: str(e.outcome, 16), at: str(e.at, 40), hash: e.hash, prevHash: str(e.prevHash, 64) }))
     : [];
   const meta = {
     simulated: false,

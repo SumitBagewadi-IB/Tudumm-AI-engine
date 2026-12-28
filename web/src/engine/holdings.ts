@@ -1,15 +1,12 @@
-// Portfolio arithmetic for the invest room. Pure, so it can be tested without a browser.
-// Totals are kept per currency: converting would hide currency moves inside the result.
+// Portfolio arithmetic for the invest room, in rupees. Pure, so it can be tested without a browser.
 export interface Lot {
   symbol: string;
-  currency: string;
   qty: number;
   buyPrice: number;
   sellPrice: number | null;
   soldOn: string | null;
 }
 export interface Totals {
-  currency: string;
   /** Cost and value of what is still held and has a price. */
   cost: number;
   value: number;
@@ -27,11 +24,10 @@ export function lotGain(l: Lot, price: number | null): { gain: number; pct: numb
   return { gain: (now - l.buyPrice) * l.qty, pct: (now / l.buyPrice - 1) * 100 };
 }
 
-export function totals(lots: Lot[], priceOf: (symbol: string) => number | null): Totals[] {
-  const by = new Map<string, Totals>();
+export function totals(lots: Lot[], priceOf: (symbol: string) => number | null): Totals {
+  const t = { cost: 0, value: 0, realised: 0, unpriced: 0 };
   for (const l of lots) {
     const price = priceOf(l.symbol);
-    const t = by.get(l.currency) ?? { currency: l.currency, cost: 0, value: 0, gain: 0, gainPct: null, realised: 0, unpriced: 0 };
     const g = lotGain(l, price);
     if (l.soldOn) t.realised += g?.gain ?? 0;
     else if (!g || price === null) t.unpriced++;
@@ -39,7 +35,6 @@ export function totals(lots: Lot[], priceOf: (symbol: string) => number | null):
       t.cost += l.qty * l.buyPrice;
       t.value += l.qty * price;
     }
-    by.set(l.currency, t);
   }
-  return [...by.values()].map((t) => ({ ...t, gain: t.value - t.cost, gainPct: t.cost > 0 ? (t.value / t.cost - 1) * 100 : null }));
+  return { ...t, gain: t.value - t.cost, gainPct: t.cost > 0 ? (t.value / t.cost - 1) * 100 : null };
 }

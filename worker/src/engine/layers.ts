@@ -5,16 +5,13 @@ import type {
   Candle,
   ChainSummaryInput,
   ContextInput,
-  DepthInput,
   FundamentalsInput,
   FuturesBuildUpInput,
   IndicatorSnapshot,
   LayerResult,
-  PerpInput,
   BuildUpClass,
 } from "./types";
 import { atr, donchian, ema, macd, rsi, supertrend, upVolumeShare, volumeRatio } from "./indicators";
-import { bookImbalance } from "./orderbook";
 import { BUILDUP_LABEL } from "./options";
 import { clamp, fmt, pct } from "./util";
 
@@ -118,49 +115,6 @@ export function scorePrice(bars: readonly Candle[], s: Series, d: 1 | -1, decima
 }
 
 /* ---------------- order flow ---------------- */
-export function scoreFlowBook(bars: readonly Candle[], depth: DepthInput | null | undefined, d: 1 | -1): LayerResult {
-  let sc = 0;
-  const parts: string[] = [];
-  let have = false;
-  if (depth) {
-    const im = bookImbalance(depth.bids, depth.asks, 1);
-    if (im && im.ratio !== null) {
-      have = true;
-      sc += clamp(im.imbalance * d * 80, -40, 40);
-      parts.push(
-        im.ratio >= 1
-          ? `${depth.venue} bids ${im.ratio.toFixed(2)}× asks within 1% of mid`
-          : `${depth.venue} asks ${(1 / im.ratio).toFixed(2)}× bids within 1% of mid`,
-      );
-    }
-  }
-  const n = Math.min(6, bars.length);
-  if (n >= 3 && bars.slice(-n).every((b) => b.tb !== undefined)) {
-    let tb = 0;
-    let v = 0;
-    for (const b of bars.slice(-n)) {
-      tb += b.tb as number;
-      v += b.v;
-    }
-    if (v > 0) {
-      have = true;
-      const share = tb / v;
-      sc += clamp((share - 0.5) * d * 400, -30, 30);
-      parts.push(`taker buys ${(share * 100).toFixed(0)}% of volume over ${n} bars`);
-    }
-  }
-  const vr = volumeRatio(bars, 5, 20);
-  if (vr !== null && bars.length > 6) {
-    const move = (bars[bars.length - 1] as Candle).c - (bars[bars.length - 6] as Candle).c;
-    if (vr > 1.2) {
-      sc += Math.sign(move) === d ? 15 : -15;
-      parts.push(`volume ${vr.toFixed(1)}× its 20-bar average`);
-    }
-  }
-  if (!have) return { score: null, note: "Order book and taker-volume data are unavailable right now." };
-  return { score: Math.round(clamp(sc, -100, 100)), note: cap(parts.join("; ")) + "." };
-}
-
 export function scoreFlowVolume(bars: readonly Candle[], d: 1 | -1, label: string): LayerResult {
   const share = upVolumeShare(bars, 10);
   if (share === null) return { score: null, note: "No volume data for this instrument." };
@@ -190,42 +144,10 @@ export function scoreFlowVolume(bars: readonly Candle[], d: 1 | -1, label: strin
 }
 
 /* ---------------- derivatives ---------------- */
-/** Funding (fraction per interval) read toward direction d: [score delta, words]. */
-export function fundingRead(f: number, d: 1 | -1): [number, string] {
-  if (d > 0) {
-    if (f > 0.0003) return [-25, "running hot: longs are crowded"];
-    if (f < 0) return [20, "negative: shorts are paying"];
-    if (f <= 0.0001) return [10, "neutral, leverage not crowded"];
-    return [0, "mildly positive"];
-  }
-  if (f < -0.0003) return [-25, "deeply negative: shorts are crowded"];
-  if (f > 0.0002) return [20, "positive: longs are paying to stay in"];
-  if (Math.abs(f) <= 0.0001) return [5, "neutral"];
-  return [0, f > 0 ? "mildly positive" : "mildly negative"];
-}
-
 function buildUpScore(c: BuildUpClass, d: 1 | -1): number {
   const long: Record<BuildUpClass, number> = { long_buildup: 35, short_covering: 15, short_buildup: -35, long_unwinding: -15, flat: 0 };
   const short: Record<BuildUpClass, number> = { short_buildup: 35, long_unwinding: 15, long_buildup: -35, short_covering: -15, flat: 0 };
   return d > 0 ? long[c] : short[c];
-}
-
-export function scorePerp(perp: PerpInput | null | undefined, d: 1 | -1, cls: BuildUpClass | null): LayerResult {
-  if (!perp || (perp.fundingRate === null && perp.oiChange24hPct === null)) return { score: null, note: "Perpetual funding and open interest are unavailable from Binance and Bybit right now." };
-  let sc = 0;
-  const parts: string[] = [];
-  const f = perp.fundingRate;
-  if (f !== null) {
-    const fp = f * 100;
-    const [delta, w] = fundingRead(f, d);
-    sc += delta;
-    parts.push(`funding ${w} at ${fp.toFixed(4)}%/${perp.fundingIntervalHours}h`);
-  }
-  if (cls && perp.oiChange24hPct !== null && perp.priceChange24hPct !== null) {
-    sc += buildUpScore(cls, d) * (30 / 35);
-    parts.push(`perp OI ${pct(perp.oiChange24hPct)} with price ${pct(perp.priceChange24hPct)} in 24h (${BUILDUP_LABEL[cls].toLowerCase()})`);
-  }
-  return { score: Math.round(clamp(sc, -100, 100)), note: cap(parts.join("; ")) + ` (${perp.venue}).` };
 }
 
 export function scoreChain(
@@ -245,29 +167,15 @@ export function scoreChain(
   }
   if (chain) {
     if (chain.pcr !== null) {
-      if (chain.convention === "india") {
-        // NSE convention: option WRITERS dominate, so a high put/call OI means put writing = support.
-        sc += clamp((chain.pcr - 1) * 50, -25, 25) * d;
-      } else {
-        // US convention: more call OI than put OI reads as bullish positioning.
-        sc += clamp((0.9 - chain.pcr) * 40, -20, 20) * d;
-      }
+      // NSE convention: option WRITERS dominate, so a high put/call OI means put writing = support.
+      sc += clamp((chain.pcr - 1) * 50, -25, 25) * d;
       parts.push(`PCR ${chain.pcr.toFixed(2)}`);
-    }
-    if (chain.convention === "us" && chain.pcrVolume !== null) {
-      sc += clamp((0.9 - chain.pcrVolume) * 40, -20, 20) * d;
-      parts.push(`volume P/C ${chain.pcrVolume.toFixed(2)}`);
-    }
-    if (chain.convention === "us" && chain.skew !== null) {
-      sc += clamp((4 - chain.skew) * 3, -15, 15) * d;
-      parts.push(`put skew ${chain.skew.toFixed(1)} vol pts`);
     }
     if (chain.callDOI !== null && chain.putDOI !== null) {
       const tot = Math.abs(chain.callDOI) + Math.abs(chain.putDOI);
       if (tot > 0) {
-        // Writers add OI at the side they think won't be reached: put adds = support (India); for the US
-        // we read it as positioning (call adds = bullish). Same sign either way for v0.
-        const x = chain.convention === "india" ? (chain.putDOI - chain.callDOI) / tot : (chain.callDOI - chain.putDOI) / tot;
+        // Writers add OI at the side they think won't be reached: put adds = support.
+        const x = (chain.putDOI - chain.callDOI) / tot;
         sc += clamp(x * 20, -20, 20) * d;
       }
     }
@@ -282,6 +190,9 @@ export function scoreChain(
       else if (d < 0 && chain.callWall !== null) parts.push(`biggest call wall ${fmt(chain.callWall, decimals)}`);
     }
   }
+  // an empty chain is missing data, not a neutral reading
+  if (!parts.length && sc === 0) return { score: null, note: "The option chain has no usable open interest yet." };
+  if (!parts.length) parts.push("option writers added open interest on one side");
   return { score: Math.round(clamp(sc, -100, 100)), note: cap(parts.join("; ")) + (chain ? ` (expiry ${chain.expiry}).` : ".") };
 }
 
@@ -326,13 +237,6 @@ export function scoreContext(c: ContextInput | null | undefined, d: 1 | -1): Lay
   let rawLong = 0;
   const parts: string[] = [];
   let have = false;
-  if (c.fearGreed) {
-    have = true;
-    const v = c.fearGreed.value;
-    // v0 reads Fear & Greed as CONTRARIAN: fear supports longs, greed supports shorts.
-    rawLong += clamp((50 - v) * 0.8, -30, 30);
-    parts.push(`Crypto Fear & Greed ${v}${c.fearGreed.prev !== null ? ` (yesterday ${c.fearGreed.prev})` : ""}`);
-  }
   if (c.vix) {
     have = true;
     const v = c.vix.value;
@@ -351,12 +255,6 @@ export function scoreContext(c: ContextInput | null | undefined, d: 1 | -1): Lay
     const dn = !c.benchmark.aboveEma200 && !c.benchmark.ema50Rising;
     rawLong += up ? 15 : dn ? -15 : 0;
     parts.push(`${c.benchmark.symbol} ${up ? "in an uptrend" : dn ? "in a downtrend" : "mixed"} (${c.benchmark.aboveEma200 ? "above" : "below"} its 200-EMA)`);
-  }
-  if (c.usdTrend) {
-    have = true;
-    const ch = c.usdTrend.eurusdChange20dPct;
-    rawLong += clamp(ch * 20, -30, 30); // EURUSD up = USD weaker = supportive for gold
-    parts.push(`USD ${ch >= 0 ? "weaker" : "stronger"} vs EUR over 20 sessions (EURUSD ${pct(ch)})`);
   }
   if (!have) return { score: null, note: "No free sentiment or macro input for this instrument yet." };
   return { score: Math.round(clamp(rawLong * d, -100, 100)), note: cap(parts.join("; ")) + "." };

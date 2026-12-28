@@ -15,6 +15,7 @@ import type {
   Ticket,
   User,
 } from "./types";
+import { isCovered } from "../engine/universe";
 
 const enc = encodeURIComponent;
 
@@ -83,7 +84,11 @@ export const consentApi = {
 };
 
 export const alertsApi = {
-  list: () => api<{ items: Alert[]; limit: number }>("/api/v1/alerts"),
+  /** Alerts on symbols Tudumm no longer covers can never fire, so they're left out. "*" is the whole watchlist. */
+  async list() {
+    const r = await api<{ items: Alert[]; limit: number }>("/api/v1/alerts");
+    return { ...r, items: r.items.filter((a) => a.symbol === "*" || isCovered(a.symbol)) };
+  },
   create: (a: { symbol: string; kind: Alert["kind"]; threshold?: number; oneShot?: boolean }) => api<{ alert: Alert }>("/api/v1/alerts", { body: a }),
   patch: (id: string, patch: { active?: boolean; threshold?: number }) => api<{ alert: Alert }>(`/api/v1/alerts/${enc(id)}`, { method: "PATCH", body: patch }),
   remove: (id: string) => api<{ ok: boolean }>(`/api/v1/alerts/${enc(id)}`, { method: "DELETE" }),

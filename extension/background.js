@@ -3,20 +3,17 @@
 //   (60 s cache, also kept in chrome.storage.session so a restarted worker doesn't
 //   refetch). There is no fallback data: when the API can't be reached the
 //   surfaces show "Can't reach Tudumm — retrying".
-// - Answers the content-script chip (detect / snapshot) from that data; crypto and
-//   the PAXG gold proxy get fresh Binance prices while a chip is open.
+// - Answers the content-script chip (detect / snapshot) from that data.
 // - Owns the Tudumm account link (device-code flow) and the token. The token sits
 //   in chrome.storage.local and is only ever sent to the configured web app origin.
 // - Remembers per-tab detections (chrome.storage.session) so the side panel can
 //   follow the active tab, and opens the side panel / terminal on request.
-import { createEngine, mergeSettings, terminalUrl, apiOrigin, binanceStreamPair, siteFor } from "./lib/engine.js";
+import { createEngine, mergeSettings, terminalUrl, apiOrigin, siteFor } from "./lib/engine.js";
 import { validateMessage, handleDetect, handleSnapshot, senderKind, allowedFrom } from "./lib/protocol.js";
 import { createUniverseSource } from "./lib/datasource.js";
 import { createAccountService, KEYS } from "./lib/account.js";
 
 const EXT_BASE = chrome.runtime.getURL("");
-const BINANCE_REST = "https://data-api.binance.vision/api/v3/ticker/price?symbol=";
-const BINANCE_REFRESH_MS = 2500;
 
 // Defense in depth: keep chrome.storage.local (it holds the account token) out of
 // reach of content scripts, where Chrome supports restricting it.
@@ -56,7 +53,6 @@ const source = createUniverseSource({
 
 let current = null; // { key, engine|null, payload }   engine is null while offline
 let building = null;
-const binanceAt = new Map();
 
 async function getData() {
   if (building) return building;
@@ -70,40 +66,11 @@ async function getData() {
     if (!current || current.key !== key) {
       const prev = current;
       const engine = createEngine(payload.universe, { loadedAt: prev && prev.engine ? prev.engine.loadedAt : Date.now() });
-      // Keep Binance prices fetched since this universe was built.
-      if (prev && prev.engine) {
-        for (const inst of prev.engine.instruments) {
-          const q = prev.engine.quote(inst.symbol);
-          if (q.price != null && q.at) engine.setQuote(inst.symbol, { price: q.price, at: q.at, source: inst.source });
-        }
-      }
       current = { key, engine, payload };
     }
     return current;
   })().finally(() => (building = null));
   return building;
-}
-
-/**
- * Live mode: refresh a crypto (or PAXG gold proxy) price from Binance's public market
- * data while a chip shows it (stale-while-revalidate, at most every 2.5 s per symbol).
- * The service worker sleeps when idle, so it polls REST on demand instead of holding
- * a stream open; pages (popup, side panel) use the WebSocket stream (lib/ticks.js).
- */
-function refreshBinance(engine, symbol) {
-  const inst = engine.get(symbol);
-  const pair = engine.live && inst ? binanceStreamPair(inst) : null;
-  if (!pair) return;
-  const last = binanceAt.get(symbol) || 0;
-  if (Date.now() - last < BINANCE_REFRESH_MS) return;
-  binanceAt.set(symbol, Date.now());
-  fetch(BINANCE_REST + pair, { credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(4000) })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((d) => {
-      const price = d && Number(d.price);
-      if (Number.isFinite(price) && price > 0) engine.setQuote(symbol, { price, at: Date.now(), source: "binance" });
-    })
-    .catch(() => {});
 }
 
 // ---------------------------------------------------------------- account --
@@ -113,6 +80,10 @@ const account = createAccountService({
   store,
   getSettings,
   openTab: (url) => chrome.tabs.create({ url }),
+  covered: async () => {
+    const { engine } = await getData();
+    return engine ? engine.instruments.map((i) => i.symbol) : null;
+  },
 });
 
 // A restarted worker resumes an in-flight link.
@@ -209,7 +180,6 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
             return site ? { ok: true, offline: true, site: site.key, siteLabel: site.label, reasonText: payload.reasonText || null, retryInMs: payload.retryInMs || 15000 } : { ok: true, detection: null, snapshot: null };
           }
           const res = handleDetect(engine, msg);
-          if (res.detection && res.detection.symbol) refreshBinance(engine, res.detection.symbol);
           const key = `tab:${tab.id}`;
           const st = res.detection ? chrome.storage.session.set({ [key]: { ...res.detection, tabId: tab.id, at: Date.now() } }) : chrome.storage.session.remove(key);
           st.catch(() => {});
@@ -223,7 +193,6 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
       return reply(
         getData().then(({ engine, payload }) => {
           if (!engine) return { ok: false, offline: true, reasonText: payload.reasonText || null };
-          refreshBinance(engine, msg.symbol);
           return handleSnapshot(engine, msg);
         }),
         sendResponse,

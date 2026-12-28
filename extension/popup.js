@@ -1,6 +1,5 @@
 // Popup: "On this page" SignalCard, alias search, top live signals, detail view.
-// Data: the live universe (with Binance ticks for crypto + the PAXG gold proxy)
-// from lib/live.js; when it can't load, an explicit offline state with a retry.
+// Data: the live universe from lib/live.js; when it can't load, an explicit offline state with a retry.
 import { createDataSession } from "./lib/live.js";
 import * as P from "./lib/platform.js";
 import * as UI from "./lib/ui.js";
@@ -61,7 +60,7 @@ function detectFor(p) {
   if (p.symbol) return { site: "preview", siteLabel: "Preview page", symbol: null, ticker: p.symbol, via: "preview" };
   const d = p.url ? engine.detect(p.url, p.title) : null;
   if (d && d.site) return d;
-  if (p.stored && p.stored.site) return p.stored;
+  if (p.stored && p.stored.site && (!p.stored.symbol || engine.get(p.stored.symbol))) return p.stored;
   return d;
 }
 
@@ -136,7 +135,7 @@ function hereSection(list, animate) {
       head,
       UI.emptyState({
         title: `${d.ticker} isn't covered yet`,
-        body: `Tudumm covers ${engine.instruments.length} instruments across India, the US, Europe, crypto, FX and commodities. Search below to see what is.`,
+        body: `Tudumm covers NIFTY, BANKNIFTY and selected NSE stocks. Search below to see all ${engine.instruments.length}.`,
         actions: [UI.button("Search covered instruments", { small: true, onClick: () => focusSearch() })],
       }),
     );
@@ -209,7 +208,7 @@ function searchSection() {
         input.focus();
       },
     }, q);
-  return h("section", { class: "search-wrap" }, h("div", { class: "search" }, UI.iconSearch(), input, clear), h("p", { class: "search-hint" }, "Try ", tryBtn("RELIANCE.NS"), " ", tryBtn("BTC-USD"), " ", tryBtn("^NSEI"), " or ", tryBtn("gold"), "."));
+  return h("section", { class: "search-wrap" }, h("div", { class: "search" }, UI.iconSearch(), input, clear), h("p", { class: "search-hint" }, "Try ", tryBtn("RELIANCE.NS"), " ", tryBtn("SBIN"), " ", tryBtn("^NSEI"), " or ", tryBtn("Infosys"), "."));
 }
 
 function topSection(list, revealed = []) {
@@ -257,7 +256,7 @@ function resultsSection(list) {
     h("div", { class: "section-head" }, h("span", { class: "eyebrow" }, `Results for “${query}”`), h("span", { class: "eyebrow-aux mono" }, `${res.length} found`)),
     res.length
       ? h("div", { class: "rows" }, rows)
-      : UI.emptyState({ icon: false, title: "No match", body: `Nothing matches “${query}”. Tudumm covers ${engine.instruments.length} instruments: try a ticker, a name, or an alias such as RELIANCE.NS or EURUSD=X.` }),
+      : UI.emptyState({ icon: false, title: "No match", body: `Nothing matches “${query}”. Tudumm covers ${engine.instruments.length} instruments: try a ticker, a name, or an alias such as RELIANCE.NS or ^NSEI.` }),
   );
 }
 
@@ -298,7 +297,7 @@ function renderDetail() {
       "div",
       { class: "detail-bar" },
       h("button", { type: "button", class: "btn btn--ghost btn--sm", onclick: backHome, "aria-label": "Back to overview" }, UI.iconBack(), "Back"),
-      h("span", { class: "eyebrow" }, `${inst.exchange} · ${inst.market}`),
+      h("span", { class: "eyebrow" }, inst.exchange),
     ),
     card.el,
     UI.layerBreakdown(engine, sym),

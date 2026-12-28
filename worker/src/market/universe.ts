@@ -1,4 +1,4 @@
-// GET /api/v1/market/universe — the seed.json shape with live data.
+// GET /api/v1/market/universe — every instrument, its current call and the ledger.
 import type { EngineView } from "../engine/types";
 import { GENESIS_HASH } from "../engine/ledger";
 import { INSTRUMENTS, LAYERS, MARKETS, nseSessionOpen, servedFreshness } from "./instruments";
@@ -7,7 +7,7 @@ import type { MarketDb, Row } from "./store";
 import { ledgerHeadStmt, parseJson, stmt } from "./store";
 import type { SignalRow } from "./service";
 
-const STALE_SEC: Record<string, number> = { realtime: 1800, "delayed-15m": 4 * 86400, eod: 6 * 86400, "daily-ref": 6 * 86400 };
+const STALE_SEC: Record<string, number> = { realtime: 1800, eod: 6 * 86400 };
 
 /** Realtime India quotes are stale after 2 min without a push during the NSE session; outside it, the
  *  last session's close stays valid over weekends and short holidays. */
@@ -178,9 +178,8 @@ export async function buildUniverse(db: MarketDb, now = Date.now()) {
       prevClose: qr && qr.prev_close !== null ? Number(qr.prev_close) : null,
       aliases: i.aliases,
       changePct: qr && qr.change_pct !== null ? Number(qr.change_pct) : null,
-      // The venue that actually served the latest quote (e.g. Bybit when Binance refuses our egress).
       source: qr && qr.source ? String(qr.source) : i.source,
-      proxyNote: qr && String(qr.source) === "bybit" && i.symbol === "XAUUSD" ? "XAUT (Tether Gold) on Bybit — tokenized gold used as a proxy for spot gold" : i.proxyNote,
+      proxyNote: i.proxyNote,
       freshness,
       asOf,
       stale,
@@ -201,7 +200,7 @@ export async function buildUniverse(db: MarketDb, now = Date.now()) {
       live: true,
       engine: "v0",
       calibrated: false,
-      note: "Live market data from free public sources (realtime, 15-min delayed, end-of-day or daily reference, as marked per instrument). Engine v0 is rule-based and its confidence is uncalibrated. Not investment advice.",
+      note: "Indian market data (realtime or end-of-day, as marked per instrument). Engine v0 is rule-based and its confidence is uncalibrated. Not investment advice.",
       generatedFor: iso.slice(0, 10),
       generatedAt: iso,
       ledgerVersion: 2,

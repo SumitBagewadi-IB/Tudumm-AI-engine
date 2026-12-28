@@ -431,7 +431,6 @@
 .fresh.is-stale { color: var(--brand); border-color: rgba(245,184,65,.32); }
 .fresh-when { letter-spacing: .02em; text-transform: none; margin-left: .45em; }
 .fresh-stale { margin-left: .45em; }
-.fresh.proxy { color: var(--info); border-color: rgba(127,167,255,.3); }
 
 .row-pline { display: inline-flex; align-items: center; gap: 5px; }
 .row-fresh { font-size: 8.5px; letter-spacing: .08em; color: var(--text-3); border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; line-height: 13px; }

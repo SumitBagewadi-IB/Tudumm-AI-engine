@@ -3,7 +3,7 @@
 export const LAYERS = [
   { id: "price", label: "Price & structure", hint: "Trend, levels, breakout or pullback, volume at price" },
   { id: "flow", label: "Order flow", hint: "Delivery, volume, bids and offers, block deals" },
-  { id: "derivatives", label: "Derivatives", hint: "OI build-up, PCR, option walls, IV, funding" },
+  { id: "derivatives", label: "Derivatives", hint: "OI build-up, PCR, option walls, IV" },
   { id: "fundamentals", label: "Fundamentals", hint: "Earnings, valuation, sector and company news" },
   { id: "context", label: "Context & sentiment", hint: "Macro, index trend, VIX, event risk" },
 ] as const;

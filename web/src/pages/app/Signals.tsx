@@ -2,19 +2,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, RotateCcw, SlidersHorizontal, X } from "lucide-react";
 import { SignalCard, regimeLabel } from "../../components/SignalCard";
-import { EmptyState, SessionDot, Switch } from "../../components/ui";
+import { EmptyState, Switch } from "../../components/ui";
 import { useDocumentTitle } from "../../components/hooks";
-import { instruments, MARKET_ORDER, MARKET_SHORT, STYLE_LABEL, getInstrument, instrumentsIn, riskPerUnit, useDataset } from "../../engine/universe";
+import { instruments, STYLE_LABEL, getInstrument, riskPerUnit, useDataset } from "../../engine/universe";
 import { useData } from "../../components/DataProvider";
 import { FreshnessBadge, LiveUnavailable, NAState, fmtAsOf, sitOutLabel } from "../../components/badges";
 import { LivePrice } from "../../components/signal";
 import { marketApi } from "../../api/market";
 import { useApi } from "../../api/useApi";
 import { track } from "../../api/events";
-import type { Instrument, LiveStatus, MarketId, Regime, Style } from "../../engine/types";
+import type { Instrument, LiveStatus, Style } from "../../engine/types";
 import { isTrade } from "../../engine/types";
 import { issuedAtMs, useNow, useStatuses, useTick } from "../../engine/live";
-import { marketSession } from "../../engine/sessions";
 import { PERSONA_BY_ID, trackingStore, toggleIn, useProfile, useStore, watchlistStore } from "../../engine/profile";
 import { fmtMoney, fmtPrice, fmtSignedPct } from "../../engine/format";
 
@@ -30,12 +29,8 @@ export function Signals() {
   const data = useData();
   const profile = useProfile();
   const statuses = useStatuses();
-  const defaults = useMemo(
-    () => ({ markets: profile.markets, styles: PERSONA_BY_ID[profile.persona].styles }),
-    [profile.markets, profile.persona],
-  );
-  const [markets, setMarkets] = useState<MarketId[]>(defaults.markets);
-  const [styles, setStyles] = useState<Style[]>(defaults.styles);
+  const defaultStyles = PERSONA_BY_ID[profile.persona].styles;
+  const [styles, setStyles] = useState<Style[]>(defaultStyles);
   const [dir, setDir] = useState<DirF>("all");
   const [status, setStatus] = useState<StatusF>("all");
   const [sort, setSort] = useState<Sort>("confidence");
@@ -43,10 +38,7 @@ export function Signals() {
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   // profile edits (onboarding, persona chips) reset the defaults
-  useEffect(() => {
-    setMarkets(defaults.markets);
-    setStyles(defaults.styles);
-  }, [defaults]);
+  useEffect(() => setStyles(defaultStyles), [defaultStyles]);
 
   // filter_change (debounced; skip the initial render)
   const firstFilter = useRef(true);
@@ -56,16 +48,15 @@ export function Signals() {
       return;
     }
     const t = window.setTimeout(
-      () => track("filter_change", { markets: markets.join(","), styles: styles.join(","), dir, status, sort, showSit, live: true }),
+      () => track("filter_change", { styles: styles.join(","), dir, status, sort, showSit, live: true }),
       800,
     );
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [markets, styles, dir, status, sort, showSit]);
+  }, [styles, dir, status, sort, showSit]);
 
   const resetFilters = () => {
-    setMarkets(defaults.markets);
-    setStyles(defaults.styles);
+    setStyles(defaultStyles);
     setDir("all");
     setStatus("all");
     setSort("confidence");
@@ -76,14 +67,11 @@ export function Signals() {
     status === "all" &&
     sort === "confidence" &&
     showSit &&
-    markets.length === defaults.markets.length &&
-    markets.every((m) => defaults.markets.includes(m)) &&
-    styles.length === defaults.styles.length &&
-    styles.every((s) => defaults.styles.includes(s));
+    styles.length === defaultStyles.length &&
+    styles.every((s) => defaultStyles.includes(s));
 
   const list = useMemo(() => {
     const out = instruments.filter((inst) => {
-      if (!markets.includes(inst.market)) return false;
       const st = statuses[inst.symbol];
       const s = inst.signal;
       if (st === "sit_out" || !isTrade(s)) return showSit && status === "all";
@@ -104,9 +92,8 @@ export function Signals() {
     });
     return out;
     // ds: re-run when a live poll swaps the dataset
-  }, [markets, styles, dir, status, sort, showSit, statuses, ds]);
+  }, [styles, dir, status, sort, showSit, statuses, ds]);
 
-  const toggleMarket = (m: MarketId) => setMarkets((l) => (l.includes(m) ? l.filter((x) => x !== m) : [...l, m]));
   const toggleStyle = (s: Style) => setStyles((l) => (l.includes(s) ? l.filter((x) => x !== s) : [...l, s]));
   const live_ = instruments.filter((i) => ["active", "pending", "t1_hit"].includes(statuses[i.symbol])).length;
 
@@ -144,12 +131,6 @@ export function Signals() {
           </p>
         </header>
 
-        <RegimeStrip
-          statuses={statuses}
-          selected={markets}
-          onPick={(m) => setMarkets((l) => (l.length === 1 && l[0] === m ? [...MARKET_ORDER] : [m]))}
-        />
-
         <WatchStrip />
 
         <button
@@ -164,16 +145,6 @@ export function Signals() {
           <span className="mono t3">{filtersOpen ? "hide" : "show"}</span>
         </button>
         <div className={`filters ${filtersOpen ? "is-open" : ""}`} role="group" aria-label="Filters" id="feed-filters">
-          <div className="filters__row">
-            <span className="filters__lab eyebrow">Market</span>
-            <div className="filters__chips">
-              {MARKET_ORDER.map((m) => (
-                <button key={m} type="button" className="fchip" aria-pressed={markets.includes(m)} onClick={() => toggleMarket(m)}>
-                  {MARKET_SHORT[m]} <span className="count">{instrumentsIn(m).length}</span>
-                </button>
-              ))}
-            </div>
-          </div>
           <div className="filters__row">
             <span className="filters__lab eyebrow">Style</span>
             <div className="filters__chips">
@@ -233,9 +204,7 @@ export function Signals() {
               </button>
             }
           >
-            {markets.length === 0
-              ? "Select at least one market."
-              : "Calls only appear when a clear setup forms, so narrow filters can come up empty."}
+            Calls only appear when a clear setup forms, so narrow filters can come up empty.
           </EmptyState>
         ) : (
           <FeedSections list={list} statuses={statuses} />
@@ -294,7 +263,7 @@ function FeedSections({ list, statuses }: { list: Instrument[]; statuses: Record
                     <span className="chip">{sitOutLabel(inst.signal.sitOutReason) ?? regimeLabel(inst.signal.regime)}</span>
                   </span>
                   <span className="sitrow__fresh">
-                    <FreshnessBadge inst={inst} compact showProxy={false} />
+                    <FreshnessBadge inst={inst} compact />
                   </span>
                 </Link>
               </li>
@@ -303,60 +272,6 @@ function FeedSections({ list, statuses }: { list: Instrument[]; statuses: Record
         </section>
       )}
     </>
-  );
-}
-
-/* ---------- regime strip ---------- */
-export function marketRegime(m: MarketId): Regime | "mixed" {
-  const insts = instrumentsIn(m);
-  if (!insts.length) return "unknown";
-  const counts = new Map<Regime, number>();
-  for (const i of insts) counts.set(i.signal.regime, (counts.get(i.signal.regime) ?? 0) + 1);
-  const [top, n] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
-  return n > insts.length / 2 ? top : "mixed";
-}
-
-function RegimeStrip({
-  statuses,
-  selected,
-  onPick,
-}: {
-  statuses: Record<string, LiveStatus>;
-  selected: MarketId[];
-  onPick: (m: MarketId) => void;
-}) {
-  const now = useNow(30_000);
-  return (
-    <div className="regimes" role="list" aria-label="Market regimes">
-      {MARKET_ORDER.map((m) => {
-        const insts = instrumentsIn(m);
-        const liveN = insts.filter((i) => ["active", "pending", "t1_hit"].includes(statuses[i.symbol])).length;
-        const sit = insts.filter((i) => statuses[i.symbol] === "sit_out").length;
-        const ses = marketSession(m, now);
-        const on = selected.includes(m);
-        return (
-          <button
-            key={m}
-            role="listitem"
-            type="button"
-            className={`regime ${on ? "is-on" : ""}`}
-            onClick={() => onPick(m)}
-            title={`${ses.label} ${ses.status}. Click to show only ${MARKET_SHORT[m]}; click again for all markets.`}
-          >
-            <span className="regime__top">
-              <b>{MARKET_SHORT[m]}</b>
-              <span className="regime__ses">
-                <SessionDot state={ses.state} /> {ses.status}
-              </span>
-            </span>
-            <span className="regime__reg">{insts.length ? regimeLabel(marketRegime(m)) : "No data yet"}</span>
-            <span className="regime__n mono">
-              {insts.length ? `${liveN} live · ${sit} sitting out` : "awaiting source"}
-            </span>
-          </button>
-        );
-      })}
-    </div>
   );
 }
 
@@ -447,12 +362,12 @@ function YourRisk() {
         <dl className="risk__grid mono">
           <div>
             <dt>Capital</dt>
-            <dd>{fmtMoney(profile.capital, profile.currency)}</dd>
+            <dd>{fmtMoney(profile.capital)}</dd>
           </div>
           <div>
             <dt>Risk / trade</dt>
             <dd>
-              {profile.riskPct}% · {fmtMoney(perTrade, profile.currency)}
+              {profile.riskPct}% · {fmtMoney(perTrade)}
             </dd>
           </div>
           <div>
@@ -462,7 +377,7 @@ function YourRisk() {
         </dl>
         <div className="risk__total">
           <span className="eyebrow">Total open risk</span>
-          <span className="risk__num mono">{fmtMoney(total, profile.currency)}</span>
+          <span className="risk__num mono">{fmtMoney(total)}</span>
           <span className="risk__bar" aria-hidden="true">
             <i style={{ width: `${Math.min(100, pctOfCap * 10)}%` }} className={pctOfCap > 6 ? "is-hot" : ""} />
           </span>
@@ -483,7 +398,7 @@ function YourRisk() {
                 </Link>
                 <span className="t3">
                   {status === "active"
-                    ? fmtMoney(perTrade, profile.currency)
+                    ? fmtMoney(perTrade)
                     : status === "t1_hit"
                       ? "0 · stop at breakeven"
                       : "not filled yet"}
@@ -509,7 +424,7 @@ function YourRisk() {
             )}
             {pend.length > 0 && (
               <>
-                {pend.length} pending would add {fmtMoney(perTrade * pend.length, profile.currency)} if filled.
+                {pend.length} pending would add {fmtMoney(perTrade * pend.length)} if filled.
               </>
             )}
           </p>
@@ -546,14 +461,11 @@ function EngineCadence() {
               Calls checked
               <span className="mono t2"> {mins === null ? (h.data ? "not yet" : "…") : mins === 0 ? "just now" : `${mins} min ago`}</span>
             </p>
-            {h.data?.ledgerEntries !== undefined && (
-              <p className="cadence__meta mono t3">
-                {h.data.ledgerEntries} ledger entries ·{" "}
-                <Link to="/app/proof" className="u-link">
-                  verify the chain
-                </Link>
-              </p>
-            )}
+            <p className="cadence__meta mono t3">
+              <Link to="/app/proof" className="u-link">
+                Verify the ledger
+              </Link>
+            </p>
             {bad.length > 0 && (
               <p className="cadence__warn mono">
                 Some market data is delayed right now. Check each price's freshness before acting.
@@ -581,7 +493,6 @@ function AwaitingData() {
             <div className="sitlist__item">
               <span className="sitlist__top">
                 <b className="mono">{u.symbol}</b>
-                <span className="chip">{MARKET_SHORT[u.market as MarketId] ?? u.market}</span>
               </span>
               <span className="sitlist__why">{u.reason}</span>
             </div>

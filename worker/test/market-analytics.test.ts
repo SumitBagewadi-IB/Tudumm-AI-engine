@@ -6,19 +6,11 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 const fx = (n: string) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url), "utf8");
-const fj = (n: string) => JSON.parse(fx(n)) as unknown;
 
 const O = await import("../src/engine/options.ts");
 const L = await import("../src/engine/ledger.ts");
-const B = await import("../src/data/binance.ts");
-const C = await import("../src/data/cboe.ts");
 const N = await import("../src/data/nse.ts");
-const F = await import("../src/data/frankfurter.ts");
-const G = await import("../src/data/feargreed.ts");
-const S = await import("../src/data/sec.ts");
-const SN = await import("../src/market/snapshots.ts");
 const { inline } = await import("../../runner/lib/sink.ts");
-const { pickMonthly } = await import("../../runner/jobs/us.ts");
 
 const legs = (rows: [number, number, number][]) =>
   rows.flatMap(([k, c, p]) => [
@@ -49,7 +41,6 @@ test("options: Black-Scholes implied vol round-trips; build-up classes", () => {
   assert.equal(O.classifyBuildUp(-1, -2), "long_unwinding");
   assert.equal(O.classifyBuildUp(0.05, 3), "flat");
   assert.equal(O.thirdFriday(2026, 10), "2026-11-20");
-  assert.equal(pickMonthly(["2026-11-11", "2026-11-13", "2026-11-20", "2026-12-18"], "2026-11-10"), "2026-11-20");
 });
 
 test("ledger v2: canonical string, independent sha256, chain round-trip and tamper detection", async () => {
@@ -64,47 +55,6 @@ test("ledger v2: canonical string, independent sha256, chain round-trip and tamp
   assert.deepEqual(await L.verifyChain([a, b, c]), { ok: true, brokenAt: null });
   assert.deepEqual(await L.verifyChain([a, { ...b, stop: 25700 }, c]), { ok: false, brokenAt: 2 });
   assert.deepEqual(await L.verifyChain([a, c]), { ok: false, brokenAt: 3 });
-});
-
-test("adapters: Binance spot/futures + Bybit + Fear & Greed fixtures", () => {
-  const k = B.parseKlines(fj("binance-klines.json"));
-  assert.equal(k.length, 3);
-  assert.equal(k[0]?.t, 1794297600);
-  assert.ok((k[0]?.tb ?? 0) > 0);
-  const t = B.parseTicker(fj("binance-ticker.json"));
-  assert.equal(t.symbol, "BTCUSDT");
-  assert.ok(t.last > 0 && t.open > 0);
-  const d = B.parseDepth(fj("binance-depth.json"));
-  assert.equal(d.bids.length, 20);
-  assert.ok((d.bids[0]?.[0] ?? 0) < (d.asks[0]?.[0] ?? 0));
-  assert.ok(SN.buildDepthSnapshot("BTCUSDT", "Binance", d.bids, d.asks, "2026-11-10T00:00:00Z") !== null);
-  const p = B.parsePremiumIndex(fj("binance-premium.json"));
-  assert.ok(Math.abs(p.fundingRate - 0.00005518) < 1e-12);
-  const oi = B.parseOiHist(fj("binance-oihist.json"));
-  assert.ok(oi.length > 1 && (oi[0]?.t ?? 0) < (oi[1]?.t ?? 0));
-  const by = B.parseBybitTicker(fj("bybit-ticker.json"));
-  assert.equal(by.fundingIntervalHours, 8);
-  assert.ok(by.openInterest > 0);
-  const g = G.parseFng(fj("fng.json"));
-  assert.equal(g[0]?.value, 32);
-  assert.equal(SN.oiChangeFromSamples([[0, 100], [43200, 105], [86400, 110]], 86400).pct, 10);
-});
-
-test("adapters: Cboe quote, history and option chain fixtures", () => {
-  const q = C.parseQuote(fj("cboe-quote-spy.json"));
-  assert.equal(q.price, 746.47);
-  assert.equal(q.asOf, "2026-11-10T17:07:23Z");
-  assert.equal(q.lastTradeEt, "2026-11-10T11:52:21");
-  const h = C.parseHistory(fj("cboe-history-spy.json"));
-  assert.equal(h.length, 6);
-  assert.ok((h[0]?.t ?? 0) < (h[5]?.t ?? 0));
-  assert.deepEqual(C.parseOsi("USO261120C00140000"), { root: "USO", expiry: "2026-11-20", type: "C", strike: 140 });
-  const ch = C.parseOptions(fj("cboe-options-uso.json"));
-  const legsN = ch.byExpiry.get("2026-11-20") ?? [];
-  assert.equal(legsN.length, 24);
-  const snap = SN.buildChainSnapshot({ symbol: "CL", underlying: "USO", spot: ch.underlying.price, expiry: "2026-11-20", dte: 10, tradeDate: "2026-11-10", legs: legsN, convention: "us", source: "cboe", asOf: ch.underlying.asOf, lotSize: 100, prev: null, decimals: 2 });
-  assert.ok(snap.rows.length > 0 && snap.pcr !== null && snap.maxPain !== null);
-  assert.ok(snap.rows.every((r) => r.callDOI === null), "no ΔOI without a previous snapshot");
 });
 
 test("adapters: NSE CM, index close and F&O fixtures (BS IV from settlement)", () => {
@@ -127,19 +77,6 @@ test("adapters: NSE CM, index close and F&O fixtures (BS IV from settlement)", (
   const atm = fo.legs.filter((l) => Math.abs(l.strike - fo.spot) <= 100 && l.iv !== null);
   assert.ok(atm.length > 0 && atm.every((l) => (l.iv as number) > 3 && (l.iv as number) < 80), "ATM IVs are sane");
   assert.deepEqual(N.parseCsv('a,"b,c",d\n1,"x""y",2\n'), [["a", "b,c", "d"], ["1", 'x"y', "2"]]);
-});
-
-test("adapters: ECB/Frankfurter and SEC companyfacts fixtures", () => {
-  const s = F.parseSeries(fj("frankfurter-series.json"));
-  assert.ok(s.length > 20);
-  assert.equal(s[0]?.EURUSD, Number((1 / 0.88511).toFixed(5)));
-  assert.equal(F.parseLatest(fj("frankfurter-latest.json")).USDINR, 93.93);
-  const f = S.parseCompanyFacts(fj("sec-aapl-trim.json"), "0000320193");
-  assert.equal(f.basis, "TTM");
-  assert.equal(f.periodEnd, "2026-09-26");
-  assert.equal(f.revenueTtm, 478834000000);
-  assert.ok(f.revenueGrowthPct !== null && f.netMarginPct !== null && f.epsTtm !== null);
-  assert.equal(f.currency, "USD");
 });
 
 test("runner: SQL literal inlining escapes quotes and rejects non-finite numbers", () => {
