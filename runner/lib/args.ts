@@ -34,7 +34,7 @@ export function parseArgs(argv: string[]): Args {
     else throw new Error(`unknown argument ${x}`);
   }
   if (a.date && !/^\d{8}$/.test(a.date)) throw new Error("--date must be YYYYMMDD");
-  if (!Number.isInteger(a.backfill) || a.backfill < 0 || a.backfill > 400) throw new Error("--backfill must be 0..400");
+  if (!Number.isInteger(a.backfill) || a.backfill < 0 || a.backfill > 600) throw new Error("--backfill must be 0..600");
   if (a.ingestUrl && !/^https?:\/\//.test(a.ingestUrl)) throw new Error("--ingest-url must be http(s)");
   if (a.remote && a.persistTo) throw new Error("--persist-to only applies to --local");
   return a;

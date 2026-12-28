@@ -1,10 +1,11 @@
 // Turn stored snapshots/quotes/bars into an EngineInput for one instrument (pure; runner-safe).
 import type { Candle, ContextInput, EngineInput } from "../engine/types";
-import { percentileRank } from "../engine/util";
+import { adjustSplits, percentileRank } from "../engine/util";
 import type { InstrumentDef } from "./types";
 import { naReasons } from "./instruments";
 import type { ChainSnapshot, IndexFundSnapshot, VixHistorySnapshot } from "./snapshots";
 import { benchmarkTrend } from "./snapshots";
+import type { EodFno } from "./segments";
 
 export interface LoadedQuote {
   price: number;
@@ -21,9 +22,15 @@ export interface LoadedData {
 /** Keys an instrument's engine input reads. */
 export function snapshotKeysFor(i: InstrumentDef): string[] {
   const k: string[] = ["ctx:IN"];
-  if (i.derivKind !== "none") k.push(`deriv:${i.symbol}`);
+  if (i.derivKind !== "none") k.push(`deriv:${i.symbol}`, `eod:${i.symbol}`);
   if (i.assetClass === "index") k.push(`fund:${i.symbol}`);
   return k;
+}
+
+/** Date of the newest end-of-day F&O and valuation figures. They land hours after the bar closes, so a sit-out
+ *  decided without them is looked at again once this moves. */
+export function eodInputsAt(i: InstrumentDef, d: LoadedData): string | null {
+  return [`eod:${i.symbol}`, `fund:${i.symbol}`].map((k) => d.snapshots.get(k)?.asOf ?? "").sort().pop() || null;
 }
 
 export function auxQuotesFor(i: InstrumentDef): string[] {
@@ -78,7 +85,7 @@ export function buildEngineInput(i: InstrumentDef, completed: Candle[], lastPric
     tf: i.tf,
     tfSec: i.tfSec,
     expiryBars: i.expiryBars,
-    bars: completed,
+    bars: adjustSplits(completed),
     lastPrice,
     nowSec,
     staleAfterSec: i.staleAfterSec,
@@ -89,9 +96,11 @@ export function buildEngineInput(i: InstrumentDef, completed: Candle[], lastPric
   // ---- derivatives
   if (i.derivKind === "option_chain") {
     const c = snap<ChainSnapshot>(d, `deriv:${i.symbol}`, 7 * 86400, nowSec);
+    // The live feed only sees strikes near the price, so it leaves these blank; NSE's last close has them.
+    const e = snap<EodFno>(d, `eod:${i.symbol}`, 7 * 86400, nowSec);
     if (c) {
       input.chain = {
-        pcr: c.pcr,
+        pcr: c.pcr ?? (e?.expiry === c.expiry ? e.pcr : null),
         pcrVolume: c.pcrVolume,
         maxPain: c.maxPain,
         callWall: c.callWall,
@@ -103,7 +112,8 @@ export function buildEngineInput(i: InstrumentDef, completed: Candle[], lastPric
         expiry: c.expiry,
         convention: c.convention,
       };
-      input.futures = c.buildUp ? { class: c.buildUp.class, priceChangePct: c.buildUp.priceChangePct, oiChangePct: c.buildUp.oiChangePct } : null;
+      const b = c.buildUp ?? e?.buildUp;
+      input.futures = b ? { class: b.class, priceChangePct: b.priceChangePct, oiChangePct: b.oiChangePct } : null;
     }
   }
   // ---- fundamentals

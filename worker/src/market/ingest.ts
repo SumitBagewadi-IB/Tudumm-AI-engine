@@ -62,7 +62,7 @@ export async function handleIngest(request: Request, env: Env, _ctx: ExecutionCo
       need(fin(c.o, true) && fin(c.h, true) && fin(c.l, true) && fin(c.c, true) && fin(c.v) && c.v >= 0 && c.h >= c.l, "candle prices invalid");
       return { symbol: c.symbol, tf: c.tf, t: c.t, o: c.o, h: c.h, l: c.l, c: c.c, v: c.v };
     });
-    quotes = arr("quotes", 50).map((x) => {
+    quotes = arr("quotes", 120).map((x) => {
       const q = x as QuoteRow;
       need((!!BY_SYMBOL.get(q?.symbol) || AUX.has(q?.symbol)) && fin(q.price, true) && typeof q.asOf === "string" && ISO_RE.test(q.asOf) && SRC.has(q.source), "quote invalid");
       for (const k of ["prevClose", "changePct", "dayOpen", "dayHigh", "dayLow", "volume", "bid", "ask", "bidSize", "askSize"] as const) need(finOrNull(q[k]), `quote ${k} invalid`);

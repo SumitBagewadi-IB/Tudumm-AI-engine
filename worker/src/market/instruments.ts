@@ -1,10 +1,10 @@
-// The live universe: 8 NSE instruments. Static source of truth for the
+// The live universe: NSE indices and large stocks. Static source of truth for the
 // Worker and the runner; the `instruments` table mirrors it (ops can disable a row there).
 import type { InstrumentDef, MarketId, SourceId, Freshness } from "./types";
 
 const D1 = 86400;
 
-type Base = Pick<InstrumentDef, "symbol" | "name" | "exchange" | "market" | "assetClass" | "currency" | "decimals" | "aliases" | "dataSymbol">;
+type Base = Pick<InstrumentDef, "symbol" | "name" | "exchange" | "market" | "assetClass" | "currency" | "decimals" | "aliases" | "dataSymbol" | "sector">;
 
 function india(b: Base, foSymbol: string, benchmark: string | null): InstrumentDef {
   return {
@@ -28,24 +28,74 @@ function india(b: Base, foSymbol: string, benchmark: string | null): InstrumentD
   };
 }
 
-export const INSTRUMENTS: InstrumentDef[] = [
-  india({ symbol: "NIFTY", name: "NIFTY 50", exchange: "NSE", market: "IN", assetClass: "index", currency: "INR", decimals: 2, dataSymbol: "Nifty 50",
-    aliases: ["NIFTY", "NIFTY50", "NIFTY 50", "NSE:NIFTY", "NSE:NIFTY50", "^NSEI", "NIFTY_50:INDEXNSE", "NIFTY 50:INDEXNSE"] }, "NIFTY", null),
-  india({ symbol: "BANKNIFTY", name: "Nifty Bank", exchange: "NSE", market: "IN", assetClass: "index", currency: "INR", decimals: 2, dataSymbol: "Nifty Bank",
-    aliases: ["BANKNIFTY", "NIFTY BANK", "NSE:BANKNIFTY", "^NSEBANK", "NIFTY_BANK:INDEXNSE"] }, "BANKNIFTY", null),
-  india({ symbol: "RELIANCE", name: "Reliance Industries", exchange: "NSE", market: "IN", assetClass: "equity", currency: "INR", decimals: 2, dataSymbol: "RELIANCE",
-    aliases: ["RELIANCE", "RELIANCE.NS", "NSE:RELIANCE", "RELIANCE:NSE", "BSE:RELIANCE"] }, "RELIANCE", "NIFTY"),
-  india({ symbol: "HDFCBANK", name: "HDFC Bank", exchange: "NSE", market: "IN", assetClass: "equity", currency: "INR", decimals: 2, dataSymbol: "HDFCBANK",
-    aliases: ["HDFCBANK", "HDFCBANK.NS", "NSE:HDFCBANK", "HDFCBANK:NSE"] }, "HDFCBANK", "NIFTY"),
-  india({ symbol: "TCS", name: "Tata Consultancy Services", exchange: "NSE", market: "IN", assetClass: "equity", currency: "INR", decimals: 2, dataSymbol: "TCS",
-    aliases: ["TCS", "TCS.NS", "NSE:TCS", "TCS:NSE"] }, "TCS", "NIFTY"),
-  india({ symbol: "INFY", name: "Infosys", exchange: "NSE", market: "IN", assetClass: "equity", currency: "INR", decimals: 2, dataSymbol: "INFY",
-    aliases: ["INFY", "INFY.NS", "NSE:INFY", "INFY:NSE"] }, "INFY", "NIFTY"),
-  india({ symbol: "ICICIBANK", name: "ICICI Bank", exchange: "NSE", market: "IN", assetClass: "equity", currency: "INR", decimals: 2, dataSymbol: "ICICIBANK",
-    aliases: ["ICICIBANK", "ICICIBANK.NS", "NSE:ICICIBANK", "ICICIBANK:NSE"] }, "ICICIBANK", "NIFTY"),
-  india({ symbol: "SBIN", name: "State Bank of India", exchange: "NSE", market: "IN", assetClass: "equity", currency: "INR", decimals: 2, dataSymbol: "SBIN",
-    aliases: ["SBIN", "SBIN.NS", "NSE:SBIN", "SBIN:NSE"] }, "SBIN", "NIFTY"),
+/** Large NSE stocks with futures and options, picked by traded value (cash + futures, week to 24 Dec 2026). */
+const STOCKS: [symbol: string, name: string, sector: string][] = [
+  ["RELIANCE", "Reliance Industries", "Energy"],
+  ["HDFCBANK", "HDFC Bank", "Banks"],
+  ["TCS", "Tata Consultancy Services", "IT"],
+  ["INFY", "Infosys", "IT"],
+  ["ICICIBANK", "ICICI Bank", "Banks"],
+  ["SBIN", "State Bank of India", "Banks"],
+  ["ADANIENT", "Adani Enterprises", "Industrials"],
+  ["ADANIGREEN", "Adani Green Energy", "Energy"],
+  ["ADANIPORTS", "Adani Ports", "Industrials"],
+  ["ADANIPOWER", "Adani Power", "Energy"],
+  ["AXISBANK", "Axis Bank", "Banks"],
+  ["BAJFINANCE", "Bajaj Finance", "Finance"],
+  ["BANKBARODA", "Bank of Baroda", "Banks"],
+  ["BEL", "Bharat Electronics", "Industrials"],
+  ["BHARTIARTL", "Bharti Airtel", "Telecom"],
+  ["BHEL", "Bharat Heavy Electricals", "Industrials"],
+  ["BOSCHLTD", "Bosch", "Auto"],
+  ["CANBK", "Canara Bank", "Banks"],
+  ["CHOLAFIN", "Cholamandalam Finance", "Finance"],
+  ["COFORGE", "Coforge", "IT"],
+  ["DIVISLAB", "Divi's Laboratories", "Pharma"],
+  ["DIXON", "Dixon Technologies", "Consumer"],
+  ["DRREDDY", "Dr. Reddy's Laboratories", "Pharma"],
+  ["ETERNAL", "Eternal (Zomato)", "Consumer"],
+  ["HAL", "Hindustan Aeronautics", "Industrials"],
+  ["HCLTECH", "HCL Technologies", "IT"],
+  ["HINDALCO", "Hindalco Industries", "Metals"],
+  ["INDIGO", "InterGlobe Aviation (IndiGo)", "Consumer"],
+  ["INDUSINDBK", "IndusInd Bank", "Banks"],
+  ["ITC", "ITC", "Consumer"],
+  ["JIOFIN", "Jio Financial Services", "Finance"],
+  ["JSWSTEEL", "JSW Steel", "Metals"],
+  ["KOTAKBANK", "Kotak Mahindra Bank", "Banks"],
+  ["LAURUSLABS", "Laurus Labs", "Pharma"],
+  ["LT", "Larsen & Toubro", "Industrials"],
+  ["LUPIN", "Lupin", "Pharma"],
+  ["MARUTI", "Maruti Suzuki", "Auto"],
+  ["NTPC", "NTPC", "Energy"],
+  ["PAYTM", "Paytm (One 97)", "Finance"],
+  ["PFC", "Power Finance Corporation", "Finance"],
+  ["PNB", "Punjab National Bank", "Banks"],
+  ["SHRIRAMFIN", "Shriram Finance", "Finance"],
+  ["SUNPHARMA", "Sun Pharmaceutical", "Pharma"],
+  ["SWIGGY", "Swiggy", "Consumer"],
+  ["TATASTEEL", "Tata Steel", "Metals"],
+  ["TECHM", "Tech Mahindra", "IT"],
+  ["TITAN", "Titan Company", "Consumer"],
+  ["TRENT", "Trent", "Consumer"],
+  ["TVSMOTOR", "TVS Motor Company", "Auto"],
 ];
+
+const INDICES: [symbol: string, name: string, dataSymbol: string, aliases: string[]][] = [
+  ["NIFTY", "NIFTY 50", "Nifty 50", ["NIFTY50", "NIFTY 50", "NSE:NIFTY", "NSE:NIFTY50", "^NSEI", "NIFTY_50:INDEXNSE", "NIFTY 50:INDEXNSE"]],
+  ["BANKNIFTY", "Nifty Bank", "Nifty Bank", ["NIFTY BANK", "NSE:BANKNIFTY", "^NSEBANK", "NIFTY_BANK:INDEXNSE"]],
+  ["FINNIFTY", "Nifty Financial Services", "Nifty Financial Services", ["NIFTY FIN SERVICE", "NIFTY FINANCIAL SERVICES", "NSE:FINNIFTY", "NSE:CNXFINANCE", "NIFTY_FIN_SERVICE.NS"]],
+  ["MIDCPNIFTY", "Nifty Midcap Select", "Nifty Midcap Select", ["NIFTY MID SELECT", "NIFTY MIDCAP SELECT", "NSE:MIDCPNIFTY", "NSE:NIFTY_MID_SELECT", "^NSEMDCP50"]],
+];
+
+const NSE = { exchange: "NSE", market: "IN", currency: "INR", decimals: 2 } as const;
+export const INSTRUMENTS: InstrumentDef[] = [
+  ...INDICES.map(([symbol, name, dataSymbol, aliases]) => india({ ...NSE, symbol, name, dataSymbol, assetClass: "index", sector: "Index", aliases: [symbol, ...aliases] }, symbol, null)),
+  ...STOCKS.map(([symbol, name, sector]) => india({ ...NSE, symbol, name, dataSymbol: symbol, assetClass: "equity", sector, aliases: [symbol, `${symbol}.NS`, `NSE:${symbol}`, `${symbol}:NSE`] }, symbol, "NIFTY")),
+];
+
+/** Pushed every few seconds by the live runner; the rest once a minute, to stay inside the database's daily write quota. */
+export const CORE = new Set(["NIFTY", "BANKNIFTY", "RELIANCE", "HDFCBANK", "TCS", "INFY", "ICICIBANK", "SBIN"]);
 
 export const BY_SYMBOL = new Map(INSTRUMENTS.map((i) => [i.symbol, i]));
 

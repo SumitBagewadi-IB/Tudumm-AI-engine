@@ -76,3 +76,23 @@ export function levelDecimals(price: number, decimals: number): number {
   if (price > 0 && price < 1) return Math.max(decimals, 4);
   return decimals;
 }
+
+const SPLITS = [1 / 20, 1 / 10, 1 / 5, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 2, 5, 10];
+/** Exchange files keep pre-split prices, so a 1:10 split looks like a 90% crash. When a bar opens at close to a usual
+ *  split or bonus ratio of the previous close, earlier bars are rescaled. Returns the same array when nothing changed. */
+export function adjustSplits<T extends { o: number; h: number; l: number; c: number; v: number }>(bars: T[]): T[] {
+  let factor = 1;
+  let out: T[] | null = null;
+  for (let i = bars.length - 1; i > 0; i--) {
+    const cur = bars[i] as T;
+    const prev = bars[i - 1] as T;
+    const gap = prev.c > 0 ? cur.o / prev.c : 1;
+    const hit = gap < 0.72 || gap > 1.8 ? SPLITS.find((x) => Math.abs(gap / x - 1) < 0.08) : undefined;
+    if (hit) {
+      factor *= hit;
+      out ??= bars.slice();
+    }
+    if (out) out[i - 1] = { ...prev, o: prev.o * factor, h: prev.h * factor, l: prev.l * factor, c: prev.c * factor, v: prev.v / factor };
+  }
+  return out ?? bars;
+}
