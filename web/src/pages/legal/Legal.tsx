@@ -225,8 +225,7 @@ function termsSections(): Section[] {
             shows how fresh it is.
           </p>
           <p>
-            Some of these sources restrict commercial use. During the beta Tudumm is offered for evaluation, and we are pursuing proper licences
-            before any paid launch. Data is provided as-is; it can be delayed, wrong or missing, and you must not redistribute it. Tudumm never
+            Some of these sources restrict commercial use, and we are still arranging licences for them. Data is provided as-is; it can be delayed, wrong or missing, and you must not redistribute it. Tudumm never
             fills gaps with made-up numbers: when a source is down, the app says so.
           </p>
         </>
@@ -239,11 +238,15 @@ function termsSections(): Section[] {
         <p>
           Paid plans are one payment for 30 days at the price shown before you pay. They don't renew by themselves. Where offered, the free Pro trial
           lasts 7 days, can be used once per account, takes no card and ends by itself. When a plan or trial ends you go back to Free and keep your
-          account and data. Until payments open, nobody can be charged. Each plan's features and price are on the{" "}
+          account and data. Dodo Payments takes the payment on its own page. Each plan's features and price are on the{" "}
           <Link className="u-link" to="/app/plans">
             plans page
           </Link>
-          , and we will update these terms before that changes.
+          . If a payment went wrong, or money left your account and the plan didn't change, write to{" "}
+          <Link className="u-link" to="/app/support">
+            support
+          </Link>
+          .
         </p>
       ),
     },
@@ -445,7 +448,7 @@ function privacySections(): Section[] {
             <b>Google</b>: only if you choose "Sign in with Google" when that option is enabled.
           </li>
           <li>
-            <b>Dodo Payments</b>: takes the payment if you buy a plan, once payments are open. You give your payment and contact details to Dodo on its
+            <b>Dodo Payments</b>: takes the payment if you buy a plan. You give your payment and contact details to Dodo on its
             own page. We send it your plan and an account id, and it tells us whether the payment went through. We never see your card number.
           </li>
           <li>Market data providers never receive your personal data; Tudumm fetches public data on its own.</li>
