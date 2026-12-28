@@ -1,9 +1,9 @@
 // Unit tests for worker/src/api/hooks.ts (alert evaluation + signal notifications), run in Node
-// against a D1-compatible shim over node:sqlite with the real 0001_core.sql schema.
+// against a D1-compatible shim over node:sqlite with the real migrations.
 //   node --test worker/test/core.hooks.test.mjs
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { registerHooks } from "node:module";
@@ -22,13 +22,13 @@ registerHooks({
 });
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const MIGRATION = join(HERE, "..", "migrations", "0001_core.sql");
+const MIGRATIONS = join(HERE, "..", "migrations");
 
 /* ---------- minimal D1 shim (prepare/bind/first/all/run/batch) ---------- */
 function makeD1() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON;");
-  db.exec(readFileSync(MIGRATION, "utf8"));
+  for (const f of readdirSync(MIGRATIONS).sort()) db.exec(readFileSync(join(MIGRATIONS, f), "utf8"));
   const returnsRows = (sql) => /^\s*(SELECT|WITH)\b/i.test(sql) || /\bRETURNING\b/i.test(sql);
   const norm = (v) => (typeof v === "boolean" ? (v ? 1 : 0) : v);
   class Stmt {

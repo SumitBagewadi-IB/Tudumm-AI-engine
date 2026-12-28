@@ -11,6 +11,8 @@ const Landing = lazy(() => import("./pages/Landing"));
 const DemoChart = lazy(() => import("./pages/DemoChart"));
 const Instrument = lazy(() => import("./pages/app/Instrument"));
 const Markets = lazy(() => import("./pages/app/Markets"));
+const TradeRoom = lazy(() => import("./pages/app/TradeRoom"));
+const InvestRoom = lazy(() => import("./pages/app/InvestRoom"));
 const Proof = lazy(() => import("./pages/app/Proof"));
 const Profile = lazy(() => import("./pages/app/Profile"));
 const Account = lazy(() => import("./pages/app/Account"));
@@ -18,16 +20,17 @@ const Support = lazy(() => import("./pages/app/Support"));
 const LinkDevice = lazy(() => import("./pages/app/Link"));
 const Legal = lazy(() => import("./pages/legal/Legal"));
 
-/** page_view on every route change (admin routes are never tracked). */
+/** page_view on every route change (admin and analyst routes are never tracked). */
 function RouteTracker() {
   const { pathname } = useLocation();
   useEffect(() => {
-    if (!pathname.startsWith("/admin")) track("page_view");
+    if (!/^\/(admin|analyst)(\/|$)/.test(pathname)) track("page_view");
   }, [pathname]);
   return null;
 }
 // Operator console: separate lazy chunk (JS + CSS), never in the main bundle.
 const AdminApp = lazy(() => import("./admin"));
+const AnalystApp = lazy(() => import("./analyst"));
 
 function Loading() {
   return (
@@ -61,6 +64,8 @@ export function App() {
           <Route index element={<Signals />} />
           <Route path="i/:symbol" element={<Instrument />} />
           <Route path="markets" element={<Markets />} />
+          <Route path="trade" element={<TradeRoom />} />
+          <Route path="invest" element={<InvestRoom />} />
           <Route path="proof" element={<Proof />} />
           <Route path="profile" element={<Profile />} />
           <Route path="account" element={<Account />} />
@@ -69,6 +74,7 @@ export function App() {
           <Route path="*" element={<NotFound inApp />} />
         </Route>
         <Route path="/admin/*" element={<AdminApp />} />
+        <Route path="/analyst" element={<AnalystApp />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </Suspense>

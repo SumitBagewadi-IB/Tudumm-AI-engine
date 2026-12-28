@@ -312,6 +312,10 @@ function privacySections(): Section[] {
               <b>Settings and lists:</b> your profile (trading style, markets, capital, currency, risk per trade), watchlist and tracked signals.
             </li>
             <li>
+              <b>Rooms:</b> calls you follow, ideas you save, and holdings you enter by hand (investment, quantity, prices, dates and notes). Analysts and other
+              users can't see these.
+            </li>
+            <li>
               <b>Alerts and notifications:</b> the price and signal alerts you set and the notifications they generated.
             </li>
             <li>
@@ -413,7 +417,7 @@ function privacySections(): Section[] {
             <b>Download my data</b> in Account gives you a JSON file with every row we hold about your account (up to five downloads a day).
           </li>
           <li>
-            <b>Delete account</b> in Account erases your email, profile, watchlist, tracked list, alerts, notifications and sessions straight away.
+            <b>Delete account</b> in Account erases your email, profile, watchlist, tracked list, followed calls, saved ideas, holdings, alerts, notifications and sessions straight away.
             Activity events and support tickets are kept for aggregate statistics and grievance records but are de-linked from you, and your email
             is removed from them.
           </li>
@@ -492,13 +496,17 @@ function riskSections(): Section[] {
     },
     {
       id: "engine",
-      title: "Engine v0 is rule-based and uncalibrated",
+      title: "Where calls come from: engine v0 and research analysts",
       body: (
         <ul>
-          <li>Live calls come from engine v0: transparent rules on trend, momentum, order book, options and sentiment, applied to free public data.</li>
+          <li>Most live calls come from engine v0: transparent rules on trend, momentum, order book, options and sentiment, applied to free public data.</li>
           <li>
             Its confidence number is a heuristic score, not a measured probability. It hasn't yet been calibrated against enough closed outcomes, so
             read it as a ranking within Tudumm, not as a chance of winning.
+          </li>
+          <li>
+            Some calls are published by a research analyst. Those show the analyst's name, registration number if they have one, and any disclosure.
+            Their confidence number is the analyst's own judgement, not a measured probability.
           </li>
           <li>Sitting out is a deliberate outcome. A missing call is not a hidden one.</li>
         </ul>

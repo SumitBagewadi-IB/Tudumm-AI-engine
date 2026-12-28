@@ -16,7 +16,8 @@ const MAX_TRIGGERS_PER_RUN = 500;
 const MAX_RECIPIENTS_PER_EVENT = 1000;
 /** Repeating (oneShot=false) price alerts re-fire at most once per this window. */
 const REPEAT_COOLDOWN_MS = 24 * 3_600_000;
-const DISCLAIMER = "Engine v0 signals are rule-based and uncalibrated. Not investment advice.";
+const ENGINE_DISCLAIMER = "Engine v0 signals are rule-based and uncalibrated. Not investment advice.";
+const ANALYST_DISCLAIMER = "Published by a research analyst; open it in Tudumm for the author and disclosures. You can lose money.";
 
 interface Note {
   id: string;
@@ -69,7 +70,7 @@ async function emailNotes(env: Env, notes: Note[], siteUrl: string): Promise<num
     msgs.push({
       to,
       subject: `Tudumm: ${n.t}`,
-      text: `${n.t}\n\n${n.b}\n\nOpen: ${siteUrl}${n.l}\n\nYou get this because you set an alert or track this signal. Manage alerts in your Tudumm profile.`,
+      text: `${n.t}\n\n${n.b}\n\nOpen: ${siteUrl}${n.l}\n\nYou get this because of an alert, or something you follow, save or hold in Tudumm. Manage it in your Tudumm account.`,
     });
     if (msgs.length >= 100) break;
   }
@@ -154,6 +155,7 @@ function describe(event: SignalEvent): { kind: "new_signal" | "signal_update"; t
   const sym = event.symbol;
   const dir = event.direction ?? "";
   const d = (event.detail ?? {}) as Record<string, unknown>;
+  const DISCLAIMER = d.engine === "analyst" ? ANALYST_DISCLAIMER : ENGINE_DISCLAIMER;
   switch (event.type) {
     case "issued":
     case "released": {
@@ -166,7 +168,7 @@ function describe(event: SignalEvent): { kind: "new_signal" | "signal_update"; t
     case "activated":
       return { kind: "signal_update", title: `${sym} ${dir} signal is active`, body: `Price entered the entry zone.${typeof d.price === "number" ? ` Last ${fmt(d.price)}.` : ""} ${DISCLAIMER}` };
     case "t1_hit":
-      return { kind: "signal_update", title: `${sym} hit target 1`, body: `Target 1 reached; the engine moves the stop to breakeven. ${DISCLAIMER}` };
+      return { kind: "signal_update", title: `${sym} hit target 1`, body: `Target 1 reached; the stop moves to breakeven. ${DISCLAIMER}` };
     case "closed": {
       const outcome = typeof d.outcome === "string" ? d.outcome.replace(/[^a-z_]/g, "") : "closed";
       const r = typeof d.r === "number" && Number.isFinite(d.r) ? ` (${d.r >= 0 ? "+" : ""}${d.r.toFixed(2)}R)` : "";
@@ -192,7 +194,7 @@ export async function onSignalEvent(env: Env, event: SignalEvent): Promise<void>
     const symKey = `sym:${event.symbol}`;
 
     // Recipients: matching alerts (exact symbol, or '*' + symbol on the watchlist) UNION trackers
-    // of this signal or of the symbol. One query; UNION de-duplicates users.
+    // of this signal or of the symbol UNION trade-room followers of this signal. One query; UNION de-duplicates users.
     const res = await env.DB.prepare(
       `SELECT a.user_id AS user_id FROM alerts a JOIN users u ON u.id = a.user_id AND u.status = 'active'
         WHERE a.active = 1 AND a.kind = ?2
@@ -200,6 +202,9 @@ export async function onSignalEvent(env: Env, event: SignalEvent): Promise<void>
        UNION
        SELECT t.user_id FROM tracked t JOIN users u ON u.id = t.user_id AND u.status = 'active'
         WHERE t.signal_id = ?3 OR t.signal_id = ?4
+       UNION
+       SELECT f.user_id FROM room_follows f JOIN users u ON u.id = f.user_id AND u.status = 'active'
+        WHERE f.signal_id = ?3
        LIMIT ?5`,
     )
       .bind(event.symbol, desc.kind, sid, symKey, MAX_RECIPIENTS_PER_EVENT)
@@ -227,5 +232,36 @@ export async function onSignalEvent(env: Env, event: SignalEvent): Promise<void>
     if (inserted > 0) await emailNotes(env, notes, siteUrl(env));
   } catch (err) {
     logError("hooks.onSignalEvent", err);
+  }
+}
+
+/* ---------------- trade room / invest room posts ---------------- */
+
+export interface RoomPost {
+  /** call: followers of a call. idea: people who saved or hold an idea. elite: everyone with the invest room. */
+  to: "call" | "idea" | "elite";
+  ref: string;
+  title: string;
+  body: string;
+  link: string;
+  dedupe: string;
+}
+
+// The post itself is paid content, so only people whose plan is current get the text.
+const PAID = (plans: string) => `u.status = 'active' AND u.plan IN (${plans}) AND (u.plan_expires_at IS NULL OR u.plan_expires_at > ?2)`;
+const AUDIENCE: Record<RoomPost["to"], string> = {
+  call: `SELECT u.id FROM room_follows f JOIN users u ON u.id = f.user_id WHERE f.signal_id = ?1 AND ${PAID("'pro', 'elite'")} LIMIT ?3`,
+  idea: `SELECT u.id FROM users u WHERE u.id IN (SELECT user_id FROM idea_saves WHERE idea_id = ?1 UNION SELECT user_id FROM holdings WHERE idea_id = ?1 AND sold_on IS NULL) AND ${PAID("'elite'")} LIMIT ?3`,
+  elite: `SELECT u.id FROM users u WHERE ?1 IS NOT NULL AND ${PAID("'elite'")} LIMIT ?3`,
+};
+
+export async function onRoomPost(env: Env, p: RoomPost): Promise<void> {
+  try {
+    const res = await env.DB.prepare(AUDIENCE[p.to]).bind(p.ref, nowIso(), MAX_RECIPIENTS_PER_EVENT).all<{ id: string }>();
+    const body = `${p.body.length > 280 ? `${p.body.slice(0, 279)}…` : p.body} ${ANALYST_DISCLAIMER}`;
+    const notes: Note[] = (res.results ?? []).map((r) => ({ id: newId(), u: r.id, k: "room_post", t: p.title, b: body, l: p.link, d: p.dedupe }));
+    if ((await insertNotes(env, notes)) > 0) await emailNotes(env, notes, siteUrl(env));
+  } catch (err) {
+    logError("hooks.onRoomPost", err);
   }
 }

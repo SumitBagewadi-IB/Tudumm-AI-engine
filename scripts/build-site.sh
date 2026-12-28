@@ -5,7 +5,7 @@
 #
 #   SITE_URL  public origin the hosted extension preview / zip opens for "Open terminal"
 #             (default https://tudumm.in; override for previews, e.g.
-#             https://tudumm-ai-engine.sumitbagewadi6.workers.dev).
+#             https://<worker>.<account>.workers.dev).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
