@@ -153,23 +153,19 @@ export function healthStmts(entries: { source: SourceId; ok: boolean; error: str
 export const jsonList = (xs: readonly string[]) => JSON.stringify(xs);
 
 export function readCandlesStmt(symbols: readonly string[], tf: string, perSymbol: number): SqlStmt {
-  // One primary-key range read per symbol (newest `perSymbol` bars) instead of a window function over
-  // every row of those symbols. 3 bound params per symbol; D1 allows 100 per statement.
-  if (symbols.length && symbols.length <= 30) {
-    const part = `SELECT * FROM (SELECT symbol, t, o, h, l, c, v FROM candles WHERE symbol = ? AND tf = ? ORDER BY t DESC LIMIT ?)`;
-    return stmt(
-      `SELECT symbol, t, o, h, l, c, v FROM (${symbols.map(() => part).join(" UNION ALL ")}) ORDER BY symbol, t`,
-      ...symbols.flatMap((s) => [s, tf, perSymbol]),
-    );
-  }
+  // For each symbol, find the oldest bar to keep by walking the primary key (symbol, tf, t) backwards,
+  // then read that range. No window function over the whole table (daily read quota), and no
+  // UNION ALL per symbol: D1 rejects a compound SELECT with more than 5 terms.
   return stmt(
-    `SELECT symbol, t, o, h, l, c, v FROM (
-       SELECT symbol, t, o, h, l, c, v, ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY t DESC) AS rn
-       FROM candles WHERE tf = ? AND symbol IN (SELECT value FROM json_each(?))
-     ) WHERE rn <= ? ORDER BY symbol, t`,
+    `SELECT c.symbol AS symbol, c.t AS t, c.o AS o, c.h AS h, c.l AS l, c.c AS c, c.v AS v
+     FROM json_each(?) j CROSS JOIN candles c
+     WHERE c.symbol = j.value AND c.tf = ?
+       AND c.t >= COALESCE((SELECT k.t FROM candles k WHERE k.symbol = j.value AND k.tf = ? ORDER BY k.t DESC LIMIT 1 OFFSET ?), 0)
+     ORDER BY c.symbol, c.t`,
+    jsonList([...new Set(symbols)]),
     tf,
-    jsonList(symbols),
-    perSymbol,
+    tf,
+    Math.max(0, perSymbol - 1),
   );
 }
 

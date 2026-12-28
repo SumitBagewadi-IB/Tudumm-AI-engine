@@ -186,10 +186,15 @@ export async function main(argv: string[]): Promise<number> {
   const ist = {
     loginDay: "",
     historyDays: 0, // 0 until the first full backfill succeeds
+    backfillDue: false, // set by a login, cleared once history is stored
+    nextBackfillAt: 0,
+    restFails: 0, // consecutive REST fallbacks that returned nothing
     evalDay: "",
     closeDay: "",
+    finalDay: "", // day whose final bar came from an after-close history load
     refusals: 0,
     nextLoginAt: 0,
+    loggedInAt: 0,
     lastMsgAt: 0,
     feedOpen: false,
     lastHeartbeat: 0,
@@ -231,6 +236,10 @@ export async function main(argv: string[]): Promise<number> {
       book.bars.clear(); // yesterday's forming bars are final in D1 already
       // the day only counts as set up once the scrips are known; until then the clock keeps retrying
       ist.loginDay = istParts(now).ymd;
+      ist.loggedInAt = Date.now();
+      ist.restFails = 0;
+      ist.backfillDue = true;
+      ist.nextBackfillAt = 0;
       log("india", `scrips: ${notes.join(", ")}`);
       return true;
     } catch (e) {
@@ -252,7 +261,7 @@ export async function main(argv: string[]): Promise<number> {
     for (const err of b.errors) warn("india", `history ${err}`);
     if (!b.candles.length && b.errors.length) {
       await indiaHealth(false, `history: ${b.errors[0]?.slice(0, 160)}`, true);
-      return;
+      throw new Error("history unavailable");
     }
     if (b.vixHist.length) book.vixHist = ist.historyDays ? [...book.vixHist, ...b.vixHist] : b.vixHist;
     const session = nseSessionOpen(now);
@@ -339,6 +348,7 @@ export async function main(argv: string[]): Promise<number> {
     derivativesFeed.start();
   };
   const stopFeed = () => {
+    const was = feed || derivativesFeed;
     if (feed) {
       feed.stop();
       feed = null;
@@ -348,7 +358,7 @@ export async function main(argv: string[]): Promise<number> {
       derivativesFeed = null;
     }
     ist.feedOpen = false;
-    log("india", "feed stopped (session over)");
+    if (was) log("india", "feed stopped");
   };
 
   /** Session push: changed quotes every tick, all quotes as a heartbeat each minute (only while the
@@ -388,8 +398,10 @@ export async function main(argv: string[]): Promise<number> {
     try {
       const ticks = await fp.marketFeed(quiet.map((s) => book.bySymbol.get(s)).filter((x): x is NonNullable<typeof x> => !!x));
       for (const t of ticks) book.apply(t, Date.now());
+      ist.restFails = ticks.length ? 0 : ist.restFails + 1;
       startDerivativesFeed();
     } catch (e) {
+      ist.restFails++;
       warn("india", `REST fallback: ${e instanceof Error ? e.message : "failed"}`);
       await indiaHealth(false, `REST fallback failed; feed ${ist.feedOpen ? "open" : "down"}`);
     }
@@ -403,11 +415,17 @@ export async function main(argv: string[]): Promise<number> {
     const weekday = p.dow >= 1 && p.dow <= 5;
     if (ist.loginDay !== p.ymd && now >= ist.nextLoginAt && (ist.loginDay === "" || (weekday && p.min >= 8 * 60 + 45 && p.min < 16 * 60 + 30))) {
       stopFeed();
-      if (await indiaLogin(now)) await indiaBackfill(now, !ist.historyDays);
-      return;
+      if (!(await indiaLogin(now))) return;
     }
     if (!fp.accessToken) return;
     const inWindow = weekday && p.min >= 9 * 60 && p.min < 15 * 60 + 35;
+    // Stream and REST both silent for a while in the session: the token has probably been revoked
+    // (e.g. a login elsewhere). Log in again, at most once every 10 minutes.
+    if (nseSessionOpen(now) && ist.restFails >= 6 && now - ist.lastMsgAt > 120_000 && now - ist.loggedInAt > 600_000) {
+      warn("india", "no data from 5paisa for 2 minutes; logging in again");
+      ist.loginDay = "";
+      return;
+    }
     if (inWindow) startFeed();
     else if (feed) {
       stopFeed();
@@ -415,20 +433,35 @@ export async function main(argv: string[]): Promise<number> {
     }
     // after the close: push the final daily bars once, then evaluate on the completed bar (closeOffset 16:00 IST)
     if (weekday && p.min >= 15 * 60 + 36 && ist.closeDay !== p.ymd && book.bars.size) {
-      ist.closeDay = p.ymd;
       const vix = book.quotes.get(VIX);
       if (vix) book.vixHist = [...book.vixHist.filter(([d]) => d !== p.ymd), [p.ymd, vix.price]];
       try {
         await send({ job: "live-india", candles: [...book.bars.values()].filter((c) => c.t === dayT(p.ymd)), snapshots: book.vixHist.length ? [vixSnapshot(book.vixHist, new Date(now).toISOString())] : [], lifecycle: true });
+        ist.closeDay = p.ymd; // only once stored, so a failed push is retried on the next tick
         log("india", "session closed: final daily bars pushed");
       } catch (e) {
         warn("india", e instanceof Error ? e.message : "close push failed");
       }
     }
-    if (weekday && p.min >= 16 * 60 + 1 && ist.evalDay !== p.ymd && ist.closeDay === p.ymd) {
-      ist.evalDay = p.ymd;
+    // After startFeed, so history never delays live prices. A failure here must not end the process:
+    // a restart means another 5paisa login. If the feed wasn't running at the close, today's final bar
+    // comes from history instead.
+    const afterClose = weekday && p.min >= 15 * 60 + 36;
+    const needsFinalBar = weekday && p.min >= 16 * 60 + 1 && ist.closeDay !== p.ymd && ist.finalDay !== p.ymd;
+    if ((ist.backfillDue || needsFinalBar) && now >= ist.nextBackfillAt) {
+      ist.nextBackfillAt = now + 120_000;
+      try {
+        await indiaBackfill(now, !ist.historyDays);
+        ist.backfillDue = false;
+        if (afterClose) ist.finalDay = p.ymd;
+      } catch (e) {
+        warn("india", `history: ${e instanceof Error ? e.message : "failed"}; retrying in 2 minutes`);
+      }
+    }
+    if (weekday && p.min >= 16 * 60 + 1 && ist.evalDay !== p.ymd && (ist.closeDay === p.ymd || ist.finalDay === p.ymd)) {
       try {
         const r = await send({ job: "live-india", runEngine: IN_SYMBOLS, lifecycle: true });
+        ist.evalDay = p.ymd;
         log("india", `daily bar completed: engine evaluated ${IN_SYMBOLS.length} instruments`);
         reportEngine("india", r);
       } catch (e) {
@@ -436,17 +469,31 @@ export async function main(argv: string[]): Promise<number> {
       }
     }
   };
+  /** One clock at a time: a slow login or backfill must not overlap the next tick. */
+  let clockBusy = false;
+  const indiaTick = async () => {
+    if (clockBusy) return;
+    clockBusy = true;
+    try {
+      await indiaClock();
+    } catch (e) {
+      warn("india", e instanceof Error ? e.message : "clock failed");
+    } finally {
+      clockBusy = false;
+    }
+  };
 
   /* ---------- start ---------- */
   if (cfg.crypto) await cryptoFull();
   if (cfg.india) {
-    await indiaClock();
+    await indiaTick();
     if (cfg.once && fp?.accessToken) {
       await indiaRest();
       await indiaPush();
     }
   }
   if (cfg.once) {
+    stopFeed(); // an open stream would keep the process alive
     log("live", "--once: done");
     return 0;
   }
@@ -462,7 +509,7 @@ export async function main(argv: string[]): Promise<number> {
     );
   }
   if (cfg.india) {
-    timers.push(setInterval(indiaClock, 20_000));
+    timers.push(setInterval(indiaTick, 20_000));
     timers.push(setInterval(indiaPush, cfg.pushMsIn));
     timers.push(setInterval(indiaRest, 10_000));
   }
