@@ -7,7 +7,8 @@ import { openSignIn, useSession } from "../../api/session";
 import { LiveUnavailable, FreshnessBadge } from "../../components/badges";
 import { useData } from "../../components/DataProvider";
 import { useDocumentTitle } from "../../components/hooks";
-import { oldPrice, PlanGate, RoomError, Tabs, Updates } from "../../components/rooms";
+import { oldPrice, RoomError, Tabs, Updates } from "../../components/rooms";
+import { openUpgrade, PlanNudge } from "../../components/plans";
 import { DirectionPill, LevelsRow, LivePrice, StatusPill, TradeMap } from "../../components/signal";
 import { EmptyState, toast } from "../../components/ui";
 import { getInstrument, rAt, useDataset } from "../../engine/universe";
@@ -30,6 +31,7 @@ export default function TradeRoom() {
   const following = d?.open.filter((x) => x.followedAt) ?? [];
 
   const follow = async (c: RoomCall) => {
+    if (!d?.access && !c.followedAt) return openUpgrade({ plan: "pro", from: "follow", title: `Follow ${c.symbol} and hear when it changes` });
     if (session.status !== "signed_in") return openSignIn("Sign in to follow calls and get notes from analysts.");
     setBusy(c.id);
     try {
@@ -57,7 +59,7 @@ export default function TradeRoom() {
       {!d && !q.error && <p className="t2" role="status">Loading the trade room…</p>}
       {d && (
         <>
-          {!d.access && <PlanGate plan="Pro">Following calls and reading analyst notes</PlanGate>}
+          {!d.access && <PlanNudge plan="pro" from="trade-room">Follow any call here: hear when it fills, hits a target or closes, and read the analyst's notes.</PlanNudge>}
           <Tabs
             label="Trade room view"
             value={tab}
@@ -73,8 +75,17 @@ export default function TradeRoom() {
           ) : data.phase !== "ready" ? (
             <LiveUnavailable />
           ) : list.length === 0 ? (
-            <EmptyState title={tab === "following" ? "You aren't following any open calls." : "No calls are open right now."}>
-              {tab === "following" ? "Choose Follow on any open call." : "New ones appear here as soon as the engine or an analyst publishes them."}
+            <EmptyState
+              title={tab === "following" ? "You aren't following any open calls." : "No calls are open right now."}
+              action={
+                <Link to="/app" className="btn">
+                  See what's closest to a call
+                </Link>
+              }
+            >
+              {tab === "following" && d.open.length > 0
+                ? "Choose Follow on any open call."
+                : "Tudumm waits for a clear setup, so quiet spells are normal. On Signals, tap the bell next to an instrument to be told when it gets a call."}
             </EmptyState>
           ) : (
             <div className="room__grid">
@@ -106,7 +117,7 @@ function CallCard({ c, access, busy, onFollow }: { c: RoomCall; access: boolean;
             {c.analyst ? `${c.analyst.name}${c.analyst.regNo ? ` · ${c.analyst.regNo}` : ""}` : "Tudumm engine"} · {fmtAgo((now - Date.parse(c.issuedAt)) / 60_000)}
           </p>
         </div>
-        <button type="button" className={`btn btn--sm ${c.followedAt ? "btn--on" : ""}`} aria-pressed={!!c.followedAt} disabled={busy || (!access && !c.followedAt)} title={access ? undefined : "Needs a Pro or Elite plan"} onClick={onFollow}>
+        <button type="button" className={`btn btn--sm ${c.followedAt ? "btn--on" : ""}`} aria-pressed={!!c.followedAt} disabled={busy} title={access || c.followedAt ? undefined : "Part of Pro and Elite"} onClick={onFollow}>
           {c.followedAt ? <BellOff size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
           {c.followedAt ? "Following" : "Follow"}
         </button>

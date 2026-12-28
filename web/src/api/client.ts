@@ -148,7 +148,8 @@ const CODE_MESSAGES: Record<string, string> = {
   ticket_closed: "That ticket is closed. Open a new one instead.",
   code_not_found: "That code is wrong, expired or already used. Start again from the extension.",
   extension_linking_disabled: "Extension linking is switched off right now.",
-  billing_unavailable: "Billing isn't live yet.",
+  billing_unavailable: "Payments aren't open yet. Nothing was charged.",
+  billing_provider_error: "The payment page couldn't be opened. Nothing was charged; try again in a minute.",
   cookie_session_required: "Do this from the Tudumm website.",
   payload_too_large: "That's too long.",
 };

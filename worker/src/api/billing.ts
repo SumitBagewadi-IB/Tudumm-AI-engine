@@ -1,36 +1,43 @@
 // Billing — capability-gated. Without provider keys every route reports itself unavailable (503)
 // and plans can still be granted by an admin. With keys:
-//   POST /api/v1/billing/checkout {plan, provider}  -> Razorpay order or Stripe Checkout session
+//   POST /api/v1/billing/checkout {plan, provider}  -> {url} of a hosted Dodo, Razorpay or Stripe payment page
+//   POST /api/v1/billing/webhook/dodo               -> Standard Webhooks: webhook-signature v1,base64(HMAC(id.ts.body)), 5-min tolerance
 //   POST /api/v1/billing/webhook/razorpay           -> X-Razorpay-Signature HMAC-SHA256(body)
 //   POST /api/v1/billing/webhook/stripe             -> Stripe-Signature t=..,v1=HMAC(t.body), 5-min tolerance
 // The webhook (never the browser) is the source of truth for the plan change.
 import type { Env } from "../env";
 import { auditStmt } from "../lib/audit";
-import { constantTimeEqual, hmacHex } from "../lib/crypto";
+import { constantTimeEqual, hmacHex, standardWebhookSignature } from "../lib/crypto";
 import { json } from "../lib/edge";
-import { first, newId, nowIso } from "../lib/db";
+import { all, first, newId, nowIso } from "../lib/db";
+import { FLAG_DEFAULTS, isFlagOn } from "../lib/flags";
 import { HttpError, readJsonObject, readTextBounded } from "../lib/http";
 import { logError } from "../lib/log";
 import { enforce } from "../lib/ratelimit";
-import { effectivePlan, PLAN_BY_ID, PLAN_PERIOD_MS, PLANS, type PlanId } from "../lib/plans";
+import { effectivePlan, PLAN_BY_ID, PLAN_PERIOD_MS, planRank, PLANS, TRIAL_DAYS, type PlanId } from "../lib/plans";
+import type { UserRow } from "../lib/session";
 import * as v from "../lib/validate";
-import { razorpayConfigured, stripeConfigured } from "./config";
+import { dodoConfigured, paymentProviders, razorpayConfigured, stripeConfigured, type PaymentProvider } from "./config";
 import type { Ctx, RouteDef } from "./context";
 import { requireUser } from "./context";
+import { systemNotes } from "./hooks";
 
 const PAID: readonly PlanId[] = ["pro", "elite"];
 
+/** Empty until an admin opens payments, whatever keys are set. Webhooks work either way. */
+const openProviders = async (env: Env): Promise<PaymentProvider[]> => ((await isFlagOn(env, "payments_open")) ? paymentProviders(env) : []);
+const DODO_API = (key: string) => (key.startsWith("dodo_live_") ? "https://live.dodopayments.com" : "https://test.dodopayments.com");
+const dodoProduct = (env: Env, plan: PlanId) => (plan === "elite" ? env.DODO_PRODUCT_ELITE : env.DODO_PRODUCT_PRO) as string;
+
 async function getBilling(c: Ctx): Promise<Response> {
-  const providers: string[] = [];
-  if (razorpayConfigured(c.env)) providers.push("razorpay");
-  if (stripeConfigured(c.env)) providers.push("stripe");
+  const providers = await openProviders(c.env);
   const current = c.user
     ? { plan: effectivePlan(c.user.plan, c.user.plan_expires_at), expiresAt: c.user.plan_expires_at, source: c.user.plan_source }
     : null;
   if (!providers.length) {
     return json({
       enabled: false,
-      reason: "Payments aren't switched on yet. Paid plans can be granted by the Tudumm team during UAT.",
+      reason: "Payments aren't open yet.",
       providers: [],
       current,
     });
@@ -38,9 +45,131 @@ async function getBilling(c: Ctx): Promise<Response> {
   return json({
     enabled: true,
     providers,
-    razorpayKeyId: razorpayConfigured(c.env) ? c.env.RAZORPAY_KEY_ID : null,
-    plans: PLANS.filter((p) => p.id !== "free").map((p) => ({ id: p.id, name: p.name, priceUsdCents: p.priceUsdCents, priceInrPaise: p.priceInrPaise })),
+    plans: PLANS.filter((p) => p.id !== "free").map((p) => ({ id: p.id, name: p.name, priceInrPaise: p.priceInrPaise })),
     current,
+  });
+}
+
+/* ---------------- free Pro trial, and "tell me when it opens" ---------------- */
+
+/** What this person can still do about plans; shown everywhere the app offers an upgrade. */
+export async function planOffer(env: Env, user: UserRow): Promise<{ trial: { available: boolean; active: boolean; days: number }; interest: string[] }> {
+  const r = await first<{ ends: string | null; interest: string | null; flag: number | null }>(
+    env,
+    `SELECT (SELECT ends_at FROM plan_trials WHERE user_id = ?1) AS ends,
+            (SELECT group_concat(plan) FROM plan_interest WHERE user_id = ?1) AS interest,
+            (SELECT enabled FROM feature_flags WHERE key = 'pro_trial') AS flag`,
+    user.id,
+  );
+  const on = r?.flag === null || r?.flag === undefined ? FLAG_DEFAULTS.pro_trial === true : r.flag === 1;
+  const plan = effectivePlan(user.plan, user.plan_expires_at);
+  return {
+    trial: { available: on && !r?.ends && plan === "free", active: plan === "pro" && !!r?.ends && r.ends === user.plan_expires_at, days: TRIAL_DAYS },
+    interest: r?.interest ? r.interest.split(",") : [],
+  };
+}
+
+async function startTrial(c: Ctx): Promise<Response> {
+  const user = requireUser(c);
+  await readJsonObject(c.req, 1024);
+  if (!(await planOffer(c.env, user)).trial.available) throw new HttpError(409, "trial_unavailable", { message: "The free trial isn't available on this account." });
+  const now = nowIso();
+  const ends = new Date(Date.parse(now) + TRIAL_DAYS * 86_400_000).toISOString();
+  try {
+    // One transaction: the primary key lets one trial through, and a trial is never used up without its plan.
+    await c.env.DB.batch([
+      c.env.DB.prepare("INSERT INTO plan_trials (user_id, plan, started_at, ends_at) VALUES (?, 'pro', ?, ?)").bind(user.id, now, ends),
+      c.env.DB.prepare("UPDATE users SET plan = 'pro', plan_source = 'default', plan_expires_at = ? WHERE id = ?").bind(ends, user.id),
+      auditStmt(c.env, `user:${user.id}`, "billing.trial_start", "user", user.id, { plan: "pro", expiresAt: ends }),
+    ]);
+  } catch (e) {
+    if (/UNIQUE constraint failed: plan_trials/i.test(e instanceof Error ? e.message : "")) throw new HttpError(409, "trial_unavailable", { message: "The free trial has already been used on this account." });
+    throw e;
+  }
+  return json({ ok: true, plan: "pro", expiresAt: ends }, {}, 201);
+}
+
+async function addInterest(c: Ctx): Promise<Response> {
+  const user = requireUser(c);
+  const body = await readJsonObject(c.req, 1024);
+  const plan = v.oneOf(body.plan, "plan", PAID);
+  const source = typeof body.source === "string" && /^[a-z_-]{1,24}$/.test(body.source) ? body.source : null;
+  await c.env.DB.prepare("INSERT OR IGNORE INTO plan_interest (user_id, plan, source, created_at) VALUES (?, ?, ?, ?)").bind(user.id, plan, source, nowIso()).run();
+  return json({ ok: true, interest: (await planOffer(c.env, user)).interest });
+}
+
+const inDays = (ms: number) => new Date(Date.now() + ms).toISOString();
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
+const rupees = (p: PlanId) => `₹${(PLAN_BY_ID[p].priceInrPaise / 100).toLocaleString("en-IN")}`;
+
+/** Every 15 minutes: tell people once when their plan is about to end or has ended, and tell those who
+ *  asked when payments open. Constant number of statements; the dedupe keys make repeats harmless. */
+export async function planNotices(env: Env): Promise<number> {
+  const open = (await openProviders(env)).length > 0;
+  const ends = await all<{ id: string; plan: PlanId; ends: string; trial: number; over: number }>(
+    env,
+    `SELECT u.id, u.plan, u.plan_expires_at AS ends, u.plan_expires_at <= ?1 AS over,
+            EXISTS (SELECT 1 FROM plan_trials t WHERE t.user_id = u.id AND t.ends_at = u.plan_expires_at) AS trial
+     FROM users u WHERE u.plan IN ('pro', 'elite') AND u.status = 'active' AND u.plan_expires_at > ?2 AND u.plan_expires_at <= ?3
+       AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = u.id AND n.dedupe_key = CASE WHEN u.plan_expires_at <= ?1 THEN 'plan-ended:' ELSE 'plan-ending:' END || u.plan_expires_at)
+     LIMIT 100`,
+    nowIso(),
+    inDays(-3 * 86_400_000),
+    inDays(2 * 86_400_000),
+  );
+  const kept = "Your watchlist, holdings and results stay in your account.";
+  const next = (p: PlanId) => (open ? `Continue for ${rupees(p)} for 30 days.` : "Payments aren't open yet; ask to be told when they are.");
+  let sent = await systemNotes(
+    env,
+    ends.map((e) => {
+      const what = `${PLAN_BY_ID[e.plan].name}${e.trial ? " trial" : ""}`;
+      return {
+        user: e.id,
+        title: e.over ? `Your ${what} has ended` : `Your ${what} ends on ${dayOf(e.ends)}`,
+        body: e.over ? `You're on Free now. ${kept} ${next(e.plan)}` : `Nothing is charged automatically. ${next(e.plan)} ${kept}`,
+        link: `/app/plans?plan=${e.plan}`,
+        dedupe: `plan-${e.over ? "ended" : "ending"}:${e.ends}`,
+      };
+    }),
+  );
+  if (!open) return sent;
+  const due = await all<{ user_id: string; plan: PlanId }>(env, "SELECT user_id, plan FROM plan_interest WHERE notified_at IS NULL LIMIT 100");
+  if (!due.length) return sent;
+  sent += await systemNotes(
+    env,
+    due.map((d) => ({ user: d.user_id, title: `${PLAN_BY_ID[d.plan].name} is open`, body: `You asked us to tell you. It's ${rupees(d.plan)} for 30 days, and it doesn't renew by itself.`, link: `/app/plans?plan=${d.plan}`, dedupe: `plan-open:${d.plan}` })),
+  );
+  await env.DB.prepare("UPDATE plan_interest SET notified_at = ?1 WHERE user_id || ':' || plan IN (SELECT value FROM json_each(?2))")
+    .bind(nowIso(), JSON.stringify(due.map((d) => `${d.user_id}:${d.plan}`)))
+    .run();
+  return sent;
+}
+
+/* ---------------- download every call (Elite) ---------------- */
+
+const csvCell = (x: unknown) => {
+  const s = x === null || x === undefined ? "" : String(x);
+  // A cell starting with = + - @ could run as a formula in a spreadsheet; plain numbers are safe.
+  const safe = typeof x === "string" && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+};
+const CALL_COLS = ["id", "symbol", "direction", "timeframe", "strategy", "published_by", "issued_at", "confidence", "entry_low", "entry_high", "stop", "target1", "target2", "price", "flow", "derivatives", "fundamentals", "context", "status", "outcome", "exit_price", "r", "closed_at"];
+
+async function exportCalls(c: Ctx): Promise<Response> {
+  const user = requireUser(c);
+  if (effectivePlan(user.plan, user.plan_expires_at) !== "elite") throw new HttpError(403, "plan_required", { plan: "elite", message: "Downloading every call is part of Elite." });
+  await enforce(c.env, `calls-export:${user.id}`, 20, 86_400);
+  const layer = (k: string) => `json_extract(layers, '$.${k}') AS ${k}`;
+  const rows = await all<Record<string, unknown>>(
+    c.env,
+    `SELECT id, symbol, direction, timeframe, strategy_label AS strategy, COALESCE(analyst_name, 'Tudumm engine') AS published_by, issued_at, confidence, entry_low, entry_high, stop, target1, target2,
+            ${["price", "flow", "derivatives", "fundamentals", "context"].map(layer).join(", ")}, status, outcome, exit_price, r, closed_at
+     FROM live_signals WHERE published = 1 AND held = 0 ORDER BY issued_at DESC LIMIT 5000`,
+  );
+  const head = CALL_COLS.map((k) => (["price", "flow", "derivatives", "fundamentals", "context"].includes(k) ? `${k}_score` : k)).join(",");
+  const body = rows.map((r) => CALL_COLS.map((k) => csvCell(r[k])).join(",")).join("\r\n");
+  return new Response(`\ufeff${head}\r\n${body}\r\n`, {
+    headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="tudumm-calls-${nowIso().slice(0, 10)}.csv"`, "cache-control": "no-store" },
   });
 }
 
@@ -48,40 +177,79 @@ async function checkout(c: Ctx): Promise<Response> {
   const user = requireUser(c);
   const body = await readJsonObject(c.req, 2048);
   const plan = v.oneOf(body.plan, "plan", PAID);
-  const provider = v.oneOf(body.provider, "provider", ["razorpay", "stripe"] as const);
-  if (provider === "razorpay" && !razorpayConfigured(c.env)) throw new HttpError(503, "billing_unavailable", { provider });
-  if (provider === "stripe" && !stripeConfigured(c.env)) throw new HttpError(503, "billing_unavailable", { provider });
+  const provider = v.oneOf(body.provider, "provider", ["dodo", "razorpay", "stripe"] as const);
+  if (!(await openProviders(c.env)).includes(provider)) throw new HttpError(503, "billing_unavailable", { provider });
+  // Never sell someone less than they already have, or days on a plan with no end date.
+  const now = effectivePlan(user.plan, user.plan_expires_at);
+  if (planRank(now) > planRank(plan) || (now === plan && !user.plan_expires_at)) throw new HttpError(409, "plan_already_active", { message: `You already have ${PLAN_BY_ID[now].name}.` });
   await enforce(c.env, `checkout:${user.id}`, 10, 3600);
   const p = PLAN_BY_ID[plan];
 
+  const origin = c.url.origin;
+  if (provider === "dodo") {
+    // Dodo asks for the buyer's email itself; ours isn't sent.
+    const key = c.env.DODO_API_KEY as string;
+    const res = await fetch(`${DODO_API(key)}/checkouts`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        product_cart: [{ product_id: dodoProduct(c.env, plan), quantity: 1 }],
+        billing_address: { country: "IN" },
+        allowed_payment_method_types: ["upi_intent", "credit", "debit"],
+        feature_flags: { allow_discount_code: false },
+        metadata: { userId: user.id, plan },
+        return_url: `${origin}/app/plans?billing=success`,
+        cancel_url: `${origin}/app/plans?billing=cancelled`,
+      }),
+      signal: AbortSignal.timeout(8000),
+    }).catch((err) => {
+      logError("billing.dodo.checkout", err);
+      return null;
+    });
+    if (res && !res.ok) logError("billing.dodo.checkout", new Error(`HTTP ${res.status}`));
+    const session = res?.ok ? ((await res.json().catch(() => null)) as { checkout_url?: string | null } | null) : null;
+    if (!session?.checkout_url?.startsWith("https://")) throw new HttpError(502, "billing_provider_error", { provider });
+    return json({ provider, url: session.checkout_url, plan });
+  }
+
   if (provider === "razorpay") {
-    const res = await fetch("https://api.razorpay.com/v1/orders", {
+    // A hosted payment page: no provider script runs on our pages, so the strict CSP stays as it is.
+    const res = await fetch("https://api.razorpay.com/v1/payment_links", {
       method: "POST",
       headers: {
         authorization: `Basic ${btoa(`${c.env.RAZORPAY_KEY_ID}:${c.env.RAZORPAY_KEY_SECRET}`)}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({ amount: p.priceInrPaise, currency: "INR", receipt: newId().slice(0, 36), notes: { userId: user.id, plan } }),
+      body: JSON.stringify({
+        amount: p.priceInrPaise,
+        currency: "INR",
+        accept_partial: false,
+        description: `Tudumm ${p.name}, 30 days`,
+        reference_id: newId().slice(0, 36),
+        expire_by: Math.floor(Date.now() / 1000) + 3600,
+        reminder_enable: false,
+        notes: { userId: user.id, plan },
+        callback_url: `${origin}/app/plans?billing=success`,
+        callback_method: "get",
+      }),
       signal: AbortSignal.timeout(8000),
     }).catch((err) => {
-      logError("billing.razorpay.order", err);
+      logError("billing.razorpay.link", err);
       return null;
     });
-    if (!res || !res.ok) throw new HttpError(502, "billing_provider_error", { provider });
-    const order = (await res.json()) as { id?: string; amount?: number; currency?: string };
-    if (!order.id) throw new HttpError(502, "billing_provider_error", { provider });
-    return json({ provider, orderId: order.id, amount: order.amount, currency: order.currency, keyId: c.env.RAZORPAY_KEY_ID, plan, notes: { userId: user.id, plan } });
+    const link = res?.ok ? ((await res.json().catch(() => null)) as { id?: string; short_url?: string } | null) : null;
+    if (!link?.short_url?.startsWith("https://")) throw new HttpError(502, "billing_provider_error", { provider });
+    return json({ provider, url: link.short_url, plan });
   }
 
-  const origin = c.url.origin;
   const form = new URLSearchParams({
     mode: "payment",
-    "line_items[0][price_data][currency]": "usd",
-    "line_items[0][price_data][unit_amount]": String(p.priceUsdCents),
+    "line_items[0][price_data][currency]": "inr",
+    "line_items[0][price_data][unit_amount]": String(p.priceInrPaise),
     "line_items[0][price_data][product_data][name]": `Tudumm ${p.name} (30 days)`,
     "line_items[0][quantity]": "1",
-    success_url: `${origin}/app/profile?billing=success`,
-    cancel_url: `${origin}/app/profile?billing=cancelled`,
+    success_url: `${origin}/app/plans?billing=success`,
+    cancel_url: `${origin}/app/plans?billing=cancelled`,
     client_reference_id: user.id,
     "metadata[userId]": user.id,
     "metadata[plan]": plan,
@@ -101,20 +269,28 @@ async function checkout(c: Ctx): Promise<Response> {
   return json({ provider, sessionId: session.id, url: session.url, plan });
 }
 
+/** Time left that moves to the new plan: all of it on the same plan, or its paid value when switching
+ *  (15 paid days of Pro are worth 1.5 days of Elite), so nobody pays twice for the same days. */
+export function carriedOver(u: { plan: string; plan_source: string; plan_expires_at: string | null } | null, to: PlanId, now = Date.now()): number {
+  if (!u || !u.plan_expires_at) return 0;
+  const left = Math.max(0, Date.parse(u.plan_expires_at) - now);
+  if (u.plan === to) return left;
+  const from = PLAN_BY_ID[u.plan as PlanId];
+  return u.plan_source === "billing" && from ? Math.round((left * from.priceInrPaise) / PLAN_BY_ID[to].priceInrPaise) : 0;
+}
+
 /** Record the payment idempotently and extend the plan. Returns false when it was a duplicate. */
 async function applyPayment(
   env: Env,
-  p: { provider: "razorpay" | "stripe"; ref: string; userId: string; plan: PlanId; amountMinor: number; currency: string; raw: Record<string, unknown> },
+  p: { provider: PaymentProvider; ref: string; userId: string; plan: PlanId; amountMinor: number; currency: string; raw: Record<string, unknown> },
 ): Promise<boolean> {
-  const user = await first<{ id: string; plan: string; plan_expires_at: string | null; status: string }>(
+  const user = await first<{ id: string; plan: string; plan_source: string; plan_expires_at: string | null; status: string }>(
     env,
-    "SELECT id, plan, plan_expires_at, status FROM users WHERE id = ?",
+    "SELECT id, plan, plan_source, plan_expires_at, status FROM users WHERE id = ?",
     p.userId,
   );
   const live = user && user.status !== "deleted" ? user : null;
-  // Extend from the current expiry when the same plan is still running.
-  const base = live && live.plan === p.plan && live.plan_expires_at ? Math.max(Date.parse(live.plan_expires_at), Date.now()) : Date.now();
-  const expires = new Date(base + PLAN_PERIOD_MS).toISOString();
+  const expires = new Date(Date.now() + carriedOver(live, p.plan) + PLAN_PERIOD_MS).toISOString();
   const stmts = [
     env.DB.prepare(
       "INSERT INTO payments (id, user_id, provider, provider_ref, amount_minor, currency, plan, status, created_at, raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -136,31 +312,86 @@ async function applyPayment(
   return true;
 }
 
+/** Money arrived that doesn't match a price: no plan is given, and it's logged so someone can refund it. */
+function mismatch(provider: string, ref: string): Response {
+  logError("billing.amount_mismatch", new Error(`${provider} ${ref}`));
+  return json({ ok: true, ignored: "amount_mismatch" });
+}
+
+/** A full refund (or a lost dispute) takes back the 30 days that payment bought, once. */
+async function reversePayment(env: Env, provider: PaymentProvider, ref: string): Promise<boolean> {
+  const pay = await first<{ id: string; user_id: string | null; plan: PlanId }>(env, "SELECT id, user_id, plan FROM payments WHERE provider = ? AND provider_ref = ? AND status = 'captured'", provider, ref);
+  if (!pay) return false;
+  const u = pay.user_id ? await first<{ plan: string; plan_expires_at: string | null }>(env, "SELECT plan, plan_expires_at FROM users WHERE id = ? AND plan_source = 'billing'", pay.user_id) : null;
+  const stmts = [env.DB.prepare("UPDATE payments SET status = 'refunded' WHERE id = ? AND status = 'captured'").bind(pay.id)];
+  if (u?.plan_expires_at && u.plan === pay.plan) {
+    const ends = new Date(Math.max(Date.now(), Date.parse(u.plan_expires_at) - PLAN_PERIOD_MS)).toISOString();
+    stmts.push(
+      env.DB.prepare("UPDATE users SET plan_expires_at = ? WHERE id = ?").bind(ends, pay.user_id),
+      auditStmt(env, `system:billing:${provider}`, "billing.refunded", "user", pay.user_id as string, { plan: pay.plan, expiresAt: ends, ref }),
+    );
+  }
+  await env.DB.batch(stmts);
+  return true;
+}
+
+async function dodoWebhook(c: Ctx): Promise<Response> {
+  if (!dodoConfigured(c.env)) throw new HttpError(503, "billing_unavailable", { provider: "dodo" });
+  const raw = await readTextBounded(c.req, 256 * 1024);
+  const [id, ts, sig] = ["webhook-id", "webhook-timestamp", "webhook-signature"].map((h) => c.req.headers.get(h) ?? "") as [string, string, string];
+  if (!id || !/^\d{1,12}$/.test(ts) || Math.abs(Date.now() / 1000 - Number(ts)) > 300) throw new HttpError(401, "bad_signature");
+  const expected = `v1,${await standardWebhookSignature(c.env.DODO_WEBHOOK_SECRET as string, `${id}.${ts}.${raw}`)}`;
+  if (!sig.split(" ").some((s) => constantTimeEqual(s, expected))) throw new HttpError(401, "bad_signature");
+  let evt: { type?: string; data?: Record<string, unknown> };
+  try {
+    evt = JSON.parse(raw);
+  } catch {
+    throw new HttpError(400, "invalid_json");
+  }
+  const d = evt.data ?? {};
+  const ref = typeof d.payment_id === "string" ? d.payment_id : "";
+  if ((evt.type === "refund.succeeded" && d.is_partial !== true) || evt.type === "dispute.lost") {
+    return json({ ok: true, reversed: ref ? await reversePayment(c.env, "dodo", ref) : false });
+  }
+  if (evt.type !== "payment.succeeded") return json({ ok: true, ignored: evt.type ?? null });
+  const meta = (d.metadata && typeof d.metadata === "object" ? d.metadata : {}) as Record<string, unknown>;
+  const plan = meta.plan as PlanId;
+  const userId = typeof meta.userId === "string" ? meta.userId : "";
+  if (!PAID.includes(plan) || !v.UUID_RE.test(userId) || !ref) return json({ ok: true, ignored: "unrecognised_metadata" });
+  const amount = Number(d.total_amount ?? 0); // includes tax, as our prices do
+  const currency = String(d.currency ?? "").toUpperCase();
+  const cart = Array.isArray(d.product_cart) ? (d.product_cart as { product_id?: string }[]) : null;
+  if (currency !== "INR" || amount < PLAN_BY_ID[plan].priceInrPaise || (cart && !cart.some((x) => x.product_id === dodoProduct(c.env, plan)))) return mismatch("dodo", ref);
+  const applied = await applyPayment(c.env, { provider: "dodo", ref, userId, plan, amountMinor: amount, currency, raw: { type: evt.type, paymentId: ref, method: d.payment_method_type ?? d.payment_method ?? null } });
+  return json({ ok: true, applied });
+}
+
 async function razorpayWebhook(c: Ctx): Promise<Response> {
   if (!razorpayConfigured(c.env)) throw new HttpError(503, "billing_unavailable", { provider: "razorpay" });
   const raw = await readTextBounded(c.req, 256 * 1024);
   const sig = c.req.headers.get("x-razorpay-signature") ?? "";
   const expected = await hmacHex(c.env.RAZORPAY_WEBHOOK_SECRET as string, raw);
   if (!sig || !constantTimeEqual(sig.toLowerCase(), expected)) throw new HttpError(401, "bad_signature");
-  let evt: { event?: string; payload?: { payment?: { entity?: Record<string, unknown> }; order?: { entity?: Record<string, unknown> } } };
+  let evt: { event?: string; payload?: { payment_link?: { entity?: Record<string, unknown> }; payment?: { entity?: Record<string, unknown> }; order?: { entity?: Record<string, unknown> } } };
   try {
     evt = JSON.parse(raw);
   } catch {
     throw new HttpError(400, "invalid_json");
   }
-  if (evt.event !== "order.paid" && evt.event !== "payment.captured") return json({ ok: true, ignored: evt.event ?? null });
+  // One payment can arrive as all three; the unique payment id applies it once.
+  if (evt.event !== "payment_link.paid" && evt.event !== "order.paid" && evt.event !== "payment.captured") return json({ ok: true, ignored: evt.event ?? null });
   const pay = evt.payload?.payment?.entity ?? {};
   const order = evt.payload?.order?.entity ?? {};
-  // Razorpay sends notes as {} or [] — prefer the order's notes (set server-side at checkout).
+  // Razorpay sends notes as {} or []: prefer the link's (set server-side at checkout).
   const pick = (n: unknown) => (n && typeof n === "object" && !Array.isArray(n) ? (n as Record<string, unknown>) : null);
-  const notes = (pick(order.notes)?.plan ? pick(order.notes) : pick(pay.notes)) ?? {};
+  const notes = [evt.payload?.payment_link?.entity?.notes, order.notes, pay.notes].map(pick).find((n) => n?.plan) ?? {};
   const plan = notes.plan as PlanId;
   const userId = typeof notes.userId === "string" ? notes.userId : "";
   const amount = Number(pay.amount ?? order.amount_paid ?? 0);
   const currency = String(pay.currency ?? order.currency ?? "");
   const ref = String(pay.id ?? order.id ?? "");
   if (!PAID.includes(plan) || !v.UUID_RE.test(userId) || !ref) return json({ ok: true, ignored: "unrecognised_notes" });
-  if (currency !== "INR" || amount < PLAN_BY_ID[plan].priceInrPaise) return json({ ok: true, ignored: "amount_mismatch" });
+  if (currency !== "INR" || amount < PLAN_BY_ID[plan].priceInrPaise) return mismatch("razorpay", ref);
   const applied = await applyPayment(c.env, {
     provider: "razorpay",
     ref,
@@ -207,7 +438,7 @@ async function stripeWebhook(c: Ctx): Promise<Response> {
   const currency = String(s.currency ?? "").toUpperCase();
   if (s.payment_status !== "paid") return json({ ok: true, ignored: "unpaid" });
   if (!PAID.includes(plan) || !v.UUID_RE.test(userId) || typeof s.id !== "string") return json({ ok: true, ignored: "unrecognised_metadata" });
-  if (currency !== "USD" || amount < PLAN_BY_ID[plan].priceUsdCents) return json({ ok: true, ignored: "amount_mismatch" });
+  if (currency !== "INR" || amount < PLAN_BY_ID[plan].priceInrPaise) return mismatch("stripe", s.id);
   const applied = await applyPayment(c.env, {
     provider: "stripe",
     ref: s.id,
@@ -222,7 +453,11 @@ async function stripeWebhook(c: Ctx): Promise<Response> {
 
 export const billingRoutes: RouteDef[] = [
   { method: "GET", path: "/api/v1/billing", auth: "optional", handler: getBilling },
-  { method: "POST", path: "/api/v1/billing/checkout", auth: "user", handler: checkout },
+  { method: "POST", path: "/api/v1/billing/checkout", auth: "user", cookieOnly: true, handler: checkout },
+  { method: "POST", path: "/api/v1/billing/trial", auth: "user", cookieOnly: true, handler: startTrial },
+  { method: "POST", path: "/api/v1/billing/interest", auth: "user", cookieOnly: true, handler: addInterest },
+  { method: "GET", path: "/api/v1/calls/export", auth: "user", cookieOnly: true, handler: exportCalls },
+  { method: "POST", path: "/api/v1/billing/webhook/dodo", auth: "none", csrf: "none", noWriteLimit: true, handler: dodoWebhook },
   { method: "POST", path: "/api/v1/billing/webhook/razorpay", auth: "none", csrf: "none", noWriteLimit: true, handler: razorpayWebhook },
   { method: "POST", path: "/api/v1/billing/webhook/stripe", auth: "none", csrf: "none", noWriteLimit: true, handler: stripeWebhook },
 ];

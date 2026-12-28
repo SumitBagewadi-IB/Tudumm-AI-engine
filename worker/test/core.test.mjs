@@ -631,7 +631,9 @@ describe("alerts, notifications, support — IDOR", () => {
     assert.equal(a.json.alert.symbol, "RELIANCE");
     assert.equal(a.json.alert.oneShot, true);
     const s = await alice.post("/api/v1/alerts", { symbol: "*", kind: "new_signal" });
-    assert.equal(s.status, 201);
+    assert.equal(s.status, 403, "whole-watchlist alerts come with Pro");
+    assert.equal(s.json.error, "plan_required");
+    assert.equal((await alice.post("/api/v1/alerts", { symbol: "TCS", kind: "new_signal" })).status, 201);
     st.aliceAlert = a.json.alert.id;
 
     const bob = await login(A, freshEmail("bob"));
@@ -815,7 +817,7 @@ describe("admin", () => {
     assert.equal(g.status, 200, g.text);
     const me = await st.alice.get("/api/v1/me");
     assert.equal(me.json.plan.id, "pro");
-    assert.equal(me.json.plan.limits.alerts, 500);
+    assert.equal(me.json.plan.limits.alerts, 100);
 
     assert.equal((await admin.post(`/api/admin/users/${st.alice.user.id}/notes`, { body: "Helpful tester" })).status, 201);
     const d = await admin.get(`/api/admin/users/${st.alice.user.id}`);

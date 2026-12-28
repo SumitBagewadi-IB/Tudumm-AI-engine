@@ -5,7 +5,8 @@ import { roomsApi, useInvestRoom, type Holding, type Idea } from "../../api/room
 import { errorText } from "../../api/client";
 import { openSignIn, useSession } from "../../api/session";
 import { useDocumentTitle } from "../../components/hooks";
-import { oldPrice, PlanGate, RoomError, StancePill, Tabs, Updates } from "../../components/rooms";
+import { oldPrice, RoomError, StancePill, Tabs, Updates } from "../../components/rooms";
+import { PlanNudge } from "../../components/plans";
 import { EmptyState, toast } from "../../components/ui";
 import { fmtDate, fmtLevel, fmtMoney, fmtSignedPct } from "../../engine/format";
 import { lotGain, totals } from "../../engine/holdings";
@@ -92,7 +93,7 @@ export default function InvestRoom() {
       {!d && !q.error && <p className="t2" role="status">Loading the invest room…</p>}
       {d && (
         <>
-          {!d.access && <PlanGate plan="Elite">Full research and tracking your holdings</PlanGate>}
+          {!d.access && <PlanNudge plan="elite" from="invest-room">{active.length ? "Read the full research on every idea, and track what you hold." : "Track what you hold, and read each idea in full when it's published."}</PlanNudge>}
           <Tabs
             label="Invest room view"
             value={tab}

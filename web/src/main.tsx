@@ -17,6 +17,7 @@ import "./styles/shell.css";
 import "./styles/account.css";
 import "./styles/ledger-live.css";
 import "./styles/rooms.css";
+import "./styles/plans.css";
 import "./styles/demo.css";
 import { App } from "./App";
 import { CrashGuard } from "./components/CrashGuard";

@@ -7,6 +7,7 @@ import { CONSENT_KINDS, LEGAL, type ConsentKind } from "../lib/plans";
 import { enforce } from "../lib/ratelimit";
 import { planInfo, publicUser } from "../lib/session";
 import * as v from "../lib/validate";
+import { planOffer } from "./billing";
 import type { Ctx, RouteDef } from "./context";
 import { param, requireUser } from "./context";
 import { DEFAULT_PROFILE, getConsents, getProfile, upsertProfileStmt, validateProfilePatch } from "./userdata";
@@ -38,13 +39,13 @@ async function counts(c: Ctx, userId: string) {
 
 async function getMe(c: Ctx): Promise<Response> {
   const user = requireUser(c);
-  const [profile, consents, cnt] = await Promise.all([getProfile(c.env, user.id), getConsents(c.env, user.id), counts(c, user.id)]);
+  const [profile, consents, cnt, offer] = await Promise.all([getProfile(c.env, user.id), getConsents(c.env, user.id), counts(c, user.id), planOffer(c.env, user)]);
   return json({
     user: publicUser(user),
     profile,
     consents: consents.items,
     pendingConsents: consents.pending,
-    plan: planInfo(user),
+    plan: { ...planInfo(user), ...offer },
     counts: cnt,
     session: { id: c.session?.id, kind: c.session?.kind, expiresAt: c.session?.expiresAt },
   });
@@ -113,7 +114,7 @@ async function exportMe(c: Ctx): Promise<Response> {
   await enforce(c.env, `export:${user.id}`, 5, 86_400);
   const uid = user.id;
   const q = (sql: string, limit = 1000) => c.env.DB.prepare(`${sql} LIMIT ${limit}`).bind(uid);
-  const [profile, consents, sessions, watchlist, tracked, alerts, notifications, events, tickets, messages, requests, payments, follows, saves, holdings] = await c.env.DB.batch([
+  const [profile, consents, sessions, watchlist, tracked, alerts, notifications, events, tickets, messages, requests, payments, follows, saves, holdings, trials, interest] = await c.env.DB.batch([
     q("SELECT persona, markets, capital, currency, risk_pct, onboarded, updated_at FROM profiles WHERE user_id = ?", 1),
     q("SELECT kind, version, accepted_at, withdrawn_at FROM consents WHERE user_id = ? ORDER BY accepted_at"),
     q("SELECT id, kind, user_agent, created_at, last_used_at, expires_at, revoked_at FROM sessions WHERE user_id = ? ORDER BY created_at"),
@@ -132,6 +133,8 @@ async function exportMe(c: Ctx): Promise<Response> {
     q("SELECT signal_id, added_at FROM room_follows WHERE user_id = ? ORDER BY added_at"),
     q("SELECT s.idea_id, i.symbol, i.title, s.added_at FROM idea_saves s JOIN invest_ideas i ON i.id = s.idea_id WHERE s.user_id = ? ORDER BY s.added_at"),
     q("SELECT symbol, idea_id, qty, buy_price, bought_on, note, sell_price, sold_on, created_at FROM holdings WHERE user_id = ? ORDER BY bought_on"),
+    q("SELECT plan, started_at, ends_at FROM plan_trials WHERE user_id = ?"),
+    q("SELECT plan, source, created_at, notified_at FROM plan_interest WHERE user_id = ? ORDER BY created_at"),
   ]);
   const now = nowIso();
   await c.env.DB.prepare("INSERT INTO data_requests (id, user_id, kind, status, created_at, completed_at) VALUES (?, ?, 'export', 'completed', ?, ?)")
@@ -158,6 +161,8 @@ async function exportMe(c: Ctx): Promise<Response> {
     followedCalls: rows(follows),
     savedIdeas: rows(saves),
     holdings: rows(holdings),
+    planTrials: rows(trials),
+    planRequests: rows(interest),
   };
   return new Response(JSON.stringify(doc, null, 2), {
     headers: {
@@ -184,6 +189,8 @@ async function deleteMe(c: Ctx): Promise<Response> {
     db.prepare("DELETE FROM room_follows WHERE user_id = ?").bind(uid),
     db.prepare("DELETE FROM idea_saves WHERE user_id = ?").bind(uid),
     db.prepare("DELETE FROM holdings WHERE user_id = ?").bind(uid),
+    db.prepare("DELETE FROM plan_trials WHERE user_id = ?").bind(uid),
+    db.prepare("DELETE FROM plan_interest WHERE user_id = ?").bind(uid),
     db.prepare("DELETE FROM notifications WHERE user_id = ?").bind(uid),
     db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(uid),
     db.prepare("DELETE FROM ext_link_codes WHERE user_id = ?").bind(uid),

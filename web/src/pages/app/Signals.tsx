@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import { Check, RotateCcw, SlidersHorizontal, X } from "lucide-react";
 import { SignalCard, regimeLabel } from "../../components/SignalCard";
 import { EmptyState, Switch } from "../../components/ui";
@@ -8,14 +8,18 @@ import { instruments, STYLE_LABEL, getInstrument, riskPerUnit, useDataset } from
 import { useData } from "../../components/DataProvider";
 import { FreshnessBadge, LiveUnavailable, NAState, fmtAsOf, sitOutLabel } from "../../components/badges";
 import { LivePrice } from "../../components/signal";
-import { marketApi } from "../../api/market";
+import { isIndian, marketApi } from "../../api/market";
 import { useApi } from "../../api/useApi";
 import { track } from "../../api/events";
 import type { Instrument, LiveStatus, Style } from "../../engine/types";
 import { isTrade } from "../../engine/types";
 import { issuedAtMs, useNow, useStatuses, useTick } from "../../engine/live";
-import { PERSONA_BY_ID, trackingStore, toggleIn, useProfile, useStore, watchlistStore } from "../../engine/profile";
-import { fmtMoney, fmtPrice, fmtSignedPct } from "../../engine/format";
+import { trackingStore, toggleIn, useProfile, useStore, watchlistStore } from "../../engine/profile";
+import { readiness } from "../../engine/readiness";
+import { CallAlertBell, useCallAlert } from "../../components/callAlerts";
+import { ReadyMeter } from "../../components/Readiness";
+import { SetupCard } from "../../components/SetupCard";
+import { fmtMoney, fmtPrice, fmtR, fmtSignedPct } from "../../engine/format";
 
 type Sort = "confidence" | "newest" | "rr";
 type DirF = "all" | "LONG" | "SHORT";
@@ -27,18 +31,15 @@ export function Signals() {
   useDocumentTitle("Signals · Tudumm");
   const ds = useDataset();
   const data = useData();
-  const profile = useProfile();
   const statuses = useStatuses();
-  const defaultStyles = PERSONA_BY_ID[profile.persona].styles;
-  const [styles, setStyles] = useState<Style[]>(defaultStyles);
+  const { openSetup } = useOutletContext<{ openSetup: () => void }>();
+  // No style is filtered out by default: a filter picked from the profile used to hide open calls.
+  const [styles, setStyles] = useState<Style[]>([]);
   const [dir, setDir] = useState<DirF>("all");
   const [status, setStatus] = useState<StatusF>("all");
   const [sort, setSort] = useState<Sort>("confidence");
   const [showSit, setShowSit] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(false);
-
-  // profile edits (onboarding, persona chips) reset the defaults
-  useEffect(() => setStyles(defaultStyles), [defaultStyles]);
 
   // filter_change (debounced; skip the initial render)
   const firstFilter = useRef(true);
@@ -56,7 +57,7 @@ export function Signals() {
   }, [styles, dir, status, sort, showSit]);
 
   const resetFilters = () => {
-    setStyles(defaultStyles);
+    setStyles([]);
     setDir("all");
     setStatus("all");
     setSort("confidence");
@@ -67,8 +68,7 @@ export function Signals() {
     status === "all" &&
     sort === "confidence" &&
     showSit &&
-    styles.length === defaultStyles.length &&
-    styles.every((s) => defaultStyles.includes(s));
+    styles.length === 0;
 
   const list = useMemo(() => {
     const out = instruments.filter((inst) => {
@@ -86,6 +86,8 @@ export function Signals() {
       const sa = statuses[a.symbol] === "sit_out" ? 1 : 0;
       const sb = statuses[b.symbol] === "sit_out" ? 1 : 0;
       if (sort !== "newest" && sa !== sb) return sa - sb;
+      // sit-outs: the ones closest to a call first
+      if (sa && sb) return (readiness(b.signal)?.score ?? -1) - (readiness(a.signal)?.score ?? -1);
       if (sort === "confidence") return conf(b) - conf(a);
       if (sort === "rr") return rr(b) - rr(a);
       return issuedAtMs(b) - issuedAtMs(a);
@@ -96,6 +98,8 @@ export function Signals() {
 
   const toggleStyle = (s: Style) => setStyles((l) => (l.includes(s) ? l.filter((x) => x !== s) : [...l, s]));
   const live_ = instruments.filter((i) => ["active", "pending", "t1_hit"].includes(statuses[i.symbol])).length;
+
+  const closest = [...instruments].filter((i) => statuses[i.symbol] === "sit_out").sort((a, b) => (readiness(b.signal)?.score ?? -1) - (readiness(a.signal)?.score ?? -1))[0];
 
   if (data.phase !== "ready") {
     return (
@@ -123,7 +127,15 @@ export function Signals() {
               Signals
             </p>
             <h1 className="phead__title serif">
-              {live_} live calls, <em>{instruments.filter((i) => statuses[i.symbol] === "sit_out").length} sitting out</em>
+              {live_ === 0 ? (
+                <>
+                  No open calls. <em>Waiting for a clear setup.</em>
+                </>
+              ) : (
+                <>
+                  {live_} open {live_ === 1 ? "call" : "calls"}, <em>{instruments.filter((i) => statuses[i.symbol] === "sit_out").length} sitting out</em>
+                </>
+              )}
             </h1>
           </div>
           <p className="phead__note">
@@ -131,6 +143,7 @@ export function Signals() {
           </p>
         </header>
 
+        <SetupCard onSetup={openSetup} symbol={closest?.symbol ?? "NIFTY"} />
         <WatchStrip />
 
         <button
@@ -186,7 +199,7 @@ export function Signals() {
               Show sit-outs
             </Switch>
             <button type="button" className="btn btn--ghost btn--sm filters__reset" onClick={resetFilters} disabled={isDefault}>
-              <RotateCcw size={13} aria-hidden="true" /> Profile defaults
+              <RotateCcw size={13} aria-hidden="true" /> Reset
             </button>
           </div>
         </div>
@@ -200,20 +213,22 @@ export function Signals() {
             title="Nothing matches these filters."
             action={
               <button type="button" className="btn" onClick={resetFilters}>
-                <RotateCcw size={14} aria-hidden="true" /> Reset to profile defaults
+                <RotateCcw size={14} aria-hidden="true" /> Show everything
               </button>
             }
           >
             Calls only appear when a clear setup forms, so narrow filters can come up empty.
           </EmptyState>
         ) : (
-          <FeedSections list={list} statuses={statuses} />
+          <FeedSections list={list} statuses={statuses} filtered={live_ > 0 && !isDefault} onReset={resetFilters} />
         )}
       </div>
 
       <aside className="rail" aria-label="Status, sit-outs and your risk">
+        <CallAlerts />
         <EngineCadence />
         <AwaitingData />
+        <LastResults />
         {!showSit && <SitOutList />}
         <YourRisk />
       </aside>
@@ -226,7 +241,7 @@ function isSitOut(inst: Instrument, statuses: Record<string, LiveStatus>): boole
   return statuses[inst.symbol] === "sit_out" || !isTrade(inst.signal);
 }
 
-function FeedSections({ list, statuses }: { list: Instrument[]; statuses: Record<string, LiveStatus> }) {
+function FeedSections({ list, statuses, filtered, onReset }: { list: Instrument[]; statuses: Record<string, LiveStatus>; filtered: boolean; onReset: () => void }) {
   const calls = list.filter((i) => !isSitOut(i, statuses));
   const sits = list.filter((i) => isSitOut(i, statuses));
   return (
@@ -240,17 +255,24 @@ function FeedSections({ list, statuses }: { list: Instrument[]; statuses: Record
           </div>
         </section>
       ) : (
-        <p className="feed__none t2">No live calls for these filters right now.</p>
+        filtered && (
+          <p className="feed__none t2">
+            Your filters are hiding open calls.{" "}
+            <button type="button" className="u-link" onClick={onReset}>
+              Show them
+            </button>
+          </p>
+        )
       )}
       {sits.length > 0 && (
         <section className="sitrows" aria-label="Sitting out">
           <header className="sitrows__head">
-            <span className="eyebrow">Sitting out</span>
+            <span className="eyebrow">Sitting out · closest to a call first</span>
             <span className="mono t3">{sits.length}</span>
           </header>
           <ul className="sitrows__list">
             {sits.map((inst) => (
-              <li key={inst.symbol}>
+              <li key={inst.symbol} className="sitrows__li">
                 <Link to={`/app/i/${inst.symbol}`} className="sitrow">
                   <span className="sitrow__id">
                     <b className="mono">{inst.symbol}</b>
@@ -260,12 +282,14 @@ function FeedSections({ list, statuses }: { list: Instrument[]; statuses: Record
                     <LivePrice inst={inst} showChange />
                   </span>
                   <span className="sitrow__why">
-                    <span className="chip">{sitOutLabel(inst.signal.sitOutReason) ?? regimeLabel(inst.signal.regime)}</span>
+                    <ReadyMeter inst={inst} />
+                    <span className="t2">{readiness(inst.signal)?.next ?? sitOutLabel(inst.signal.sitOutReason) ?? regimeLabel(inst.signal.regime)}</span>
                   </span>
                   <span className="sitrow__fresh">
                     <FreshnessBadge inst={inst} compact />
                   </span>
                 </Link>
+                <CallAlertBell symbol={inst.symbol} from="signals" />
               </li>
             ))}
           </ul>
@@ -312,6 +336,63 @@ function WatchPill({ symbol }: { symbol: string }) {
 }
 
 /* ---------- right rail ---------- */
+/** One switch for every instrument on the watchlist (Pro). */
+function CallAlerts() {
+  const list = useStore(watchlistStore);
+  const a = useCallAlert("*", "signals-rail");
+  if (!a.available) return null;
+  return (
+    <section className="panel rpanel">
+      <header className="panel__head">
+        <span className="eyebrow">New-call alerts</span>
+        <span className="chip chip--brand">Pro</span>
+      </header>
+      <div className="panel__body cadence">
+        <Switch checked={a.on} onChange={() => void a.toggle()}>
+          Every call on my watchlist
+        </Switch>
+        {list.length === 0 ? (
+          <p className="t3">
+            Your watchlist is empty.{" "}
+            <button type="button" className="u-link" onClick={() => watchlistStore.set(instruments.map((i) => i.symbol))}>
+              Watch all {instruments.length} instruments
+            </button>
+          </p>
+        ) : (
+          <p className="t3">Covers {list.length === 1 ? "1 instrument" : `${list.length} instruments`}. Or use the bell on a single instrument, free.</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+const RESULT: Record<string, string> = { target: "Target 2 hit", trailed: "Breakeven after T1", stopped: "Stopped out", expired: "Expired", invalidated: "Closed early" };
+function LastResults() {
+  const q = useApi("signals:ledger", () => marketApi.ledgerAll(), { refreshMs: 300_000, staleMs: 60_000 });
+  const last = (q.data ?? []).filter((e) => e.type === "close" && isIndian(e)).slice(-4).reverse();
+  if (!last.length) return null;
+  return (
+    <section className="panel rpanel">
+      <header className="panel__head">
+        <span className="eyebrow">Last results</span>
+        <Link to="/app/proof" className="u-link rpanel__meta">
+          All
+        </Link>
+      </header>
+      <ul className="lastres">
+        {last.map((e) => (
+          <li key={e.seq}>
+            <span>
+              <b className="mono">{e.symbol}</b> <span className="t3">{RESULT[e.outcome ?? ""] ?? "Closed"}</span>
+            </span>
+            <span className={`mono ${(e.r ?? 0) > 0 ? "c-long" : (e.r ?? 0) < 0 ? "c-short" : "t3"}`}>{fmtR(e.r ?? 0)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function SitOutList() {
   const sits = instruments.filter((i) => i.signal.status === "sit_out");
   return (

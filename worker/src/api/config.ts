@@ -8,19 +8,34 @@ import { LEGAL, PLANS } from "../lib/plans";
 import { kiteConfigured } from "../broker/kite";
 import type { Ctx, RouteDef } from "./context";
 
+export type PaymentProvider = "dodo" | "razorpay" | "stripe";
+
 export interface Capabilities {
   emailDelivery: boolean;
   devCodes: boolean;
   googleSignIn: boolean;
   turnstile: boolean;
   payments: boolean;
-  paymentProviders: ("razorpay" | "stripe")[];
+  paymentProviders: PaymentProvider[];
   adminConfigured: boolean;
   liveData: boolean;
   extensionLinking: boolean;
   signups: boolean;
   /** Zerodha Kite Connect configured (KITE_API_KEY + KITE_API_SECRET). Owner-only feature. */
   brokerKite: boolean;
+}
+
+export function dodoConfigured(env: Env): boolean {
+  return !!(env.DODO_API_KEY && env.DODO_WEBHOOK_SECRET && env.DODO_PRODUCT_PRO && env.DODO_PRODUCT_ELITE);
+}
+
+/** Providers that can take a payment, first choice first. */
+export function paymentProviders(env: Env): PaymentProvider[] {
+  const out: PaymentProvider[] = [];
+  if (dodoConfigured(env)) out.push("dodo");
+  if (razorpayConfigured(env)) out.push("razorpay");
+  if (stripeConfigured(env)) out.push("stripe");
+  return out;
 }
 
 export function razorpayConfigured(env: Env): boolean {
@@ -45,9 +60,7 @@ export function devCodesActive(env: Env): boolean {
 }
 
 export function capabilities(env: Env, flags: Record<string, FlagRow>): Capabilities {
-  const providers: ("razorpay" | "stripe")[] = [];
-  if (razorpayConfigured(env)) providers.push("razorpay");
-  if (stripeConfigured(env)) providers.push("stripe");
+  const providers = flagOn(flags, "payments_open") ? paymentProviders(env) : [];
   return {
     emailDelivery: emailConfigured(env),
     devCodes: devCodesActive(env),
@@ -84,7 +97,7 @@ async function getConfig(c: Ctx): Promise<Response> {
       turnstileSiteKey: turnstileConfigured(c.env) ? (c.env.TURNSTILE_SITE_KEY as string) : null,
       flags: publicFlags,
       announcements: (ann.results ?? []).map((a) => ({ id: a.id, level: a.level, message: a.message, link: a.link, startsAt: a.starts_at, endsAt: a.ends_at })),
-      plans: PLANS.map((p) => ({ id: p.id, name: p.name, priceUsdCents: p.priceUsdCents, priceInrPaise: p.priceInrPaise, features: p.features, limits: p.limits })),
+      plans: PLANS.map((p) => ({ id: p.id, name: p.name, priceInrPaise: p.priceInrPaise, features: p.features, limits: p.limits })),
       legal: { ...LEGAL },
       engine: { version: "v0", calibrated: false },
     },

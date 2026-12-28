@@ -81,7 +81,7 @@ Legend: **pub** = no auth · **opt** = session if present · **user** = cookie o
 
 | Method & path | Auth | Request → Response |
 |---|---|---|
-| `GET /api/v1/config` | pub, ext | → `{ appEnv, capabilities:{ emailDelivery, devCodes, googleSignIn, turnstile, payments, paymentProviders[], adminConfigured, liveData, extensionLinking, signups }, turnstileSiteKey: string\|null, flags:{ live_data, signups, extension_linking }, announcements:[{id, level:"info"\|"warning"\|"critical", message, link, startsAt, endsAt}], plans:[{id, name, priceUsdCents, priceInrPaise, features[], limits:{alerts}}], legal:{termsVersion, riskVersion, privacyVersion}, engine:{version:"v0", calibrated:false} }`. Cached 30 s. |
+| `GET /api/v1/config` | pub, ext | → `{ appEnv, capabilities:{ emailDelivery, devCodes, googleSignIn, turnstile, payments, paymentProviders[], adminConfigured, liveData, extensionLinking, signups }, turnstileSiteKey: string\|null, flags:{ live_data, signups, extension_linking }, announcements:[{id, level:"info"\|"warning"\|"critical", message, link, startsAt, endsAt}], plans:[{id, name, priceInrPaise, features[], limits:{alerts}}], legal:{termsVersion, riskVersion, privacyVersion}, engine:{version:"v0", calibrated:false} }`. Cached 30 s. |
 | `GET /api/v1/health` | pub, ext | → `{ ok, db:"ok"\|"error", time }` |
 
 ### Auth
@@ -99,7 +99,7 @@ Legend: **pub** = no auth · **opt** = session if present · **user** = cookie o
 
 | Method & path | Auth | Request → Response |
 |---|---|---|
-| `GET /api/v1/me` | user, ext | → `{ user, profile, consents: Consent[], pendingConsents:[{kind, version}], plan:{id, name, features[], limits:{alerts}, expiresAt, source}, counts:{watchlist, tracked, alerts, unread}, session:{id, kind, expiresAt} }` |
+| `GET /api/v1/me` | user, ext | → `{ user, profile, consents: Consent[], pendingConsents:[{kind, version}], plan:{id, name, features[], limits:{alerts}, expiresAt, source, trial:{available, active, days}, interest[]}, counts:{watchlist, tracked, alerts, unread}, session:{id, kind, expiresAt} }` |
 | `PATCH /api/v1/me` | user, ext | `{ displayName?: string\|null (≤60), marketingOptIn?: boolean }` → `{ user }` |
 | `DELETE /api/v1/me` | cookie | `{ confirm:"DELETE" }` → `{ ok, deleted:true }`. Soft-deletes: the email becomes `deleted+<id>@invalid`; profile, watchlist, tracked, alerts, notifications and sessions are deleted; events and tickets are kept but de-linked. |
 | `GET /api/v1/me/sessions` | user, ext | → `{ items:[{ id, kind:"web"\|"extension", userAgent, createdAt, lastUsedAt, expiresAt, current }] }` |
@@ -150,7 +150,7 @@ How alerts fire (`src/api/hooks.ts`, called by the engine cron):
 |---|---|---|
 | `POST /api/v1/events` | opt, ext | `{ anonId (8–64 [A-Za-z0-9_-]), source?: "web"\|"extension", events:[{ name, props?, path?, ts? }] (≤25) }` → `202 { accepted, dropped, at }` |
 
-- **Allowed names:** page_view, instrument_view, signal_view, track_toggle, watchlist_toggle, alert_create, search, onboarding_step, onboarding_complete, plan_view, upgrade_click, extension_preview, extension_link, verify_chain, tamper_test, signup_start, login, logout, support_submit, sizer_use, filter_change. Unknown names are dropped and counted in `dropped`.
+- **Allowed names:** page_view, instrument_view, signal_view, track_toggle, watchlist_toggle, alert_create, search, onboarding_step, onboarding_complete, plan_view, upgrade_click, extension_preview, extension_link, verify_chain, tamper_test, signup_start, login, logout, support_submit, sizer_use, filter_change, gate_view, trial_start, plan_interest, checkout_start, calls_export. Unknown names are dropped and counted in `dropped`.
 - **props:** flat values only (string ≤200, number, boolean, null), at most 20 keys and 2 KB. Values that look like an email or phone number are dropped.
 - **path:** the query string and fragment are stripped.
 - **No IP is stored.** Only country and device class are kept.
@@ -161,12 +161,22 @@ How alerts fire (`src/api/hooks.ts`, called by the engine cron):
 
 | Method & path | Auth | Request → Response |
 |---|---|---|
-| `GET /api/v1/billing` | opt | Without keys: `{ enabled:false, reason, providers:[], current }`. With keys: `{ enabled:true, providers, razorpayKeyId, plans, current }`. |
-| `POST /api/v1/billing/checkout` | user | `{ plan:"pro"\|"elite", provider:"razorpay"\|"stripe" }`. Razorpay → `{ provider, orderId, amount, currency, keyId, plan, notes }`. Stripe → `{ provider, sessionId, url }`. Without that provider's keys: `503 billing_unavailable`. |
-| `POST /api/v1/billing/webhook/razorpay` | signature | `X-Razorpay-Signature` = HMAC-SHA256(webhook secret, raw body). Handles `order.paid` and `payment.captured`. Returns 503 without keys. |
-| `POST /api/v1/billing/webhook/stripe` | signature | `Stripe-Signature` (`t`, `v1`, 5-minute tolerance). Handles `checkout.session.completed`. Returns 503 without keys. |
+| `GET /api/v1/billing` | opt | Closed: `{ enabled:false, reason, providers:[], current }`. Open: `{ enabled:true, providers, plans, current }`. |
+| `POST /api/v1/billing/checkout` | user | `{ plan:"pro"\|"elite", provider:"dodo"\|"razorpay"\|"stripe" }` → `{ provider, url, plan }`, a hosted payment page. `503 billing_unavailable` while closed; `409 plan_already_active` for a lower plan than the current one, or one with no end date. |
+| `POST /api/v1/billing/trial` | user | `{}` → `201 { ok, plan:"pro", expiresAt }`. 7 days of Pro, once per account, no card. `409 trial_unavailable`. Flag `pro_trial`. |
+| `POST /api/v1/billing/interest` | user | `{ plan, source? }`: "tell me when it opens". They're notified once when payments open. |
+| `GET /api/v1/calls/export` | user | Elite. CSV of every published call with its layer scores. 20 a day. |
+| `POST /api/v1/billing/webhook/dodo` | signature | Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`, 5-minute tolerance). Handles `payment.succeeded`; a full `refund.succeeded` or `dispute.lost` takes back the 30 days. |
+| `POST /api/v1/billing/webhook/razorpay` | signature | `X-Razorpay-Signature` = HMAC-SHA256(webhook secret, raw body). Handles `payment_link.paid`, `order.paid` and `payment.captured`. |
+| `POST /api/v1/billing/webhook/stripe` | signature | `Stripe-Signature` (`t`, `v1`, 5-minute tolerance). Handles `checkout.session.completed`. |
 
-The plan changes only when the webhook lands: it sets `plan`, `plan_source=billing` and `plan_expires_at` = now (or the current expiry) + 30 days. Payments are recorded idempotently.
+Prices and limits live in `src/lib/plans.ts`: Free ₹0 (5 alerts), Pro ₹199 (100), Elite ₹1,999 (500). One payment buys 30 days and never renews by itself.
+
+- **Checkout needs keys and the `payments_open` flag.** The flag is off by default; turn it on in Admin, Content, after the payment provider has approved the business and the domain. Webhooks work either way.
+- **Only the webhook changes a plan.** The same plan gets 30 days added to what's left. On a switch, the unused paid value carries over as days of the new plan. A payment below the price, or not in INR, gives no plan and is logged as `billing.amount_mismatch`.
+- **Paid-only on the server:** following calls, notifications about followed calls, and alerts for the whole watchlist (`symbol: "*"`).
+- **Notices:** the 15-minute cron tells people once when a plan is about to end, has ended, or has opened.
+- **Dodo setup:** `node scripts/dodo-setup.mjs --apply` creates the products and the webhook. Requires migration `0008_plans.sql`; **apply it before deploying**.
 
 ### Extension linking (device flow)
 
@@ -256,7 +266,7 @@ The owner adds analysts in `/admin/analysts` and gives each one an access key (s
 | `devCodes` | `AUTH_DEV_CODES=on` and no email provider | — |
 | `turnstile` | `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET` | No human check. When on, it fails closed (400 or 503). |
 | `googleSignIn` | `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` | Routes return 503. Register `https://tudumm.in/api/v1/auth/google/callback` as the redirect URI. |
-| `payments` | `RAZORPAY_KEY_ID/KEY_SECRET/WEBHOOK_SECRET` and/or `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` | `/billing` says `enabled:false`. Admins grant plans. |
+| `payments` | The `payments_open` flag, plus Dodo (`DODO_API_KEY`, `DODO_WEBHOOK_SECRET`, `DODO_PRODUCT_PRO`, `DODO_PRODUCT_ELITE`), Razorpay (`RAZORPAY_KEY_ID/KEY_SECRET/WEBHOOK_SECRET`) or Stripe (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`) | `/billing` says `enabled:false` and people can ask to be told. Admins can still grant plans. |
 | `adminConfigured` | `ADMIN_PASSWORD` | Every admin route returns 503. |
 | hashing pepper | `SESSION_PEPPER` | Plain SHA-256 instead of HMAC. Setting it later **signs everyone out once**. |
 

@@ -20,6 +20,10 @@ const PAGES: Item[] = [
   { key: "p-signals", kind: "page", title: "Signals feed", sub: "All live calls and sit-outs", to: "/app" },
   { key: "p-segments", kind: "page", title: "Segments", sub: "Stocks, futures & options, commodity, currency", to: "/app/segments" },
   { key: "p-proof", kind: "page", title: "Proof · track record", sub: "Ledger, stats and chain verification", to: "/app/proof" },
+  { key: "p-trade", kind: "page", title: "Trade room", sub: "Follow open calls and read analyst notes", to: "/app/trade" },
+  { key: "p-invest", kind: "page", title: "Invest room", sub: "Long-term ideas and your holdings", to: "/app/invest" },
+  { key: "p-plans", kind: "page", title: "Plans", sub: "Free, Pro and Elite", to: "/app/plans" },
+  { key: "p-account", kind: "page", title: "Account", sub: "Plan, alerts, devices and your data", to: "/app/account" },
   { key: "p-profile", kind: "page", title: "Profile", sub: "Persona, capital and risk", to: "/app/profile" },
   { key: "p-home", kind: "page", title: "Tudumm home", sub: "The landing page", to: "/" },
 ];

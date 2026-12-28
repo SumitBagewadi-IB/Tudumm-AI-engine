@@ -7,10 +7,13 @@ export const FLAG_DEFAULTS: Record<string, boolean> = {
   live_data: true,
   signups: true,
   extension_linking: true,
+  pro_trial: true,
+  // Off until the payment provider has approved the business and the domain: keys alone don't mean people can pay.
+  payments_open: false,
 };
 
 /** Flags safe to expose on the public /api/v1/config. */
-export const PUBLIC_FLAGS = ["live_data", "signups", "extension_linking"] as const;
+export const PUBLIC_FLAGS = ["live_data", "signups", "extension_linking", "pro_trial"] as const;
 
 export interface FlagRow {
   key: string;

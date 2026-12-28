@@ -17,6 +17,7 @@ import { useDataset } from "../../engine/universe";
 import { intradayStats } from "../../engine/intraday";
 import { useData } from "../../components/DataProvider";
 import { EngineTag, FreshnessBadge, LiveUnavailable, NAState, SourceLine, fmtAsOf, sitOutLabel } from "../../components/badges";
+import { WhatItNeeds } from "../../components/Readiness";
 import { AlertsPanel } from "../../components/AlertsPanel";
 import { LiveChart, TF_SECONDS } from "../../components/LiveChart";
 import { marketApi, type CandlesRes } from "../../api/market";
@@ -38,7 +39,7 @@ export default function Instrument() {
       <div className="inst-na">
         <NAState title={u ? `No live data for ${u.symbol} yet` : `“${symbol}” isn’t in Tudumm’s live universe.`} reason={u ? u.reason : "Use search (⌘K / Ctrl K) to find a covered instrument by symbol, name or alias."}>
           <div className="inst-na__act">
-            <Link to="/app/markets" className="btn btn--sm">
+            <Link to="/app/segments" className="btn btn--sm">
               Browse all instruments
             </Link>
           </div>
@@ -154,10 +155,7 @@ function InstrumentView({ inst }: { inst: Inst }) {
             <>
               <SignalCard inst={inst} linkTo={null} />
               {!trade && (
-                <div className="panel sizer sizer--off">
-                  <p className="eyebrow">Position sizer</p>
-                  <p className="t2">No position to size. Tudumm is sitting out {inst.symbol}, and sitting out is a position too.</p>
-                </div>
+                <WhatItNeeds inst={inst} />
               )}
             </>
           ) : (
@@ -376,7 +374,7 @@ function Related({ inst }: { inst: Inst }) {
     <section className="panel related">
       <header className="panel__head">
         <span className="eyebrow">More on NSE</span>
-        <Link to="/app/markets" className="u-link mono related__all">
+        <Link to="/app/segments" className="u-link mono related__all">
           See all
         </Link>
       </header>

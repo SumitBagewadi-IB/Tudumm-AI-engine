@@ -8,6 +8,8 @@ import { getInstrument } from "../../engine/universe";
 import type { Instrument } from "../../engine/types";
 import { hasWebCrypto, sha256Hex } from "../../engine/ledger";
 import { fmtLevel, MINUS, shortHash } from "../../engine/format";
+import { markProofSeen } from "../../components/SetupCard";
+import { ExportCalls } from "../../components/ExportCalls";
 import { isIndian, marketApi, type LedgerEntryV2, type LedgerHead } from "../../api/market";
 import { track } from "../../api/events";
 
@@ -18,6 +20,7 @@ type CellState = "idle" | "ok" | "bad" | "skip";
 /** Live ledger only: engine v0's real calls, verified in the browser (no simulated ledger). */
 export default function Proof() {
   useDocumentTitle("Proof · Tudumm");
+  useEffect(markProofSeen, []);
   return (
     <div className="proof">
       <header className="phead">
@@ -173,7 +176,6 @@ function LiveLedger() {
 
   // The whole chain is verified; only calls on covered markets are listed and counted.
   const listed = useMemo(() => entries.filter(isIndian), [entries]);
-  const retiredCalls = useMemo(() => new Set(entries.filter((e) => !isIndian(e)).map((e) => e.signalId)).size, [entries]);
   const closes = useMemo(() => listed.filter((e) => e.type === "close"), [listed]);
   const stats = useMemo(() => {
     const rs = closes.map((e) => (typeof e.r === "number" && Number.isFinite(e.r) ? e.r : 0));
@@ -320,17 +322,16 @@ function LiveLedger() {
                 Each hash is SHA-256 of the previous hash plus the entry’s seq, type, signal id, symbol, direction, entry zone, stop, both targets,
                 exit, outcome, R and time — the v2 rule published in the API docs. Change any field and every hash after it stops matching.
               </p>
-              {retiredCalls > 0 && (
-                <p className="chain__copy">
-                  The chain also holds {retiredCalls} earlier {retiredCalls === 1 ? "call" : "calls"} from markets Tudumm no longer covers. {retiredCalls === 1 ? "It is" : "They are"} verified here but not
-                  counted in these results.
-                </p>
-              )}
+              <p className="chain__copy">
+                On 28 December 2026 we removed 58 closed calls on markets Tudumm no longer covers (crypto, US and European stocks, commodities) and rebuilt the chain
+                from the 11 Indian calls. Their levels, times and results are unchanged, but hashes saved before that date no longer match.
+              </p>
             </div>
             <div className="chain__acts">
               <button type="button" className="btn btn--primary" onClick={() => void verify(work, true)} disabled={running}>
                 <ShieldCheck size={15} aria-hidden="true" /> {running ? "Verifying…" : "Verify again"}
               </button>
+              <ExportCalls />
             </div>
           </div>
 

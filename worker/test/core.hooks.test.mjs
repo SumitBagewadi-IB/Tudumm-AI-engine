@@ -75,9 +75,10 @@ function makeD1() {
   };
 }
 
-let hooks;
+let hooks, billing;
 before(async () => {
   hooks = await import("../src/api/hooks.ts");
+  billing = await import("../src/api/billing.ts");
 });
 
 const NOW = new Date().toISOString();
@@ -91,6 +92,8 @@ function seed(d1) {
   for (const [id, email, ver, status] of users) {
     d1.raw.prepare("INSERT INTO users (id, email, email_verified, status, created_at) VALUES (?, ?, ?, ?, ?)").run(id, email, ver, status, NOW);
   }
+  // Whole-watchlist alerts and call updates come with a paid plan.
+  d1.raw.prepare("UPDATE users SET plan = 'pro' WHERE id IN ('u-alice', 'u-dina')").run();
   const alerts = [
     ["a1", "u-alice", "RELIANCE", "price_above", 100, 1],
     ["a2", "u-bob", "RELIANCE", "price_below", 50, 1],
@@ -183,6 +186,11 @@ test("onSignalEvent: held signals stay silent; lifecycle updates reach trackers 
   assert.equal(d[0].kind, "signal_update");
   assert.match(d[0].title, /closed: target \(\+2\.50R\)/);
 
+  // Once the plan lapses, call updates stop.
+  d1.raw.prepare("UPDATE users SET plan_expires_at = '2026-01-01T00:00:00.000Z' WHERE id = 'u-dina'").run();
+  await hooks.onSignalEvent(env, { type: "t1_hit", signalId: "SIG-SBIN-1", symbol: "SBIN", market: "IN", direction: "LONG", at: NOW });
+  assert.equal(notes(d1, "u-dina").length, 1, "no call updates on Free");
+
   // Garbage events are ignored.
   await hooks.onSignalEvent(env, { type: "issued", signalId: "x", symbol: "bad sym!", market: "X", direction: null, at: NOW });
   await hooks.onSignalEvent(env, null);
@@ -260,4 +268,196 @@ test("0007 keeps Indian data and the public record, and removes every other mark
   assert.equal(col("SELECT COUNT(*) FROM instruments")[0], 8);
   assert.deepEqual(col("SELECT DISTINCT market FROM strategies"), ["IN"]);
   assert.equal(col("SELECT COUNT(*) FROM live_ledger")[0], 1);
+});
+
+/* ---------- plans: checkout, webhook, trial, reminders, export ---------- */
+const UID = "11111111-1111-4111-8111-111111111111";
+const DAY = 86_400_000;
+function planSetup(vars = { RAZORPAY_KEY_ID: "rzp_test", RAZORPAY_KEY_SECRET: "s", RAZORPAY_WEBHOOK_SECRET: "hook" }) {
+  const d1 = makeD1();
+  d1.raw.prepare("INSERT INTO users (id, email, status, created_at) VALUES (?, 'p@example.com', 'active', ?)").run(UID, NOW);
+  const env = { DB: d1, ...vars };
+  const flag = (key, on) => d1.raw.prepare("INSERT OR REPLACE INTO feature_flags (key, enabled, updated_at, updated_by) VALUES (?, ?, ?, 'test')").run(key, on, NOW);
+  flag("payments_open", 1);
+  const user = () => ({ ...d1.raw.prepare("SELECT * FROM users WHERE id = ?").get(UID) });
+  const run = async (method, path, body, headers = {}) => {
+    const route = billing.billingRoutes.find((r) => r.method === method && r.path === path);
+    const url = `https://tudumm.in${path}`;
+    const req = new Request(url, { method, headers: { "content-type": "application/json", ...headers }, body: method === "GET" ? undefined : JSON.stringify(body ?? {}) });
+    try {
+      const res = await route.handler({ req, env, url: new URL(url), params: {}, user: route.auth === "none" ? null : user(), cookies: [] });
+      return { status: res.status, text: await res.clone().text(), json: await res.json().catch(() => null) };
+    } catch (e) {
+      return { status: e.status, json: { error: e.code ?? e.message, ...e.extra } };
+    }
+  };
+  const paid = async (event, plan, amount, id = "pay_1", where = "payment_link") => {
+    const body = { event, payload: { payment: { entity: { id, amount, currency: "INR", notes: [] } }, order: { entity: { id: "order_1", notes: [] } }, [where]: { entity: { ...(where === "payment" ? { id, amount, currency: "INR" } : {}), notes: { userId: UID, plan } } } } };
+    const { hmacHex } = await import("../src/lib/crypto.ts");
+    return run("POST", "/api/v1/billing/webhook/razorpay", body, { "x-razorpay-signature": await hmacHex("hook", JSON.stringify(body)) });
+  };
+  const set = (plan, source, ms) => d1.raw.prepare("UPDATE users SET plan = ?, plan_source = ?, plan_expires_at = ? WHERE id = ?").run(plan, source, ms === null ? null : new Date(Date.now() + ms).toISOString(), UID);
+  return { d1, env, flag, user, run, paid, set, left: () => (Date.parse(user().plan_expires_at) - Date.now()) / DAY };
+}
+const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.01, `${what}: ${a} vs ${b}`);
+
+test("prices are 0, 199 and 1,999 rupees", async () => {
+  const { PLANS } = await import("../src/lib/plans.ts");
+  assert.deepEqual(PLANS.map((p) => p.priceInrPaise), [0, 19900, 199900]);
+});
+
+test("Razorpay checkout opens a hosted page for the plan's price", async () => {
+  const s = planSetup();
+  const real = globalThis.fetch;
+  let sent;
+  globalThis.fetch = async (url, init) => ((sent = { url: String(url), body: JSON.parse(init.body) }), new Response(JSON.stringify({ id: "plink_1", short_url: "https://rzp.io/i/x" })));
+  try {
+    const r = await s.run("POST", "/api/v1/billing/checkout", { plan: "pro", provider: "razorpay" });
+    assert.equal(r.json.url, "https://rzp.io/i/x");
+    assert.equal(sent.url, "https://api.razorpay.com/v1/payment_links");
+    assert.equal(sent.body.amount, 19900);
+    assert.deepEqual(sent.body.notes, { userId: UID, plan: "pro" });
+    assert.ok(!JSON.stringify(sent.body).includes("example.com"), "the email address isn't sent");
+    s.set("elite", "billing", 5 * DAY);
+    assert.equal((await s.run("POST", "/api/v1/billing/checkout", { plan: "pro", provider: "razorpay" })).status, 409, "can't buy less than you have");
+    s.set("pro", "admin_grant", null);
+    assert.equal((await s.run("POST", "/api/v1/billing/checkout", { plan: "pro", provider: "razorpay" })).status, 409, "no end date to extend");
+    globalThis.fetch = async () => new Response("{}", { status: 500 });
+    assert.equal((await s.run("POST", "/api/v1/billing/checkout", { plan: "elite", provider: "razorpay" })).status, 502);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("a payment gives 30 days once, however many events announce it", async () => {
+  const s = planSetup();
+  assert.equal((await s.paid("payment_link.paid", "pro", 19900)).json.applied, true);
+  near(s.left(), 30, "first payment");
+  assert.equal((await s.paid("payment.captured", "pro", 19900, "pay_1", "payment")).json.applied, false);
+  near(s.left(), 30, "same payment again");
+  await s.paid("payment_link.paid", "pro", 19900, "pay_2");
+  near(s.left(), 60, "renewal adds to what's left");
+  await s.paid("payment_link.paid", "elite", 199900, "pay_3");
+  near(s.left(), 30 + (60 * 199) / 1999, "unused paid days move to Elite at their value");
+  assert.equal(s.user().plan, "elite");
+});
+
+test("wrong amounts, currencies and signatures never give a plan", async () => {
+  const s = planSetup();
+  assert.equal((await s.paid("payment_link.paid", "elite", 19900)).json.ignored, "amount_mismatch");
+  assert.equal(s.user().plan, "free");
+  const bad = await s.run("POST", "/api/v1/billing/webhook/razorpay", { event: "payment_link.paid" }, { "x-razorpay-signature": "0".repeat(64) });
+  assert.equal(bad.status, 401);
+});
+
+test("free trial: 7 days of Pro, once, and its days carry into a purchase", async () => {
+  const s = planSetup();
+  assert.deepEqual((await billing.planOffer(s.env, s.user())).trial, { available: true, active: false, days: 7 });
+  assert.equal((await s.run("POST", "/api/v1/billing/trial")).status, 201);
+  near(s.left(), 7, "trial");
+  assert.equal((await billing.planOffer(s.env, s.user())).trial.active, true);
+  assert.equal((await s.run("POST", "/api/v1/billing/trial")).status, 409);
+  await s.paid("payment_link.paid", "pro", 19900);
+  near(s.left(), 37, "trial days kept");
+  s.set("free", "default", null);
+  assert.equal((await s.run("POST", "/api/v1/billing/trial")).status, 409, "only once per account");
+  const off = planSetup();
+  off.flag("pro_trial", 0);
+  assert.equal((await off.run("POST", "/api/v1/billing/trial")).status, 409, "switched off by the admin");
+});
+
+test("switching from a trial to Elite doesn't turn free days into paid ones", async () => {
+  const s = planSetup();
+  await s.run("POST", "/api/v1/billing/trial");
+  await s.paid("payment_link.paid", "elite", 199900);
+  near(s.left(), 30, "elite");
+});
+
+test("plan notices: ending, ended and open, each told once", async () => {
+  const s = planSetup({});
+  const titles = () => notes(s.d1, UID).map((n) => n.title);
+  await s.run("POST", "/api/v1/billing/trial");
+  await billing.planNotices(s.env);
+  assert.equal(titles().length, 0, "nothing on day one");
+  const end = new Date(Date.now() + DAY).toISOString();
+  s.d1.raw.prepare("UPDATE users SET plan_expires_at = ?").run(end);
+  s.d1.raw.prepare("UPDATE plan_trials SET ends_at = ?").run(end);
+  await billing.planNotices(s.env);
+  await billing.planNotices(s.env);
+  assert.equal(titles().length, 1);
+  assert.match(titles()[0], /^Your Pro trial ends on/);
+  s.set("pro", "billing", -DAY);
+  await billing.planNotices(s.env);
+  assert.deepEqual(titles().filter((t) => /ended/.test(t)), ["Your Pro has ended"]);
+  assert.equal((await s.run("POST", "/api/v1/billing/interest", { plan: "elite", source: "plans" })).json.interest[0], "elite");
+  await s.run("POST", "/api/v1/billing/interest", { plan: "elite" });
+  await billing.planNotices(s.env);
+  assert.ok(!titles().some((t) => /is open/.test(t)), "payments are off");
+  Object.assign(s.env, { RAZORPAY_KEY_ID: "a", RAZORPAY_KEY_SECRET: "b", RAZORPAY_WEBHOOK_SECRET: "c" });
+  await billing.planNotices(s.env);
+  await billing.planNotices(s.env);
+  assert.equal(titles().filter((t) => t === "Elite is open").length, 1);
+});
+
+test("downloading every call needs Elite and can't run formulas", async () => {
+  const s = planSetup();
+  assert.equal((await s.run("GET", "/api/v1/calls/export")).status, 403);
+  s.set("elite", "admin_grant", null);
+  const cols = { id: "SIG-TCS-20260101T0000", symbol: "TCS", market: "IN", status: "closed", outcome: "stopped", direction: "LONG", style: "swing", timeframe: "1D", strategy: "x", strategy_label: "=1+1", regime: "range", confidence: 0.6, entry_low: 1, entry_high: 2, stop: 0.5, stop_current: 0.5, target1: 3, target2: 4, rr1: 1, rr2: 2, decimals: 2, layers: '{"price":40,"flow":null}', r: -1, issued_at: NOW, closed_at: NOW, published: 1, held: 0 };
+  const need = s.d1.raw.prepare("PRAGMA table_info(live_signals)").all().filter((c) => c.notnull && c.dflt_value === null && !(c.name in cols));
+  for (const c of need) cols[c.name] = /INT|REAL/.test(c.type) ? 0 : "";
+  s.d1.raw.prepare(`INSERT INTO live_signals (${Object.keys(cols)}) VALUES (${Object.keys(cols).map(() => "?")})`).run(...Object.values(cols));
+  const r = await s.run("GET", "/api/v1/calls/export");
+  assert.equal(r.status, 200);
+  assert.match(r.text, /price_score/);
+  assert.match(r.text, /,'=1\+1,Tudumm engine,/);
+  assert.match(r.text, /,40,,,,,closed,stopped,/);
+});
+
+const DODO = { DODO_API_KEY: "dodo_test_k", DODO_WEBHOOK_SECRET: `whsec_${btoa("dodo-hook-secret")}`, DODO_PRODUCT_PRO: "pdt_pro", DODO_PRODUCT_ELITE: "pdt_elite" };
+async function dodoHook(s, type, data, { at = Date.now(), key = DODO.DODO_WEBHOOK_SECRET } = {}) {
+  const { createHmac } = await import("node:crypto"); // independent of the code under test
+  const body = { business_id: "bus_1", type, timestamp: NOW, data };
+  const ts = String(Math.floor(at / 1000));
+  const sig = createHmac("sha256", Buffer.from(key.slice(6), "base64")).update(`msg_1.${ts}.${JSON.stringify(body)}`).digest("base64");
+  return s.run("POST", "/api/v1/billing/webhook/dodo", body, { "webhook-id": "msg_1", "webhook-timestamp": ts, "webhook-signature": `v1,AAAA v1,${sig}` });
+}
+const dodoPay = (plan, amount, over = {}) => ({ payment_id: "pay_d1", total_amount: amount, currency: "INR", metadata: { userId: UID, plan }, product_cart: [{ product_id: `pdt_${plan}`, quantity: 1 }], ...over });
+
+test("Dodo checkout: rupee price, right product, no email sent, closed until payments are opened", async () => {
+  const s = planSetup(DODO);
+  const real = globalThis.fetch;
+  let sent;
+  globalThis.fetch = async (url, init) => ((sent = { url: String(url), body: JSON.parse(init.body) }), new Response(JSON.stringify({ session_id: "cks_1", checkout_url: "https://test.checkout.dodopayments.com/session/cks_1" })));
+  try {
+    assert.deepEqual((await s.run("GET", "/api/v1/billing")).json.providers, ["dodo"]);
+    const r = await s.run("POST", "/api/v1/billing/checkout", { plan: "elite", provider: "dodo" });
+    assert.match(r.json.url, /^https:\/\/test\.checkout/);
+    assert.equal(sent.url, "https://test.dodopayments.com/checkouts");
+    assert.deepEqual(sent.body.product_cart, [{ product_id: "pdt_elite", quantity: 1 }]);
+    assert.ok(!JSON.stringify(sent.body).includes("example.com"));
+    s.flag("payments_open", 0);
+    assert.equal((await s.run("GET", "/api/v1/billing")).json.enabled, false);
+    assert.equal((await s.run("POST", "/api/v1/billing/checkout", { plan: "pro", provider: "dodo" })).status, 503);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("Dodo webhook: pays once, refuses forgeries and short amounts, and a refund takes the days back once", async () => {
+  const s = planSetup(DODO);
+  assert.equal((await dodoHook(s, "payment.succeeded", dodoPay("pro", 19900), { key: `whsec_${btoa("wrong")}` })).status, 401);
+  assert.equal((await dodoHook(s, "payment.succeeded", dodoPay("pro", 19900), { at: Date.now() - 10 * 60_000 })).status, 401, "stale");
+  assert.equal((await dodoHook(s, "payment.succeeded", dodoPay("elite", 19900))).json.ignored, "amount_mismatch");
+  assert.equal((await dodoHook(s, "payment.succeeded", dodoPay("elite", 199900, { product_cart: [{ product_id: "pdt_pro" }] }))).json.ignored, "amount_mismatch");
+  assert.equal((await dodoHook(s, "payment.failed", dodoPay("pro", 19900))).json.ignored, "payment.failed");
+  assert.equal(s.user().plan, "free");
+  assert.equal((await dodoHook(s, "payment.succeeded", dodoPay("pro", 19900))).json.applied, true);
+  assert.equal((await dodoHook(s, "payment.succeeded", dodoPay("pro", 19900))).json.applied, false);
+  near(s.left(), 30, "paid");
+  assert.equal((await dodoHook(s, "refund.succeeded", { payment_id: "pay_d1", is_partial: true })).json.ignored, "refund.succeeded");
+  near(s.left(), 30, "partial refund changes nothing");
+  assert.equal((await dodoHook(s, "refund.succeeded", { payment_id: "pay_d1", is_partial: false })).json.reversed, true);
+  near(s.left(), 0, "refunded");
+  assert.equal((await dodoHook(s, "refund.succeeded", { payment_id: "pay_d1" })).json.reversed, false);
 });

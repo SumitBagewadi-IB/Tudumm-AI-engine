@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, Check, Copy, Menu, Puzzle, ShieldCheck, X } from "lucide-react";
+import { ArrowRight, Copy, Menu, Puzzle, ShieldCheck, X } from "lucide-react";
 import { LogoMark, Wordmark } from "../components/Logo";
 import { SignalCard } from "../components/SignalCard";
 import { DirectionPill } from "../components/signal";
@@ -14,13 +14,11 @@ import type { Instrument } from "../engine/types";
 import { isTrade } from "../engine/types";
 import { useTick, useStatuses } from "../engine/live";
 import { openSignIn, useSession } from "../api/session";
-import { useCaps, usePlans } from "../api/config";
-import { billingApi } from "../api/endpoints";
-import { errorText } from "../api/client";
+import { useCaps } from "../api/config";
+import { PlanCards } from "../components/plans";
 import { track } from "../api/events";
 import { isIndian, marketApi, type CandlesRes, type LedgerEntryV2 } from "../api/market";
 import { useApi } from "../api/useApi";
-import type { PlanDef } from "../api/types";
 import type { CurvePoint } from "../engine/ledger";
 import { fmtPrice, fmtSignedPct, fmtPct, MINUS } from "../engine/format";
 import { NSE_HOURS } from "../engine/sessions";
@@ -897,28 +895,9 @@ function BrowserMock({ inst }: { inst: Instrument }) {
 }
 
 /* ---------------- pricing ---------------- */
-const PLAN_LEAD: Record<PlanDef["id"], string> = {
-  free: "Watch the engine work.",
-  pro: "Every call, with the evidence behind it.",
-  elite: "For desks and systematic traders.",
-};
-function fmtInr(paise: number): string {
-  return `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
-}
-
-type GateNote = { plan: PlanDef["id"]; kind: "early" | "error"; text?: string };
-
 function Pricing() {
-  const plans = usePlans();
   const caps = useCaps();
-  const session = useSession();
   const ref = useRef<HTMLElement>(null);
-  const [note, setNote] = useState<GateNote | null>(null);
-  const [busy, setBusy] = useState<PlanDef["id"] | null>(null);
-  const signedIn = session.status === "signed_in" && !!session.me;
-  const current = signedIn ? (session.me?.plan?.id ?? session.me?.user.plan ?? "free") : null;
-  const canSignIn = caps.emailDelivery || caps.devCodes || caps.googleSignIn;
-
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
@@ -935,104 +914,22 @@ function Pricing() {
     io.observe(el);
     return () => io.disconnect();
   }, []);
-
-  const upgrade = async (plan: "pro" | "elite") => {
-    track("upgrade_click", { plan, signedIn });
-    setNote(null);
-    if (!signedIn) {
-      if (canSignIn) openSignIn("Sign in to upgrade your plan");
-      else setNote({ plan, kind: "early" });
-      return;
-    }
-    setBusy(plan);
-    try {
-      const b = await billingApi.get();
-      if (b.enabled && b.providers.includes("stripe")) {
-        const r = await billingApi.checkout(plan, "stripe");
-        if (r.url) {
-          window.location.href = r.url;
-          return;
-        }
-      }
-      // Billing off, or Razorpay-only (its checkout script isn't allowed by the CSP yet).
-      setNote({ plan, kind: "early" });
-    } catch (err) {
-      setNote({ plan, kind: "error", text: errorText(err) });
-    } finally {
-      setBusy(null);
-    }
-  };
-
   return (
     <section className="lsec" id="pricing" ref={ref}>
       <div className="lsec__in">
         <header className="lsec__head">
           <p className="eyebrow">08 · Pricing</p>
           <h2 className="lsec__title serif">
-            Pay for edge, <em>not for hope.</em>
+            The calls are free. <em>Pay to be told in time.</em>
           </h2>
-          <p className="lsec__lede">Prices in rupees. Every account starts on Free.</p>
+          <p className="lsec__lede">Every paid plan is one payment for 30 days. It never renews by itself, so there's nothing to cancel.</p>
         </header>
-        <div className="plans">
-          {plans.map((p) => {
-            const featured = p.id === "pro";
-            const isCurrent = current === p.id;
-            const gate = note?.plan === p.id ? note : null;
-            return (
-              <article key={p.id} className={`plan ${featured ? "is-featured" : ""}`}>
-                <header>
-                  <h3 className="plan__name mono">{p.name}</h3>
-                  {isCurrent ? <span className="chip">Your plan</span> : featured ? <span className="chip chip--brand">Recommended</span> : null}
-                </header>
-                <p className="plan__price">
-                  <span className="serif">{fmtInr(p.priceInrPaise)}</span> <span className="t3">{p.priceInrPaise ? "per month" : "forever"}</span>
-                </p>
-                <p className="plan__lead serif">{PLAN_LEAD[p.id] ?? ""}</p>
-                <ul className="plan__list">
-                  {p.features.map((it) => (
-                    <li key={it}>
-                      <Check size={14} aria-hidden="true" /> {it}
-                    </li>
-                  ))}
-                </ul>
-                <div className="plan__foot">
-                  {p.id === "free" ? (
-                    <Link to="/app" className="btn plan__cta">
-                      Open the terminal
-                    </Link>
-                  ) : isCurrent ? (
-                    <Link to="/app/account" className="btn plan__cta">
-                      Manage in Account
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      className={`btn ${featured ? "btn--primary" : ""} plan__cta`}
-                      disabled={busy !== null}
-                      onClick={() => void upgrade(p.id as "pro" | "elite")}
-                    >
-                      {busy === p.id ? "Checking billing…" : `Upgrade to ${p.name}`}
-                    </button>
-                  )}
-                  <div className="plan__gate-slot" aria-live="polite">
-                    {gate?.kind === "early" && (
-                      <p className="plan__gate">
-                        Billing isn’t live yet — you’re on the free plan;{" "}
-                        <Link to="/app/support" className="u-link">
-                          ask us for early access
-                        </Link>
-                        .
-                      </p>
-                    )}
-                    {gate?.kind === "error" && <p className="plan__gate plan__gate--err">{gate.text}</p>}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-        <p className="plans__note mono t3">
-          {caps.payments ? "Payments are processed by our billing provider; your plan changes when the payment is confirmed." : "Billing isn’t live yet during the beta. Upgrading asks for early access instead of charging you."}
+        <PlanCards from="landing" />
+        <p className="plans__note t3">
+          {caps.payments ? "" : "Payments aren't open yet, so nobody can be charged. "}
+          <Link to="/app/plans" className="u-link">
+            Compare plans in full
+          </Link>
         </p>
       </div>
     </section>
