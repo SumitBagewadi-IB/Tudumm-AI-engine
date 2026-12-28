@@ -83,6 +83,8 @@ export interface Instrument {
   source?: string;
   freshness?: Freshness;
   asOf?: string | null;
+  /** The server judged this price too old for its freshness class. */
+  stale?: boolean;
   proxyNote?: string | null;
   ohlc?: boolean;
   live?: boolean;

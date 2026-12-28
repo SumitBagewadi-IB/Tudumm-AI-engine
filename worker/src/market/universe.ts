@@ -4,7 +4,7 @@ import { GENESIS_HASH } from "../engine/ledger";
 import { INSTRUMENTS, LAYERS, MARKETS, nseSessionOpen, servedFreshness } from "./instruments";
 import type { InstrumentDef } from "./types";
 import type { MarketDb, Row } from "./store";
-import { parseJson, stmt } from "./store";
+import { ledgerHeadStmt, parseJson, stmt } from "./store";
 import type { SignalRow } from "./service";
 
 const STALE_SEC: Record<string, number> = { realtime: 1800, "delayed-15m": 4 * 86400, eod: 6 * 86400, "daily-ref": 6 * 86400 };
@@ -115,17 +115,34 @@ function sitOutSignal(i: InstrumentDef, view: View | null, now: number, over?: {
 
 const OUTCOME_WORD: Record<string, string> = { target: "hit target 2", trailed: "was stopped at breakeven after T1", stopped: "was stopped out", expired: "expired", invalidated: "was withdrawn" };
 
+/** Last closed call per symbol + recent ledger. They only change when the ledger grows, so one copy per
+ *  isolate is reused while the ledger head is the same (at most a minute): these are the bulk of the rows
+ *  the universe reads, and it is rebuilt every 10 s against D1's daily read quota. */
+let history: { head: string; at: number; recent: Row[]; ledger: Row[] } | null = null;
+
+async function readHistory(db: MarketDb, head: string | null, now: number) {
+  if (history && head && history.head === head && Math.abs(now - history.at) < 60_000) return history;
+  const [recent, ledger] = await db.read([
+    stmt(
+      `SELECT s.* FROM (SELECT symbol, MAX(closed_at) AS closed_at FROM live_signals WHERE status = 'closed' AND published = 1 GROUP BY symbol) x
+       CROSS JOIN live_signals s WHERE s.symbol = x.symbol AND s.closed_at = x.closed_at AND s.status = 'closed' AND s.published = 1`,
+    ),
+    stmt(`SELECT * FROM (SELECT * FROM live_ledger ORDER BY seq DESC LIMIT 200) ORDER BY seq`),
+  ]);
+  const fresh = { head: head ?? "", at: now, recent: recent ?? [], ledger: ledger ?? [] };
+  if (head) history = fresh;
+  return fresh;
+}
+
 export async function buildUniverse(db: MarketDb, now = Date.now()) {
-  const [quotes, states, open, recent, ledger, enabled] = await db.read([
+  const [quotes, states, open, enabled, headRows] = await db.read([
     stmt(`SELECT symbol, price, prev_close, change_pct, as_of, source FROM quotes`),
     stmt(`SELECT symbol, evaluated_at, view FROM engine_state`),
     stmt(`SELECT * FROM live_signals WHERE status IN ('pending', 'active', 't1_hit')`),
-    stmt(
-      `SELECT * FROM live_signals s WHERE status = 'closed' AND published = 1 AND closed_at = (SELECT MAX(closed_at) FROM live_signals x WHERE x.symbol = s.symbol AND x.status = 'closed' AND x.published = 1)`,
-    ),
-    stmt(`SELECT * FROM (SELECT * FROM live_ledger ORDER BY seq DESC LIMIT 200) ORDER BY seq`),
     stmt(`SELECT symbol, enabled FROM instruments`),
+    ledgerHeadStmt(),
   ]);
+  const { recent, ledger } = await readHistory(db, headRows?.[0] ? String(headRows[0].hash) : null, now);
   const q = new Map((quotes ?? []).map((r) => [String(r.symbol), r]));
   const st = new Map((states ?? []).map((r) => [String(r.symbol), { at: String(r.evaluated_at), view: parseJson<View | null>(r.view, null) }]));
   const op = new Map(((open ?? []) as unknown as SignalRow[]).map((r) => [r.symbol, r]));

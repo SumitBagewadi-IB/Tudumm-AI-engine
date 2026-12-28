@@ -237,7 +237,10 @@ export interface FeedHandlers {
   onState(state: "open" | "closed" | "error", detail: string): void;
 }
 
+/** 5paisa allows ONE market stream per login: a second socket closes the first. So every scrip, cash and
+ *  derivatives alike, shares this one; `setExtra` adds or replaces the second group on the open socket. */
 export class FpFeed {
+  private extra: FpScrip[] = [];
   private ws: WebSocket | null = null;
   private stopped = false;
   private backoff = 2_000;
@@ -248,12 +251,26 @@ export class FpFeed {
   private fp: FivePaisa;
   private scrips: FpScrip[];
   private h: FeedHandlers;
-  private includeOpenInterest: boolean;
-  constructor(fp: FivePaisa, scrips: FpScrip[], h: FeedHandlers, options: { includeOpenInterest?: boolean } = {}) {
+  constructor(fp: FivePaisa, scrips: FpScrip[], h: FeedHandlers) {
     this.fp = fp;
     this.scrips = scrips;
     this.h = h;
-    this.includeOpenInterest = options.includeOpenInterest === true;
+  }
+
+  /** Second scrip group (index derivatives, with open interest). Kept across reconnects. */
+  setExtra(scrips: FpScrip[]): void {
+    const old = this.extra;
+    this.extra = scrips;
+    if (this.ws?.readyState !== WebSocket.OPEN) return; // subscribed on open
+    if (old.length) this.request(this.ws, "Unsubscribe", old, true);
+    if (scrips.length) this.request(this.ws, "Subscribe", scrips, true);
+  }
+
+  private request(ws: WebSocket, operation: "Subscribe" | "Unsubscribe", scrips: FpScrip[], openInterest: boolean): void {
+    const MarketFeedData = scrips.map((s) => ({ Exch: s.exch, ExchType: s.exchType, ScripCode: s.code }));
+    for (const Method of openInterest ? ["MarketFeedV3", "GetScripInfoForFuture"] : ["MarketFeedV3"]) {
+      ws.send(JSON.stringify({ Method, Operation: operation, ClientCode: this.fp.clientCode, MarketFeedData }));
+    }
   }
 
   start(): void {
@@ -302,11 +319,9 @@ export class FpFeed {
     ws.addEventListener("open", () => {
       this.backoff = 2_000;
       this.lastMsg = Date.now();
-      ws.send(JSON.stringify({ Method: "MarketFeedV3", Operation: "Subscribe", ClientCode: this.fp.clientCode, MarketFeedData: this.scrips.map((s) => ({ Exch: s.exch, ExchType: s.exchType, ScripCode: s.code })) }));
-      if (this.includeOpenInterest) {
-        ws.send(JSON.stringify({ Method: "GetScripInfoForFuture", Operation: "Subscribe", ClientCode: this.fp.clientCode, MarketFeedData: this.scrips.map((s) => ({ Exch: s.exch, ExchType: s.exchType, ScripCode: s.code })) }));
-      }
-      this.h.onState("open", `subscribed ${this.scrips.length} scrips`);
+      this.request(ws, "Subscribe", this.scrips, false);
+      if (this.extra.length) this.request(ws, "Subscribe", this.extra, true);
+      this.h.onState("open", `subscribed ${this.scrips.length + this.extra.length} scrips`);
     });
     ws.addEventListener("message", (ev) => {
       this.lastMsg = Date.now();

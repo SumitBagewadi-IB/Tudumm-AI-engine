@@ -163,6 +163,7 @@ export function normalizeUniverse(raw: unknown): LiveUniverse {
       source: str(i.source) ?? undefined,
       freshness: fresh,
       asOf: str(i.asOf),
+      stale: i.stale === true,
       proxyNote: str(i.proxyNote),
       ohlc: i.ohlc === false ? false : true,
       live: true,

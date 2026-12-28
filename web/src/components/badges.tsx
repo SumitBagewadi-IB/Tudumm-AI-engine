@@ -10,7 +10,7 @@ import { useNow } from "../engine/live";
 export interface FreshInfo {
   label: string;
   short: string;
-  tone: "rt" | "delayed" | "eod" | "ref";
+  tone: "rt" | "delayed" | "eod" | "ref" | "old";
   proxy: string | null;
   title: string;
 }
@@ -62,8 +62,14 @@ export function freshness(inst: Instrument): FreshInfo | null {
       short = "SRC";
       tone = "delayed";
   }
+  // an old price must never carry a "real-time" or "15 min" label
+  if (inst.stale) {
+    label = `OLD PRICE${inst.asOf ? ` · ${fmtAsOf(inst.asOf)}` : ""}`;
+    short = "OLD";
+    tone = "old";
+  }
   const proxy = PROXY_SHORT[inst.symbol] ?? (inst.proxyNote ? "PROXY" : null);
-  const asOf = inst.asOf ? ` · price as of ${fmtAsOf(inst.asOf, { date: inst.freshness === "eod" || inst.freshness === "daily-ref" })}` : "";
+  const asOf = inst.asOf && !inst.stale ? ` · price as of ${fmtAsOf(inst.asOf, { date: inst.freshness === "eod" || inst.freshness === "daily-ref" })}` : "";
   const title = `${label}${asOf}${proxy ? ". Proxy price: it tracks the asset closely but isn't its exact market rate." : ""}`;
   return { label, short, tone, proxy, title };
 }
