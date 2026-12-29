@@ -8,6 +8,8 @@ import { LiveUnavailable, FreshnessBadge } from "../../components/badges";
 import { useData } from "../../components/DataProvider";
 import { useDocumentTitle } from "../../components/hooks";
 import { oldPrice, RoomError, Tabs, Updates } from "../../components/rooms";
+import { ShareButton } from "../../components/share";
+import { instrumentItem } from "../../components/shareItems";
 import { openUpgrade, PlanNudge } from "../../components/plans";
 import { DirectionPill, LevelsRow, LivePrice, StatusPill, TradeMap } from "../../components/signal";
 import { EmptyState, toast } from "../../components/ui";
@@ -146,9 +148,15 @@ function CallCard({ c, access, busy, onFollow }: { c: RoomCall; access: boolean;
         <Link className="u-link" to={`/app/i/${c.symbol}`}>
           Evidence, position sizer and alerts
         </Link>
+        {inst && <ShareCall inst={inst} status={status} />}
       </footer>
     </article>
   );
+}
+
+function ShareCall({ inst, status }: { inst: Instrument; status: LiveStatus }) {
+  const t = useTick(inst.symbol);
+  return <ShareButton item={() => instrumentItem(inst, t, status, "trade-room")} />;
 }
 
 function Live({ inst, s, status }: { inst: Instrument; s: TradeSignal; status: LiveStatus }) {

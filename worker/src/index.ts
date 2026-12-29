@@ -9,6 +9,8 @@ import { handleApi } from "./api/router";
 import { handleMarket } from "./market/routes";
 import { runScheduled } from "./cron";
 import { secure, uatGate, json } from "./lib/edge";
+import { isPreviewBot, previewFor, withPreview } from "./lib/preview";
+import { d1Db } from "./market/store";
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -41,7 +43,12 @@ export default {
     const blocked = await uatGate(request, env, pathname);
     if (blocked) return secure(blocked, pathname);
 
-    return secure(await env.ASSETS.fetch(request), pathname);
+    const page = await env.ASSETS.fetch(request);
+    if (pathname.startsWith("/app/") && page.status === 200 && isPreviewBot(request.headers.get("user-agent"))) {
+      const v = await previewFor(d1Db(env.DB), url).catch(() => null);
+      if (v) return secure(withPreview(page, v, url.origin + pathname), pathname);
+    }
+    return secure(page, pathname);
   },
 
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
