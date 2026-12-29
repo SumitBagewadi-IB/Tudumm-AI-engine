@@ -1,0 +1,48 @@
+// The Analysts page (worker/src/api/analysts.ts).
+import type { ListPrices } from "./opps";
+import type { Direction } from "../engine/types";
+import { api } from "./client";
+import type { PlanDef } from "./types";
+import { useSession } from "./session";
+import { useApi } from "./useApi";
+
+export interface AiRow {
+  symbol: string;
+  name: string;
+  /** Null in market hours when no current price is known. */
+  price: number | null;
+  changePct: number | null;
+}
+export interface AiTier {
+  id: PlanDef["id"];
+  access: boolean;
+  count: number;
+  record: { from: string; to: string; sessions: number; picks: number; winPct: number; avgPct: number; marketPct: number } | null;
+  rows: AiRow[];
+}
+export interface Person {
+  id: string;
+  name: string;
+  regNo: string | null;
+  active: boolean;
+  bio: string | null;
+  focus: string | null;
+  calls: number;
+  closed: number;
+  wins: number;
+  losses: number;
+  totalR: number | null;
+  ideas: number;
+  lastCallAt: string | null;
+  open: { symbol: string; direction: Direction; status: string }[];
+}
+export interface AnalystsRes {
+  ai: { date: string; scanned: number; hold: number; prices: ListPrices; costPct: number; tiers: AiTier[] } | null;
+  people: Person[];
+}
+
+/** Keyed by user and plan, so an upgrade opens the next list straight away. */
+export function useAnalysts() {
+  const s = useSession();
+  return useApi<AnalystsRes>(s.status === "unknown" ? null : `me:analysts:${s.me?.user.id ?? "guest"}:${s.me?.plan.id ?? "free"}`, () => api<AnalystsRes>("/api/v1/analysts"), { refreshMs: 10_000 });
+}

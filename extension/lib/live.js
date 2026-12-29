@@ -5,7 +5,7 @@
 //   data.engine / data.payload   // always current; the engine is rebuilt when signals change
 //                                // data.engine is null while offline: surfaces say so
 //
-// - Polls the universe every 60 s (the background caches it for 60 s too).
+// - Polls the universe every 5 s (the background caches it for 5 s too).
 //   Quote-only changes are folded into the current engine; a new, removed or
 //   changed signal rebuilds the engine and calls onSignals({ added }) so the
 //   surface can re-render and run the Reveal on genuinely new calls.
@@ -18,7 +18,7 @@
 import { createEngine } from "./engine.js";
 import * as P from "./platform.js";
 
-export const POLL_MS = 60_000;
+export const POLL_MS = 5_000;
 
 const OPEN = new Set(["active", "pending", "t1_hit"]);
 

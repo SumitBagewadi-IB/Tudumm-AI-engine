@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowLeftRight, ArrowUpRight, LayoutGrid, Radar, Search, ShieldCheck, Sparkles, Sprout, Star, UserRound } from "lucide-react";
+import { Activity, ArrowLeftRight, ArrowUpRight, LayoutGrid, Radar, Search, ShieldCheck, Sparkles, Sprout, Star, UserRound, UsersRound } from "lucide-react";
 import { LogoMark, Wordmark } from "../../components/Logo";
 import { CommandPalette } from "../../components/CommandPalette";
 import { Onboarding } from "../../components/Onboarding";
@@ -13,11 +13,12 @@ import { useSession } from "../../api/session";
 import { PERSONA_BY_ID, useProfile, useStore, watchlistStore } from "../../engine/profile";
 import { getInstrument, useDataset } from "../../engine/universe";
 import { useTick } from "../../engine/live";
-import { fmtPrice, fmtSignedPct } from "../../engine/format";
+import { fmtPrice, fmtSignedPct, arrow, upDown } from "../../engine/format";
 
 const NAV: { to: string; label: string; short?: string; icon: typeof Activity; end: boolean }[] = [
   { to: "/app", label: "Signals", icon: Activity, end: true },
   { to: "/app/opportunities", label: "Opportunities", short: "Scan", icon: Radar, end: false },
+  { to: "/app/analysts", label: "Analysts", icon: UsersRound, end: false },
   { to: "/app/trade", label: "Trade room", short: "Trade", icon: ArrowLeftRight, end: false },
   { to: "/app/invest", label: "Invest room", short: "Invest", icon: Sprout, end: false },
   { to: "/app/segments", label: "Segments", icon: LayoutGrid, end: false },
@@ -85,7 +86,7 @@ export function AppShell() {
             <ArrowUpRight size={16} aria-hidden="true" />
             <span>Back to site</span>
           </Link>
-          <p className="side__ver mono">v0.2 · beta</p>
+          <p className="side__ver mono">beta</p>
         </div>
       </aside>
 
@@ -190,8 +191,8 @@ function WatchItem({ symbol }: { symbol: string }) {
       <NavLink to={`/app/i/${symbol}`} className="witem" title={`${inst.name} · ${fmtPrice(inst, t.price)}`}>
         <span className="witem__sym mono">{symbol}</span>
         <span className="witem__px mono">{fmtPrice(inst, t.price, { currency: false })}</span>
-        <span className={`witem__chg mono ${chg >= 0 ? "c-long" : "c-short"}`}>
-          {chg >= 0 ? "▲" : "▼"} {fmtSignedPct(chg)}
+        <span className={`witem__chg mono ${upDown(chg)}`}>
+          {arrow(chg)} {fmtSignedPct(chg)}
         </span>
       </NavLink>
     </li>

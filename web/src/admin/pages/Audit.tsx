@@ -144,7 +144,7 @@ export default function AuditLog() {
         {(d) =>
           d.items.length === 0 ? (
             <Empty title={action || targetId ? "No entries match." : "The log is empty."}>
-              {action || targetId ? "Filters are exact matches. Clear one to widen the search." : "Admin sign-ins and every admin mutation are written here."}
+              {action || targetId ? "Filters are exact matches. Clear one to widen the search." : "Admin sign-ins and every change an admin makes are listed here."}
             </Empty>
           ) : (
             <div className="adm-card">

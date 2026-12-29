@@ -1,5 +1,5 @@
 // v0.2 live data: universe source + explicit offline state (no demo / seed
-// fallback), live engine honesty rules, the 60 s refresh.
+// fallback), live engine honesty rules, the 5 s refresh.
 // Run: node extension/tests/live-data.test.mjs
 import { readFileSync } from "node:fs";
 import { check, done, section } from "./harness.mjs";
@@ -31,7 +31,7 @@ check("withData counts priced instruments", good.withData === raw.instruments.fi
 check("simulated universe refused", sanitizeUniverse({ ...raw, meta: { ...raw.meta, simulated: true } }).reason === "bad-data");
 check("missing instruments refused", sanitizeUniverse({ meta: { simulated: false } }).reason === "bad-data");
 const few = { ...raw, instruments: raw.instruments.map((i, n) => ({ ...i, price: n < 2 ? i.price || 1 : null })) };
-check("fewer than 3 priced → too-few", sanitizeUniverse(few).reason === "too-few" && /Only a few instruments/.test(reasonText("too-few", "https://tudumm.in")));
+check("fewer than 3 priced → too-few", sanitizeUniverse(few).reason === "too-few" && /Prices are updating/.test(reasonText("too-few", "https://tudumm.in")));
 const hostile = { ...raw, instruments: [...raw.instruments, { symbol: "<img src=x>", market: "IN", price: 1 }, { symbol: "OK1", market: "IN", price: Infinity }, null] };
 const hs = sanitizeUniverse(hostile);
 check("bad symbols dropped", hs.ok && !hs.universe.instruments.some((i) => /</.test(i.symbol)));
@@ -74,15 +74,15 @@ section("universe source (cache + offline)");
   check("live by default", a.mode === "live" && calls === 1);
   t += UNIVERSE_TTL_MS - 1000;
   await src.get();
-  check("cached for 60 s", calls === 1);
+  check("cached for 5 s", calls === 1);
   t += 2000;
   await src.get();
-  check("refetched after 60 s", calls === 2);
+  check("refetched after 5 s", calls === 2);
   mode = "down";
   t += UNIVERSE_TTL_MS + 1;
   const s = await src.get();
-  check("API down within 5 min → last live data marked stale", s.mode === "live" && s.stale === true && s.reason === "network");
-  t += 6 * 60_000;
+  check("one missed refresh → last data for a few seconds, marked", s.mode === "live" && s.stale === true && s.reason === "network");
+  t += 30_001;
   const d = await src.get({ force: true });
   check("API down for longer → offline with reason, never fallback data", d.mode === "offline" && d.reason === "network" && d.universe === null && /Couldn't reach/.test(d.reasonText) && d.retryInMs > 0);
   const c = calls;
@@ -110,16 +110,16 @@ check("Live never random-walks (price is constant without new data)", p1 === p2 
 const noPrice = live.instruments.find((i) => i.price == null);
 if (noPrice) {
   const sn = live.snapshot(noPrice.symbol);
-  check("no price → '—', hasPrice false, no fake as-of", sn.priceText === "—" && sn.hasPrice === false && (sn.asOfText === null || typeof sn.asOfText === "string"));
+  check("no price → 'Updating…', hasPrice false, no fake as-of", sn.priceText === "Updating…" && sn.changePct === null && sn.hasPrice === false && (sn.asOfText === null || typeof sn.asOfText === "string"));
 }
 const snap = live.snapshot("TCS");
-check("freshness badge text", snap.freshnessText === freshnessText(tcs) && /^REAL-TIME · /.test(snap.freshnessText), snap.freshnessText);
-check("engine tag on live signals", snap.engineText === "ENGINE V0 · UNCALIBRATED");
+check("freshness badge text", snap.freshnessText === freshnessText(tcs) && /^LIVE PRICE$/.test(snap.freshnessText), snap.freshnessText);
+check("engine tag on live signals", snap.engineText === "SCORE, NOT A CHANCE");
 check("no queued drumroll in live", live.instruments.every((i) => live.signalState(i.symbol).status !== "queued"));
 const nextPx = tcs.price + 10;
 check("new quote: newer price applies", live.setQuote("TCS", { price: nextPx, at: Date.now() + 1000, source: "nse-archives" }) === true && live.quote("TCS").price === nextPx);
 check("new quote: older price ignored", live.setQuote("TCS", { price: 1, at: Date.now() - 86_400_000 }) === false);
-check("a new price relabels the source", / · NSE$/.test(live.snapshot("TCS").freshnessText));
+check("a data vendor is never named", !/NSE|5PAISA/i.test(live.snapshot("TCS").freshnessText));
 check("a new price bumps the tick counter", live.quote("TCS").tick >= 1);
 check("as-of null for missing time (no 1 Jan 1970)", asOfText(null) === null && asOfText(0) === null && asOfText("nope") === null);
 const ls = live.ledgerStats();
@@ -133,7 +133,7 @@ const size = live.sizePosition("RELIANCE", { capital: 500000, currency: "INR", r
 check("sizing in rupees: 1% of ₹5,00,000 over a ₹24 stop → 208 shares", size.riskCap === 5000 && size.qty === 208 && size.unit === "shares" && size.maxLoss === 4992, JSON.stringify(size));
 check("sizing in another currency explains instead of guessing", typeof live.sizePosition("RELIANCE", { capital: 5000, currency: "EUR", riskPct: 1 }).unavailable === "string");
 
-section("data session (60 s refresh)");
+section("data session (5 s refresh)");
 {
   const store = { set: setInterval, clear: clearInterval };
   let poll = null;
@@ -150,7 +150,7 @@ section("data session (60 s refresh)");
   const settle = () => new Promise((r) => setTimeout(r, 0));
   await session.start();
   const first = session.engine;
-  check("polls every 60 s", poll.ms === POLL_MS && POLL_MS === 60_000 && loads === 1);
+  check("polls every 5 s", poll.ms === POLL_MS && POLL_MS === 5_000 && loads === 1);
   const at = new Date(Date.parse(good.universe.instruments.find((i) => i.symbol === "TCS").asOf) + 60_000).toISOString();
   universe = { ...good.universe, instruments: good.universe.instruments.map((i) => (i.symbol === "TCS" ? { ...i, price: 3125, asOf: at } : i)) };
   poll.fn();
@@ -165,6 +165,16 @@ section("data session (60 s refresh)");
   poll.fn();
   await settle();
   check("a new signal rebuilds the engine and keeps the stale mark", session.engine !== first && signals.length === 1 && signals[0].join() === "TCS" && session.engine.snapshot("TCS").stale === true);
+  const kept = universe;
+  universe = { ...universe, instruments: universe.instruments.map((i) => (i.symbol === "TCS" ? { ...i, price: null } : i)) };
+  poll.fn();
+  await settle();
+  const gone = session.engine.snapshot("TCS");
+  check("a withheld price takes the old one off the screen", gone.hasPrice === false && gone.priceText === "Updating…" && gone.changePct === null);
+  universe = kept;
+  poll.fn();
+  await settle();
+  check("and it comes back when it's current", session.engine.snapshot("TCS").hasPrice === true);
   mode = "offline";
   poll.fn();
   await settle();

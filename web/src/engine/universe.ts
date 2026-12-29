@@ -4,7 +4,7 @@ import { isTrade } from "./types";
 
 /**
  * The live dataset: GET /api/v1/market/universe, normalised by api/market.ts and installed by
- * DataProvider (polled every 60 s). There is no bundled or simulated fallback — until the API
+ * DataProvider (polled every 5 s). There is no bundled or simulated fallback — until the API
  * answers, the universe is empty and the UI says so. The exports below are ES-module live
  * bindings (`export let`), so importers always see the current universe; components that render
  * from it subscribe with `useDataset()`.

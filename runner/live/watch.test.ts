@@ -1,0 +1,64 @@
+import "../lib/register.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const L = await import("../../worker/src/market/live.ts");
+const W = await import("./watch.ts");
+const O = Date.parse("2026-12-29T05:00:00Z"); // Tuesday 10:30 IST, market open
+const SHUT = Date.parse("2026-12-29T11:30:00Z"); // 17:00 IST
+const row = { symbol: "ABC", price: 100, changePct: 1 };
+const live = (at: number, p = 110) => ({ at: new Date(at).toISOString(), q: { ABC: { p, c: 10, a: at / 1000 } } });
+
+test("in market hours a list shows the current price or none, never an old close", () => {
+  assert.deepEqual(L.listPrices(live(O - 5_000), "2026-12-28", O).price(row), { price: 110, changePct: 10 });
+  for (const l of [null, live(O - 61_000), live(O - 86_400_000)]) {
+    const x = L.listPrices(l, "2026-12-28", O);
+    assert.equal(x.state, "updating");
+    assert.deepEqual(x.price(row), { price: null, changePct: null });
+  }
+  // a stock the live row doesn't have is withheld on its own
+  assert.equal(L.listPrices(live(O), "2026-12-28", O).price({ ...row, symbol: "XYZ" }).price, null);
+});
+
+test("after the close: today's last price until the new list arrives, then the list's own", () => {
+  assert.equal(L.listPrices(live(SHUT - 5_400_000), "2026-12-28", SHUT).price(row).price, 110);
+  assert.equal(L.listPrices(live(SHUT - 5_400_000), "2026-12-29", SHUT).price(row).price, 100);
+});
+
+test("today's bar follows the live row and other days stay as stored", () => {
+  const d = (s: string) => Date.parse(`${s}T00:00:00Z`) / 1000;
+  const bars = [{ t: d("2026-12-28"), o: 1, h: 2, l: 1, c: 2, v: 5 }, { t: d("2026-12-29"), o: 2, h: 3, l: 2, c: 2.5, v: 6 }];
+  const q = { p: 4, c: 1, a: O / 1000, d: [2, 3.5, 1.9, 9] as [number, number, number, number], b: [[1000, 1, 2, 1, 2, 3]] as [number, number, number, number, number, number][] };
+  const out = L.withLiveBars(bars, q, new Date(O).toISOString(), "1D");
+  assert.deepEqual(out, [bars[0], { t: d("2026-12-29"), o: 2, h: 4, l: 1.9, c: 4, v: 9 }]);
+  assert.deepEqual(L.withLiveBars([{ t: 1000, o: 0.9, h: 3, l: 0.5, c: 1, v: 8 }], q, "x", "15m"), [{ t: 1000, o: 0.9, h: 3, l: 0.5, c: 2, v: 8 }]);
+});
+
+const scrip = (o: object) => ({ exch: "N", exchType: "C", code: 1, names: [], series: "", scripType: "", expiry: "", strikeRate: null, tickSize: null, lotSize: null, qtyLimit: null, multiplier: null, isin: "", scripData: "", fullName: "", ...o });
+test("list stocks and the nearest unexpired future are found by name", () => {
+  const rows = [scrip({ code: 5, names: ["ABC_EQ"] }), scrip({ code: 6, names: ["ABC"], series: "EQ" }), scrip({ code: 7, names: ["TCS_EQ"] }), scrip({ code: 8, names: ["M&M_EQ"] })];
+  assert.deepEqual([...W.listScrips(rows, ["ABC", "TCS", "M&M"], new Set(["TCS"]))].map(([s, x]) => [s, x.code]), [["ABC", 5], ["M&M", 8]]);
+  const f = (code: number, expiry: string) => scrip({ exchType: "D", scripType: "XX", code, names: [`TCS ${expiry}`], expiry: `${expiry} 14:30:00` });
+  assert.equal(W.nearFutures([f(1, "2026-11-24"), f(3, "2027-01-27"), f(2, "2026-12-29")], O).get("TCS")?.scrip.code, 2);
+});
+
+test("a watched price is sent only while something keeps confirming it", () => {
+  const b = new W.WatchBook();
+  b.set(new Map([["ABC", { exch: "N", exchType: "C", code: 5 }]]), new Map([["TCS", { scrip: { exch: "N", exchType: "D", code: 9 }, expiry: "2026-12-29" }]]));
+  const tick = (Token: number, at: number, LastRate = 50) => ({ Token, LastRate, PClose: 40, TickDt: `/Date(${at})/` });
+  b.apply([tick(5, O - 600_000), tick(9, O)] as never, O);
+  assert.equal(b.take(O + 1_000, 90_000).q.ABC?.p, 50); // last traded ten minutes ago, confirmed now
+  assert.equal(b.take(O + 1_000, 90_000).f.TCS?.c, 25);
+  assert.deepEqual(b.take(O + 91_000, 90_000), { q: {}, f: {} });
+  assert.equal(b.quiet(O + 46_000, 45_000).length, 2);
+  b.apply([tick(9, O - 1_000, 45)] as never, O + 1_500);
+  assert.equal(b.take(O + 2_000, 90_000).f.TCS?.p, 50); // an older answer never replaces a newer price
+  b.apply([tick(5, O - 86_400_000, 1)] as never, O + 2_000); // yesterday's trade isn't today's price
+  assert.equal(b.take(O + 3_000, 90_000).q.ABC?.p, 50);
+});
+
+test("the live row's own time limit is a minute or less", () => {
+  assert.ok(L.LIVE_MAX_SEC <= 60);
+  assert.match(readFileSync(new URL("../../web/src/components/DataProvider.tsx", import.meta.url), "utf8"), /SHOW_MAX_MS = 45_000/);
+});

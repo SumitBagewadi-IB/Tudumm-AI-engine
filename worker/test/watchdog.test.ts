@@ -44,7 +44,7 @@ test("order guard: needs a fresh 5paisa quote during the session; doesn't block 
   const iso = (agoSec: number) => new Date(now - agoSec * 1000).toISOString();
   assert.equal(W.indiaQuoteProblem({ as_of: iso(30), source: "5paisa" }, now), null);
   assert.match(W.indiaQuoteProblem({ as_of: iso(300), source: "5paisa" }, now)?.reason ?? "", /5 min old/);
-  assert.match(W.indiaQuoteProblem({ as_of: iso(5), source: "nse-archives" }, now)?.reason ?? "", /nse-archives/);
+  assert.match(W.indiaQuoteProblem({ as_of: iso(5), source: "nse-archives" }, now)?.reason ?? "", /day-end price, not a live one/);
   assert.equal(W.indiaQuoteProblem(null, now)?.reason, "no live quote");
   assert.equal(W.indiaQuoteProblem(null, IST(20, 0)), null);
   assert.equal(W.indiaQuoteProblem(null, IST(11, 0, 15)), null); // Sunday

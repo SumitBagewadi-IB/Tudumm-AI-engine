@@ -319,7 +319,7 @@ export function SharedBanner() {
             Shared with you on {fmtDate(day)}
             {stock && /^[A-Z0-9&-]{1,20}$/.test(stock) ? `: ${stock}` : ""}.
           </b>{" "}
-          {stock ? "The list changes every trading evening. If the stock isn't below, it has dropped off or is on the full list, which comes with Pro." : "The prices below are the latest ones."}
+          {stock ? "The list changes every trading evening. If the stock isn't below, it has dropped off or is on the full list, which comes with the Pro plan." : "The prices below are the latest ones."}
         </p>
       )}
       <Join symbol={inst?.symbol} />

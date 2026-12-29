@@ -155,12 +155,12 @@ export function engineTag({ small = false } = {}) {
 }
 
 /**
- * The freshness badge every live price carries: "REAL-TIME · 5PAISA · as of 14:32".
+ * The freshness badge every live price carries: "LIVE PRICE · as of 14:32".
  * Null for a snapshot without live data.
  */
 export function freshBadge(snap) {
   if (!snap || !snap.live) return null;
-  const when = snap.hasPrice ? snap.asOfText : "no price yet";
+  const when = snap.hasPrice ? snap.asOfText : "updating";
   return h(
     "span",
     { class: "fresh-wrap" },

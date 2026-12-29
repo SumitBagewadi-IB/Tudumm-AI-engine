@@ -32,7 +32,7 @@ export default function Proof() {
         </div>
         <div className="proof__intro">
           <p className="phead__note">
-            Every live call is hashed onto an append-only chain when it’s published and again when it closes. Recompute it yourself below.
+            Every call is locked into a public record when it’s published, and again when it closes. Nobody can change it later without the check below failing.
           </p>
         </div>
       </header>
@@ -108,7 +108,7 @@ function lv(e: LedgerEntryV2, v: number | null | undefined): string {
 function fmtAt(iso: string): string {
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return iso;
-  return `${d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit", timeZone: "UTC" })} ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}`;
+  return `${d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit", timeZone: "Asia/Kolkata" })} ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })}`;
 }
 const OUTCOME_V2: Record<string, string> = { target: "Target", trailed: "Trailed", stopped: "Stopped", expired: "Expired", invalidated: "Invalidated" };
 
@@ -162,7 +162,7 @@ function LiveLedger() {
       const unreachable = (err as { unreachable?: boolean; status?: number })?.unreachable || (err as { status?: number })?.status === 0;
       setPhase({
         kind: "error",
-        message: unreachable ? "The Tudumm market API can’t be reached right now, so the live ledger can’t be loaded." : "The live ledger didn’t load. Try again in a moment.",
+        message: unreachable ? "Tudumm can’t be reached right now, so the record can’t be loaded." : "The record didn’t load. Try again in a moment.",
       });
     }
   }, [verify]);
@@ -194,7 +194,7 @@ function LiveLedger() {
     return (
       <section className="panel lled__state" aria-busy="true">
         <span className="chain__spin" aria-hidden="true" />
-        <p className="t2">Loading the live ledger and recomputing its hashes…</p>
+        <p className="t2">Loading the record and checking it…</p>
       </section>
     );
   }
@@ -203,7 +203,7 @@ function LiveLedger() {
       <section className="panel lled__state lled__state--err" role="alert">
         <ShieldAlert size={18} aria-hidden="true" />
         <div>
-          <p className="lled__state-title">Live ledger unavailable</p>
+          <p className="lled__state-title">The record is unavailable</p>
           <p className="t2">{phase.message}</p>
         </div>
         <button type="button" className="btn btn--sm" onClick={() => void load()}>
@@ -220,15 +220,14 @@ function LiveLedger() {
         <section className="panel">
           <div className="panel__body">
             <EmptyState
-              title="The live ledger is empty — no call has been published yet."
+              title="No call has been published yet."
               action={
                 <button type="button" className="btn" onClick={() => void load()}>
                   <RefreshCw size={14} aria-hidden="true" /> Check again
                 </button>
               }
             >
-              Calls are written here the moment they become visible, and again when they close. Sitting out writes nothing. Until the first call,
-              the chain is just its genesis hash ({shortHash(V2_GENESIS, 8)}…).
+              Calls are written here the moment they become visible, and again when they close. Days without a call add nothing.
             </EmptyState>
           </div>
         </section>
@@ -248,7 +247,7 @@ function LiveLedger() {
     setWork(copy);
     setTampered({ seq, field, from: base[field], to });
     track("tamper_test", { ledger: "live" });
-    toast(`Entry #${seq} ${field} edited in memory. Verifying…`);
+    toast(`Entry #${seq} ${field} edited on your screen only. Checking…`);
     void verify(copy, false);
   };
   const resetTamper = () => {
@@ -276,7 +275,7 @@ function LiveLedger() {
         <p className="judge__copy">
           {stats.n < JUDGE_MIN
             ? `Win rates and averages over fewer than ${JUDGE_MIN} closed calls are mostly noise. They’re shown below for transparency, not as evidence of an edge.`
-            : "Results are computed in your browser from the close entries below. Past results are a record, not a promise of future results."}
+            : "Results are worked out in your browser from the closed calls below. Past results are a record, not a promise of future results."}
         </p>
       </div>
 
@@ -306,30 +305,30 @@ function LiveLedger() {
         </div>
       </dl>
       <p className="proof__fine">
-        From {listed.length} ledger {listed.length === 1 ? "entry" : "entries"}. R = result in multiples of the risk taken; an unfilled call that expires
+        From {listed.length} {listed.length === 1 ? "record" : "records"}. R = result in multiples of the risk taken; an unfilled call that expires
         counts as 0R.
       </p>
 
-      <section className={`panel chain ${listed.length ? "" : "chain--solo"}`} aria-label="Live chain verification">
+      <section className={`panel chain ${listed.length ? "" : "chain--solo"}`} aria-label="Check the record">
         <div className="chain__main">
           <div className="chain__head">
             <div>
-              <p className="eyebrow">Verify the live chain</p>
+              <p className="eyebrow">Check it yourself</p>
               <h2 className="chain__title serif">
-                Recompute all {work.length} hashes <em>in your browser.</em>
+                {work.length === 1 ? "Check the record" : `Check all ${work.length} records`} <em>on your device.</em>
               </h2>
               <p className="chain__copy">
-                Each hash is SHA-256 of the previous hash plus the entry’s seq, type, signal id, symbol, direction, entry zone, stop, both targets,
-                exit, outcome, R and time — the v2 rule published in the API docs. Change any field and every hash after it stops matching.
+                Each record carries a code worked out from its own details and the code before it. Change any price, time or result and its code stops
+                matching, along with every one after it. Your browser works all of them out again, so you don’t have to take our word for it.
               </p>
               <p className="chain__copy">
-                On 28 December 2026 we removed 58 closed calls on markets Tudumm no longer covers (crypto, US and European stocks, commodities) and rebuilt the chain
-                from the 11 Indian calls. Their levels, times and results are unchanged, but hashes saved before that date no longer match.
+                On 28 December 2026 we removed 58 closed calls on markets Tudumm no longer covers (crypto, US and European stocks, commodities) and rebuilt the record
+                from the 11 Indian calls. Their levels, times and results are unchanged, but codes saved before that date no longer match.
               </p>
             </div>
             <div className="chain__acts">
               <button type="button" className="btn btn--primary" onClick={() => void verify(work, true)} disabled={running}>
-                <ShieldCheck size={15} aria-hidden="true" /> {running ? "Verifying…" : "Verify again"}
+                <ShieldCheck size={15} aria-hidden="true" /> {running ? "Checking…" : "Check again"}
               </button>
               <ExportCalls />
             </div>
@@ -344,7 +343,7 @@ function LiveLedger() {
           <div className={`chain__status mono ${result ? (result.ok ? "is-ok" : "is-bad") : ""}`} aria-live="polite">
             {running && (
               <>
-                <span className="chain__spin" aria-hidden="true" /> Recomputing {work.length} hashes…
+                <span className="chain__spin" aria-hidden="true" /> Checking {work.length} records…
               </>
             )}
             {!running && result?.ok && (
@@ -356,23 +355,23 @@ function LiveLedger() {
             {!running && result && !result.ok && result.brokenAt && (
               <>
                 <ShieldAlert size={16} aria-hidden="true" />
-                <b>Chain broken at #{result.brokenAt.seq}</b> · {result.verified} verified before it ·{" "}
+                <b>Record #{result.brokenAt.seq} doesn’t check out</b> · {result.verified} before it are fine ·{" "}
                 {result.brokenAt.prevMismatch
-                  ? "its prevHash doesn’t match the hash before it"
-                  : `stored ${shortHash(result.brokenAt.stored, 8)}… ≠ recomputed ${shortHash(result.brokenAt.computed, 8)}…`}
+                  ? "it doesn’t follow from the record before it"
+                  : `published code ${shortHash(result.brokenAt.stored, 8)}…, worked out ${shortHash(result.brokenAt.computed, 8)}…`}
               </>
             )}
           </div>
 
           <div className="lled__heads mono">
             <div className="lled__hrow">
-              <span className="t3">Computed head</span>
+              <span className="t3">Final code, your device</span>
               <span className="lled__h" title={computedHead ?? undefined}>
-                {computedHead ? `${shortHash(computedHead, 20)}…` : running ? "computing…" : "— (chain broken)"}
+                {computedHead ? `${shortHash(computedHead, 20)}…` : running ? "checking…" : "— (a record doesn’t check out)"}
               </span>
             </div>
             <div className="lled__hrow">
-              <span className="t3">Published head</span>
+              <span className="t3">Final code, published</span>
               <span className="lled__h" title={published ?? undefined}>
                 {published ? `${shortHash(published, 20)}…` : headErr ? "unavailable" : "—"}
               </span>
@@ -382,7 +381,7 @@ function LiveLedger() {
                   className="btn btn--ghost btn--sm"
                   onClick={() =>
                     navigator.clipboard?.writeText(published).then(
-                      () => toast("Published head copied"),
+                      () => toast("Code copied"),
                       () => toast("Copy blocked by the browser"),
                     ) ?? toast("Copy isn’t available here")
                   }
@@ -392,11 +391,11 @@ function LiveLedger() {
               )}
             </div>
             <p className={`lled__match ${headMatch === true ? "c-long" : headMatch === false ? "c-short" : "t3"}`}>
-              {headMatch === true && !tampered && "✓ Matches /ledger/head — what you verified is what the server publishes."}
-              {headMatch === false && !headAhead && "✗ Doesn’t match the published head."}
-              {headMatch === false && headAhead && "The ledger grew while this page loaded. Reload to verify the newest entries."}
-              {headMatch === null && tampered && "Tampered copy: the computed head can’t match until you reset."}
-              {headMatch === null && !tampered && headErr && "Couldn’t fetch /ledger/head to compare."}
+              {headMatch === true && !tampered && "✓ They match: what you checked is what Tudumm publishes."}
+              {headMatch === false && !headAhead && "✗ They don’t match."}
+              {headMatch === false && headAhead && "A new record arrived while this page was open. Reload to include it."}
+              {headMatch === null && tampered && "This is your edited copy, so it can’t match until you reset."}
+              {headMatch === null && !tampered && headErr && "The published code didn’t load, so there’s nothing to compare with."}
             </p>
           </div>
         </div>
@@ -413,10 +412,8 @@ function LiveTopline({ head, headErr }: { head: LedgerHead | null; headErr: bool
   return (
     <div className="lled__top">
       <EngineTag />
-      <span className="chip">SHA-256 · hash chain v2</span>
-      <span className="chip">append-only</span>
       <span className="mono t3 lled__asof">
-        {head?.asOf ? `head as of ${fmtAsOf(head.asOf, { date: true })}` : headErr ? "head unavailable" : ""}
+        {head?.asOf ? `last record ${fmtAsOf(head.asOf, { date: true })}` : headErr ? "" : ""}
       </span>
     </div>
   );
@@ -449,15 +446,15 @@ function LiveTamper({
   return (
     <div className="chain__tamper" id="live-tamper">
       <p className="eyebrow">
-        <FlaskConical size={12} aria-hidden="true" /> Tamper test
+        <FlaskConical size={12} aria-hidden="true" /> Try to cheat
       </p>
-      <p className="chain__copy">Edit one entry in memory (a close’s exit, or an issue’s stop), then watch the chain break on exactly that entry.</p>
+      <p className="chain__copy">Change a price in one record and see the check catch it. Only your screen changes.</p>
       <label className="field">
-        <span>Ledger entry</span>
+        <span>Record</span>
         <select className="select mono" value={base.seq} onChange={(e) => setSeq(Number(e.target.value))} disabled={running}>
           {entries.map((e) => (
             <option key={e.seq} value={e.seq}>
-              #{e.seq} · {e.type} · {e.symbol} · {e.direction === "LONG" ? "▲" : "▼"} {e.direction}
+              #{e.seq} · {e.type === "issue" ? "published" : "closed"} · {e.symbol} · {e.direction === "LONG" ? "▲" : "▼"} {e.direction}
             </option>
           ))}
         </select>
@@ -465,7 +462,7 @@ function LiveTamper({
       <dl className="chain__row mono">
         <div>
           <dt>Type</dt>
-          <dd>{base.type}</dd>
+          <dd>{base.type === "issue" ? "Opened" : "Closed"}</dd>
         </div>
         <div>
           <dt>Stop</dt>
@@ -486,7 +483,7 @@ function LiveTamper({
       </label>
       <div className="chain__tacts">
         <button type="button" className="btn btn--danger" disabled={!ok || running} onClick={() => onTamper(base.seq, field, n)}>
-          <FlaskConical size={14} aria-hidden="true" /> Apply tamper
+          <FlaskConical size={14} aria-hidden="true" /> Change it
         </button>
         <button type="button" className="btn" disabled={!tampered || running} onClick={onReset}>
           <RotateCcw size={14} aria-hidden="true" /> Reset
@@ -495,7 +492,7 @@ function LiveTamper({
       {tampered && (
         <p className="chain__note">
           <b className="mono">#{tampered.seq}</b> {tampered.field} {tampered.from === null ? "—" : tampered.from} →{" "}
-          <span className="c-short mono">{tampered.to}</span>. Nothing is sent or saved; Reset restores the server’s copy.
+          <span className="c-short mono">{tampered.to}</span>. Nothing is sent or saved. Reset puts it back.
         </p>
       )}
       {!ok && val !== "" && <p className="chain__warn">Enter a positive price that differs from the stored {field}.</p>}
@@ -514,19 +511,19 @@ function LiveTable({ chain, cells, tamperedSeq }: { chain: LedgerEntryV2[]; cell
     if (page > pages - 1) setPage(0);
   }, [page, pages]);
   return (
-    <section className="panel ledger" aria-label="Live ledger entries">
+    <section className="panel ledger" aria-label="Every record">
       <header className="panel__head ledger__head">
         <div>
-          <span className="eyebrow">Live ledger</span>
-          <span className="mono t3 proof__meta"> newest first · times UTC</span>
+          <span className="eyebrow">Every record</span>
+          <span className="mono t3 proof__meta"> newest first · times in IST</span>
         </div>
       </header>
       <div className="scroll-x">
         <table className="dtable mono ledger__t lled__t">
           <thead>
             <tr>
-              <th className="r">Seq</th>
-              <th>At (UTC)</th>
+              <th className="r">No.</th>
+              <th>Time</th>
               <th>Type</th>
               <th>Symbol</th>
               <th>Dir</th>
@@ -537,7 +534,7 @@ function LiveTable({ chain, cells, tamperedSeq }: { chain: LedgerEntryV2[]; cell
               <th className="r">Exit</th>
               <th>Outcome</th>
               <th className="r">R</th>
-              <th>Hash</th>
+              <th>Code</th>
               <th>Check</th>
             </tr>
           </thead>
@@ -557,7 +554,7 @@ function LiveTable({ chain, cells, tamperedSeq }: { chain: LedgerEntryV2[]; cell
                   <td className="r t2">{e.seq}</td>
                   <td className="t2">{fmtAt(e.at)}</td>
                   <td>
-                    <span className={`lled__type lled__type--${e.type}`}>{e.type === "issue" ? "ISSUE" : "CLOSE"}</span>
+                    <span className={`lled__type lled__type--${e.type}`}>{e.type === "issue" ? "PUBLISHED" : "CLOSED"}</span>
                   </td>
                   <td>
                     <Link to={`/app/i/${e.symbol}`} className="ledger__sym">
@@ -583,7 +580,7 @@ function LiveTable({ chain, cells, tamperedSeq }: { chain: LedgerEntryV2[]; cell
                     {shortHash(e.hash, 8)}
                   </td>
                   <td>
-                    {c === "ok" ? <span className="c-long">✓</span> : c === "bad" ? <span className="c-short">✗ break</span> : c === "skip" ? <span className="t3">–</span> : <span className="t3">·</span>}
+                    {c === "ok" ? <span className="c-long">✓</span> : c === "bad" ? <span className="c-short">✗ changed</span> : c === "skip" ? <span className="t3">–</span> : <span className="t3">·</span>}
                   </td>
                 </tr>
               );

@@ -1,4 +1,5 @@
 // Tonight's scan for analysts: pick a stock, and the call form opens with the facts and levels filled in.
+import { UPDATING } from "../engine/format";
 import { useState } from "react";
 import { signed } from "../admin/format";
 import type { Query } from "../admin/hooks";
@@ -11,9 +12,9 @@ export type ShortRes = { available: false } | { available: true; date: string; f
 
 /** Facts and levels only. Scores and the thesis stay with the analyst. */
 export function prefill(r: ShortRow, hold: number, item: DeskItem | undefined): Record<string, unknown> {
-  const price = item?.price ?? r.price;
+  const price = item?.price ?? r.price ?? NaN; // unknown: the levels stay empty for the analyst to fill
   const risk = price - r.stop;
-  const at = (x: number) => (Math.round(x * 100) / 100).toString();
+  const at = (x: number) => (!Number.isFinite(x) ? "" : (Math.round(x * 100) / 100).toString());
   const half = (r.atrPct / 100) * price * 0.25;
   const note = (n: string) => ({ score: 0, note: n });
   return {
@@ -79,7 +80,7 @@ export function Shortlist({ q, items, onUse }: { q: Query<ShortRes>; items: Desk
                             <span className="t3">{r.name}</span>
                           </span>
                         </td>
-                        <td className="r mono">{r.price.toLocaleString("en-IN")}</td>
+                        <td className="r mono">{r.price?.toLocaleString("en-IN") ?? UPDATING}</td>
                         <td className="r mono">{signed(r.momentumPct, 0, "%")}</td>
                         <td className="r mono">{r.offHighPct}%</td>
                         <td className="r mono">{r.atrPct}%</td>

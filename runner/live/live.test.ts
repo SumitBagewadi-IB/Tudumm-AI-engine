@@ -329,21 +329,22 @@ test("scrip master: a failed download falls back to the newest cached copy (5pai
   await assert.rejects(loadScrips(fp, mkdtempSync(pj(tmpdir(), "tudumm-sm-")), {}, Date.now()), /404/);
 });
 
-const { selectSegmentContracts, segmentSnapshots, trendOf } = await import("./segments.ts");
+const { currencyMonthEnd, selectSegmentContracts, segmentSnapshots, trendOf } = await import("./segments.ts");
 const { segmentSessionOpen } = await import("../../worker/src/market/segments.ts");
 const SEG_HEAD = "Exch,ExchType,ScripCode,Name,Expiry,ScripType,StrikeRate,FullName,TickSize,LotSize,QtyLimit,Multiplier,SymbolRoot,BOCOAllowed,ISIN,ScripData,Series";
 const segRow = (e: string, t: string, code: number, sym: string, exp: string, type = "XX") => `${e},${t},${code},${sym} ${exp.slice(8)} X ${exp.slice(0, 4)},${exp},${type},0,x,1,1,1,1,${sym},Y,,x,XX`;
 const SEG_CSV = [SEG_HEAD,
   segRow("M", "D", 1, "NATURALGAS", "2026-12-28"), segRow("M", "D", 2, "NATURALGAS", "2027-01-25"),
   segRow("M", "D", 3, "GOLDM", "2027-01-05"), segRow("M", "D", 4, "GOLD", "2027-02-05"), segRow("M", "D", 5, "GOLD", "2027-02-05", "CE"),
-  segRow("N", "U", 6, "USDINR", "2026-12-29"), segRow("N", "U", 7, "USDINR", "2027-01-01"), segRow("N", "U", 8, "USDINR", "2027-01-27"), segRow("N", "U", 9, "USDINR", "2027-02-24"),
+  segRow("N", "U", 6, "USDINR", "2026-12-29"), segRow("N", "U", 7, "USDINR", "2027-01-01"), segRow("N", "U", 8, "USDINR", "2027-01-27"), segRow("N", "U", 10, "USDINR", "2027-01-29"), segRow("N", "U", 9, "USDINR", "2027-02-24"),
 ].join("\n");
 
 test("segments: picks the next liquid contract and rolls before expiry", () => {
   const rows = parseScripMaster(SEG_CSV);
   const pick = (iso: string) => Object.fromEntries(selectSegmentContracts(rows, Date.parse(iso)).map((c) => [c.symbol, c.scrip.code]));
   assert.deepEqual(pick("2026-12-28T06:00:00Z"), { GOLD: 4, GOLDM: 3, NATURALGAS: 2, USDINR: 6 }); // not the expiring gas, the option or the weekly; mini gold is its own contract
-  assert.equal(pick("2026-12-29T06:00:00Z").USDINR, 8); // expiry day: next month's contract, not the weekly
+  assert.equal(pick("2026-12-29T06:00:00Z").USDINR, 8); // expiry day: next month's contract, not a weekly, even one that expires after it
+  assert.deepEqual(["2026-12", "2027-01", "2027-02", "2027-03"].map(currencyMonthEnd), ["2026-12-29", "2027-01-27", "2027-02-24", "2027-03-29"]);
 });
 
 test("segments: snapshots skip untraded contracts and closed markets", () => {

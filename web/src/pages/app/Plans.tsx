@@ -13,7 +13,9 @@ type Cell = boolean | string;
 const ROWS: [string, Cell, Cell, Cell][] = [
   ["Every call, with entry, stop and targets", true, true, true],
   ["Evidence for each call, and why others have none", true, true, true],
-  ["Opportunities from the nightly scan", "5 stocks", "Every stock", "Every stock"],
+  ["AI Analysts", "Basic", "Basic and Intermediate", "All three"],
+  ["Chart tools", "Basic", "Basic and Intermediate", "All of them"],
+  ["Opportunities from the nightly scan", "5 stocks", "5 stocks", "Every stock"],
   ["Position sizer", true, true, true],
   ["Public ledger and chain check", true, true, true],
   ["Alerts", "5", "100", "500"],
@@ -105,13 +107,14 @@ export default function Plans() {
       </section>
 
       <section className="faq" aria-label="Questions">
-        <Q q="What happens when the free trial ends?">You go back to Free. No card is taken, so nothing can be charged. Your watchlist, holdings and results stay in your account.</Q>
-        <Q q="What if I pay before my days run out?">On the same plan, the new 30 days are added to what's left. Moving from Pro to Elite, the unused value of the days you paid for is turned into extra Elite days.</Q>
+        <Q q="What happens when the free trial ends?">You go back to Basic. No card is taken, so nothing can be charged. Your watchlist, holdings and results stay in your account.</Q>
+        <Q q="What if I pay before my days run out?">On the same plan, the new 30 days are added to what's left. Moving from Intermediate to Pro, the unused value of the days you paid for is turned into extra Pro days.</Q>
+        <Q q="My UPI app declined the payment. Why?">Each UPI app runs its own safety checks and can stop a payment another app allows. Nothing is charged when that happens. Try another UPI app or a card. If money left your account, <Link className="u-link" to="/app/support">tell support</Link>.</Q>
         <Q q="How good are the calls?">
           The record is still short, and too small to judge. Every closed call, win or loss, is on the <Link className="u-link" to="/app/proof">Proof page</Link>, free to check. Read it before you pay.
         </Q>
         <Q q="Will a paid plan make me money?">Nobody can promise that. A plan gets you told sooner and lets you see more of the reasoning. Any call can lose money.</Q>
-        <Q q="Which markets are covered?">Calls cover four NSE indices and 49 heavily traded NSE stocks. The Opportunities scan reads every NSE share each evening. Commodity and currency prices and trends are shown, without calls.</Q>
+        <Q q="Which markets are covered?">Calls cover four NSE indices and 49 heavily traded NSE stocks. The AI Analysts read every NSE share each evening. Commodity and currency prices and trends are shown, without calls.</Q>
       </section>
     </div>
   );
@@ -131,7 +134,7 @@ function Current() {
   if (!p || p.id === "free") return null;
   return (
     <p className="plansp__cur" role="status">
-      <b>{p.trial?.active ? "You're trying Pro." : `You're on ${p.name}.`}</b>{" "}
+      <b>{p.trial?.active ? "You're trying Intermediate." : `You're on ${p.name}.`}</b>{" "}
       {p.expiresAt ? `It runs until ${fmtDate(p.expiresAt)} (${daysLeft(p.expiresAt) <= 1 ? "last day" : `${daysLeft(p.expiresAt)} days left`}).` : "It has no end date."}
     </p>
   );
@@ -158,7 +161,7 @@ function PaymentStatus({ state, onDone }: { state: Return; onDone: () => void })
   }, [state]);
   return (
     <div className="plansp__cur" role="status">
-      {state === "cancelled" ? "The payment was cancelled. Nothing was charged." : state === "failed" ? "The payment didn't go through and your plan hasn't changed. You can try again below." : phase === "wait" ? "Checking your payment…" : phase === "ok" ? "Payment received. Your plan is active." : (
+      {state === "cancelled" ? "The payment was cancelled. Nothing was charged. If your payment app stopped it, try another UPI app or a card." : state === "failed" ? "The payment didn't go through and your plan hasn't changed. UPI apps run their own safety checks, so if one declines it, try another app or a card." : phase === "wait" ? "Checking your payment…" : phase === "ok" ? "Payment received. Your plan is active." : (
         <>
           Your payment hasn't reached us yet. If money left your account and the plan hasn't changed in 15 minutes, <Link className="u-link" to="/app/support">tell support</Link>.
         </>

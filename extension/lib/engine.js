@@ -101,30 +101,24 @@ export function apiOrigin(webUrl) {
 // ------------------------------------------------- Freshness & honesty --
 
 export const FRESHNESS_TEXT = {
-  realtime: "REAL-TIME",
+  realtime: "LIVE PRICE",
   "delayed-15m": "DELAYED 15M",
-  eod: "END OF DAY",
+  eod: "LAST CLOSE",
 };
-export const FRESHNESS_SHORT = { realtime: "RT", "delayed-15m": "15M", eod: "EOD" };
+export const FRESHNESS_SHORT = { realtime: "LIVE", "delayed-15m": "15M", eod: "CLOSE" };
 export const FRESHNESS_HELP = {
-  realtime: "The latest price from Tudumm's live feed. Refreshed here every minute.",
+  realtime: "The latest price from Tudumm's live feed. Refreshed here every few seconds.",
   "delayed-15m": "Quotes are delayed by about 15 minutes.",
   eod: "End-of-day data, published after the session closes.",
 };
-const SOURCE_TEXT = {
-  "nse-archives": "NSE",
-  "5paisa": "5PAISA",
-};
-export const ENGINE_TAG = "ENGINE V0 · UNCALIBRATED";
+export const ENGINE_TAG = "SCORE, NOT A CHANCE";
 export const ENGINE_HELP =
-  "New calls are published by a research analyst. A call that names no analyst came from engine v0: fixed rules over price, flow, derivatives, fundamentals and context. Its confidence is a rule score that hasn't been calibrated against outcomes yet, so 70% doesn't mean 7 in 10 calls work out. Read it as a ranking.";
+  "New calls are published by a research analyst. A call that names no analyst came from Tudumm's fixed rules. Confidence is a score for comparing calls: 70% doesn't mean 7 in 10 calls work out.";
 
-/** "REAL-TIME · 5PAISA", or null when the API didn't say. */
+/** "LIVE PRICE", or null when the API didn't say. */
 export function freshnessText(inst) {
   if (!inst || !inst.freshness) return null;
-  const f = FRESHNESS_TEXT[inst.freshness] || String(inst.freshness).toUpperCase().slice(0, 16);
-  const src = SOURCE_TEXT[inst.source] || (inst.source ? String(inst.source).toUpperCase().slice(0, 16) : "");
-  return src ? `${f} · ${src}` : f;
+  return FRESHNESS_TEXT[inst.freshness] || String(inst.freshness).toUpperCase().slice(0, 16);
 }
 
 /** "as of 14:32" today, "as of 7 Nov" otherwise. */
@@ -370,6 +364,16 @@ export function createEngine(universe, options = {}) {
       if (!inst) continue;
       if (fin(fresh.prevClose) != null) inst.prevClose = fresh.prevClose;
       if (fin(fresh.changePct) != null) inst.changePct = fresh.changePct;
+      if (!(fin(fresh.price) && fresh.price > 0)) {
+        // Tudumm has no current price: take the old one off the screen.
+        const q = liveQ.get(fresh.symbol);
+        if (q.price != null) n++;
+        q.price = null;
+        q.prev = null;
+        inst.price = null;
+        inst.stale = !!fresh.stale;
+        continue;
+      }
       const at = Date.parse(fresh.asOf);
       if (Number.isFinite(at)) {
         if (setQuote(fresh.symbol, { price: fresh.price, at, source: fresh.source || null })) n++;
@@ -507,7 +511,7 @@ export function createEngine(universe, options = {}) {
     const prevPrice = q.prev ?? price;
     const g = geometry(inst.signal);
     const pc = fin(inst.prevClose) && inst.prevClose > 0 ? inst.prevClose : null;
-    const changePct = price != null && pc ? (price - pc) / pc : fin(inst.changePct) != null ? inst.changePct / 100 : null;
+    const changePct = price != null && pc ? (price - pc) / pc : price != null && fin(inst.changePct) != null ? inst.changePct / 100 : null;
     return {
       symbol,
       tick: q.tick,
@@ -602,7 +606,7 @@ export function createEngine(universe, options = {}) {
       regime: sig.regime,
       issuedText: issuedText(symbol, t, at),
       price: q.price,
-      priceText: formatPrice(inst, q.price),
+      priceText: q.price == null ? "Updating…" : formatPrice(inst, q.price),
       tickDir: q.dir,
       changePct: q.changePct,
       changeText: formatPct(q.changePct),

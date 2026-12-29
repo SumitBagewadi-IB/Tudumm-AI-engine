@@ -139,11 +139,11 @@ export async function publishAnalystCall(db: MarketDb, input: PublishInput): Pro
   const qr = q?.[0];
   const price = qr ? Number(qr.price) : 0;
   if (!qr || !(price > 0)) throw new CallError("no_price", `There's no price for ${i.symbol} yet, so the call can't be tracked.`, "symbol", 409);
-  if (nowSec - Date.parse(String(qr.as_of)) / 1000 > i.staleAfterSec) throw new CallError("stale_price", `The last ${i.symbol} price is from ${String(qr.as_of)}. Publish once the feed is fresh.`, "symbol", 409);
+  if (nowSec - Date.parse(String(qr.as_of)) / 1000 > i.staleAfterSec) throw new CallError("stale_price", `The last ${i.symbol} price is from ${new Date(String(qr.as_of)).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}. Publish once new prices arrive.`, "symbol", 409);
 
   // in session the call may be "filled" at once, so the price must be one people can actually get
   const old = indiaQuoteProblem({ as_of: String(qr.as_of), source: String(qr.source) }, now.getTime());
-  if (old) throw new CallError("stale_price", `Live ${i.symbol} prices aren't current (${old.reason}). Publish once the feed is back.`, "symbol", 409);
+  if (old) throw new CallError("stale_price", `Live ${i.symbol} prices aren't current (${old.reason}). Publish once live prices are back.`, "symbol", 409);
 
   const decimals = price < 1 ? Math.max(i.decimals, 4) : i.decimals;
   const c = checkLevels(input.call, decimals, price);

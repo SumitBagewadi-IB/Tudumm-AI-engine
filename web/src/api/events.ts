@@ -36,6 +36,9 @@ export const EVENT_NAMES = [
   "filter_change",
   "share",
   "share_open",
+  "extension_download",
+  "analysts_view",
+  "chart_tool",
 ] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
 const ALLOWED = new Set<string>(EVENT_NAMES);

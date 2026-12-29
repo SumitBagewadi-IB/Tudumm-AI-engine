@@ -46,9 +46,9 @@ export default function Users() {
             <span className="eyebrow">Plan</span>
             <select className="select" value={plan} onChange={(e) => set("plan", e.target.value)}>
               <option value="">Any</option>
-              <option value="free">Free</option>
-              <option value="pro">Pro</option>
-              <option value="elite">Elite</option>
+              <option value="free">Basic</option>
+              <option value="pro">Intermediate</option>
+              <option value="elite">Pro</option>
             </select>
           </label>
           <label className="adm-sel">

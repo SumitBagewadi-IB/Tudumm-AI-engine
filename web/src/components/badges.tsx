@@ -5,6 +5,7 @@ import { useData } from "./DataProvider";
 import { useNetState, ping } from "../api/client";
 import { useEffect, useState } from "react";
 import { useNow } from "../engine/live";
+import { nseSession } from "../engine/sessions";
 
 /* ---------------- freshness ---------------- */
 export interface FreshInfo {
@@ -31,31 +32,36 @@ export function freshness(inst: Instrument): FreshInfo | null {
   let tone: FreshInfo["tone"];
   switch (inst.freshness) {
     case "realtime":
-      label = "REAL-TIME";
-      short = "RT";
+      label = "LIVE PRICE";
+      short = "LIVE";
       tone = "rt";
       break;
     case "eod":
-      label = "END OF DAY";
-      short = "EOD";
+      label = "LAST CLOSE";
+      short = "CLOSE";
       tone = "eod";
       break;
     default:
       label = "LIVE";
-      short = "SRC";
+      short = "LIVE";
       tone = "delayed";
   }
   // an old price must never carry a "real-time" label
   if (inst.stale) {
-    label = `OLD PRICE${inst.asOf ? ` · ${fmtAsOf(inst.asOf)}` : ""}`;
-    short = "OLD";
+    const open = nseSession().state === "open";
+    label = open ? "UPDATING" : `LAST PRICE${inst.asOf ? ` · ${fmtAsOf(inst.asOf, { date: true })}` : ""}`;
+    short = open ? "WAIT" : "LAST";
     tone = "old";
+  } else if (inst.freshness === "realtime" && nseSession().state !== "open") {
+    label = "LAST CLOSE"; // the market is shut, so nothing is live
+    short = "CLOSE";
+    tone = "eod";
   }
   const asOf = inst.asOf && !inst.stale ? ` · price as of ${fmtAsOf(inst.asOf, { date: inst.freshness === "eod" })}` : "";
   return { label, short, tone, title: `${label}${asOf}` };
 }
 
-/** Full freshness badge, e.g. `REAL-TIME`. */
+/** Full freshness badge, e.g. `LIVE PRICE`. */
 export function FreshnessBadge({ inst, compact = false }: { inst: Instrument; compact?: boolean }) {
   const f = freshness(inst);
   if (!f) return null;
@@ -82,7 +88,7 @@ export function EngineTag(_props: { className?: string }) {
 /* ---------------- disclaimer ---------------- */
 export const BETA_DISCLAIMER = "Tudumm is in beta. Signals are probabilistic and not investment advice. Trading involves risk of loss.";
 export const LIVE_DISCLAIMER =
-  "Calls are informational, not investment advice, and any call can lose money. Each price shows whether it is real-time or end of day.";
+  "Calls are informational, not investment advice, and any call can lose money. Each price shows whether it is live or the last close.";
 
 export function Disclaimer({ className = "" }: { className?: string }) {
   return <p className={`disclaimer ${className}`}>{LIVE_DISCLAIMER}</p>;
@@ -97,7 +103,7 @@ export function DataBanner() {
         <RefreshCw size={15} aria-hidden="true" />
         <p>
           <b>Live prices are lagging.</b>{" "}
-          <span className="t2">The last refresh failed; showing data from {d.lastPollAt ? fmtAsOf(new Date(d.lastPollAt).toISOString()) : "earlier"}. Retrying automatically.{d.reason ? ` ${d.reason}` : ""}</span>
+          <span className="t2">Prices are hidden until they're current again. Retrying automatically.{d.reason ? ` ${d.reason}` : ""}</span>
         </p>
         <button type="button" className="btn btn--sm" onClick={d.retry}>
           <RefreshCw size={13} aria-hidden="true" /> Retry now
@@ -129,7 +135,7 @@ export function LiveUnavailable({ compact = false }: { compact?: boolean }) {
       <AlertTriangle size={compact ? 16 : 20} aria-hidden="true" />
       <p className="live-na__title">Live data temporarily unavailable — retrying</p>
       {d.reason && <p className="live-na__why">{d.reason}</p>}
-      {!compact && <p className="live-na__fine">Tudumm never fills gaps with made-up or cached numbers. Prices and calls appear here as soon as the market API answers.</p>}
+      {!compact && <p className="live-na__fine">Tudumm never fills gaps with made-up or cached numbers. Prices and calls appear here as soon as they arrive.</p>}
       <p className="live-na__meta mono">
         {secs !== null ? `next attempt in ${secs}s` : "retrying"}
         {d.unavailable.length ? ` · ${d.unavailable.length} instruments waiting on their source` : ""}

@@ -84,7 +84,7 @@ test("Indian 15-minute candles serve stored 5paisa bars without daily-price fall
   assert.equal(payload.source, "5paisa");
   assert.equal(payload.tf, "15m");
   assert.equal(payload.bars.length, 1);
-  assert.match(payload.note, /current bar is still forming/);
+  assert.match(payload.note, /latest one is still forming/);
 });
 
 test("Indian 15-minute candles are unavailable rather than mislabeled when only EOD data exists", async () => {
@@ -95,7 +95,7 @@ test("Indian 15-minute candles are unavailable rather than mislabeled when only 
   const payload = await response.json();
   assert.equal(payload.source, "nse-archives");
   assert.deepEqual(payload.bars, []);
-  assert.match(payload.note, /no alternate source is presented as intraday data/);
+  assert.match(payload.note, /while live prices are coming in/);
 });
 
 after(() => {

@@ -14,7 +14,7 @@ import { useProfile } from "../engine/profile";
 import { toast } from "./ui";
 
 export type PaidPlan = "pro" | "elite";
-const NAME: Record<PlanDef["id"], string> = { free: "Free", pro: "Pro", elite: "Elite" };
+const NAME: Record<PlanDef["id"], string> = { free: "Basic", pro: "Intermediate", elite: "Pro" };
 const RANK: Record<PlanDef["id"], number> = { free: 0, pro: 1, elite: 2 };
 export const fmtInr = (paise: number): string => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 export const daysLeft = (iso: string, now = Date.now()): number => Math.max(0, Math.ceil((Date.parse(iso) - now) / 86_400_000));
@@ -61,7 +61,7 @@ async function act(plan: PaidPlan, from: string): Promise<void> {
     track("trial_start", { plan, from });
     clearCache("me:rooms");
     await refreshMe();
-    toast("Pro is on for 7 days. It ends by itself; nothing is charged.");
+    toast("Intermediate is on for 7 days. It ends by itself; nothing is charged.");
   } else if (what === "pay") {
     const b = await billingApi.get();
     const provider = b.providers[0];
@@ -123,7 +123,7 @@ export function PlanButton({ plan, from, className = "", onDone }: { plan: PaidP
   const renew = s.me?.plan.id === plan;
   const what = actionFor(plan);
   const label = {
-    trial: "Try Pro free for 7 days",
+    trial: "Try Intermediate free for 7 days",
     pay: `${renew ? "Add 30 days" : `Get ${NAME[plan]}`} for ${price}`,
     ask: renew ? "Tell me when I can renew" : `Tell me when ${NAME[plan]} opens`,
     asked: "We'll tell you when it opens",
@@ -140,7 +140,7 @@ export function PlanButton({ plan, from, className = "", onDone }: { plan: PaidP
       if (!(c.emailDelivery || c.devCodes || c.googleSignIn)) return setErr("Sign-in isn't available right now. Try again in a minute.");
       store.set(INTENT, `${plan}|${from}|${Date.now()}`);
       if (!pathname.startsWith("/app")) navigate(`/app/plans?plan=${plan}`);
-      openSignIn(what === "trial" ? "Sign in to start your free Pro trial. No card needed." : `Sign in to continue with ${NAME[plan]}.`);
+      openSignIn(what === "trial" ? "Sign in to start your free Intermediate trial. No card needed." : `Sign in to continue with ${NAME[plan]}.`);
       onDone?.();
       return;
     }
@@ -192,7 +192,7 @@ function PlanTerms({ plan }: { plan: PaidPlan }) {
   const p = usePlans().find((x) => x.id === plan);
   return (
     <p className="t2">
-      Part of {plan === "pro" ? "Pro and Elite" : "Elite"}. {fmtInr(p?.priceInrPaise ?? 0)} for 30 days, no auto-renewal.{" "}
+      Part of {plan === "pro" ? "Intermediate and Pro" : "Pro"}. {fmtInr(p?.priceInrPaise ?? 0)} for 30 days, no auto-renewal.{" "}
       <Link className="u-link" to={`/app/plans?plan=${plan}`} onClick={closeUpgrade}>
         Compare plans
       </Link>
@@ -286,7 +286,7 @@ function Features({ items }: { items: string[] }) {
 const LEAD: Record<PlanDef["id"], string> = {
   free: "See every call and check the record.",
   pro: "Know the moment a call changes.",
-  elite: "Trade calls and long-term holdings, together.",
+  elite: "Every stock we find, and long-term ideas.",
 };
 
 export function PlanCards({ from, picked, facts }: { from: string; picked?: string | null; facts?: Partial<Record<PlanDef["id"], string>> }) {
@@ -333,7 +333,7 @@ export function PlanChip() {
   if (!p.trial?.active && d > 5) return null;
   return (
     <Link to={`/app/plans?plan=${p.id}`} className="planchip">
-      {p.trial?.active ? "Pro trial" : p.name}
+      {p.trial?.active ? "Intermediate trial" : p.name}
       <span className="mono">{d <= 1 ? "last day" : `${d} days left`}</span>
     </Link>
   );

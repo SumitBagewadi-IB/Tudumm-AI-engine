@@ -10,8 +10,8 @@ const FLAG_INFO: Record<string, { what: string; risky?: string }> = {
   signups: { what: "New accounts can be created. Existing users can always sign in.", risky: "Turning this off stops every new sign-up immediately." },
   live_data: { what: "The web app and extension use real market data. Off = no market data is shown (an explicit “Live data unavailable” state).", risky: "Turning this off hides every price and signal for every user." },
   extension_linking: { what: "The Chrome extension can link to an account (device-code flow)." },
-  pro_trial: { what: "New Free accounts can try Pro for 7 days, once, without a card." },
-  payments_open: { what: "People can pay for Pro and Elite. Needs a payment provider's keys.", risky: "Turn this on only after the provider has approved the business and tudumm.in. Until then the payment page fails for customers." },
+  pro_trial: { what: "New Basic accounts can try Intermediate for 7 days, once, without a card." },
+  payments_open: { what: "People can pay for Intermediate and Pro. Needs a payment provider's keys.", risky: "Turn this on only after the provider has approved the business and tudumm.in. Until then the payment page fails for customers." },
   require_signal_approval: { what: "New engine signals are held until an admin releases them (Engine page)." },
 };
 

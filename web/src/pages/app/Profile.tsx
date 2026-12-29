@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Check, Copy, RotateCcw, X } from "lucide-react";
+import { Check, RotateCcw, X } from "lucide-react";
 import { toast } from "../../components/ui";
 import { useDocumentTitle } from "../../components/hooks";
 import { getInstrument } from "../../engine/universe";
@@ -29,7 +29,6 @@ export default function Profile() {
   useEffect(() => setCapital(String(profile.capital)), [profile.capital]);
   const cap = Number(capital.replace(/[^0-9.]/g, ""));
   const capOk = Number.isFinite(cap) && cap > 0;
-  const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:5180";
 
   const saved = (what: string) => toast(`${what} saved`);
 
@@ -166,28 +165,9 @@ export default function Profile() {
             <span className="eyebrow">Chrome extension</span>
           </header>
           <div className="panel__body prof__ext">
-            <p>
-              The extension’s <b>Open terminal</b> button opens <code className="mono">{"{web URL}"}/app/i/{"{SYMBOL}"}</code>. Set the web URL in
-              the extension’s Options page; it defaults to <code className="mono">http://localhost:5180</code>.
-            </p>
-            <div className="prof__origin">
-              <span className="t3">This terminal is running at</span>
-              <code className="mono">{origin}</code>
-              <button
-                type="button"
-                className="btn btn--sm"
-                onClick={() =>
-                  navigator.clipboard?.writeText(origin).then(
-                    () => toast("Web URL copied"),
-                    () => toast("Copy blocked by the browser"),
-                  ) ?? toast("Copy isn’t available here")
-                }
-              >
-                <Copy size={13} aria-hidden="true" /> Copy
-              </button>
-            </div>
+            <p>See Tudumm’s call on the chart sites you already use. It needs Chrome on a computer.</p>
             <p className="t3">
-              Install steps are on the <Link className="u-link" to="/#extension">home page</Link>.
+              How to add it is on the <Link className="u-link" to="/#extension">home page</Link>.
             </p>
           </div>
         </section>

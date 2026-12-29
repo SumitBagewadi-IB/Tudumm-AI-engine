@@ -16,6 +16,7 @@ import {
   Pager,
   Pill,
   PlanPill,
+  planName,
   Refreshed,
   Section,
   Tabs,
@@ -137,8 +138,8 @@ export default function UserDetail() {
                     <Row k="Last seen" v={`${ago(u.lastSeenAt, now)}${u.lastSeenAt ? ` · ${dateTimeShort(u.lastSeenAt)}` : ""}`} />
                     <Row k="Country" v={u.country ?? "—"} />
                     <Row k="Marketing" v={u.marketingOptIn ? "opted in" : "not opted in"} />
-                    <Row k="Plan (effective)" v={u.plan} />
-                    <Row k="Plan (stored)" v={`${d.rawPlan.plan} · ${d.rawPlan.source}${d.rawPlan.expiresAt ? ` · until ${dateTime(d.rawPlan.expiresAt)}` : ""}`} />
+                    <Row k="Plan (effective)" v={planName(u.plan)} />
+                    <Row k="Plan (stored)" v={`${planName(d.rawPlan.plan)} · ${d.rawPlan.source}${d.rawPlan.expiresAt ? ` · until ${dateTime(d.rawPlan.expiresAt)}` : ""}`} />
                   </dl>
                 </Section>
 
@@ -241,7 +242,7 @@ export default function UserDetail() {
             <ConfirmDialog
               open={action === "plan"}
               title="Grant a plan"
-              confirmLabel={plan === "free" ? "Move to Free" : `Grant ${plan === "pro" ? "Pro" : "Elite"}`}
+              confirmLabel={plan === "free" ? "Move to Basic" : `Grant ${plan === "pro" ? "Intermediate" : "Pro"}`}
               reason={{ required: true, placeholder: "e.g. UAT tester, founder comp until launch" }}
               onConfirm={confirm}
               onClose={() => setAction(null)}
@@ -250,16 +251,16 @@ export default function UserDetail() {
               canConfirm={!(plan !== "free" && expiry && !endOfLocalDayIso(expiry))}
             >
               <p className="t2">
-                Currently <b>{u.plan}</b>
+                Currently <b>{planName(u.plan)}</b>
                 {u.planExpiresAt ? ` until ${dateTime(u.planExpiresAt)}` : ""} ({u.planSource}). Billing isn't involved; this is an admin grant.
               </p>
               <div className="adm-form2">
                 <label className="field">
                   <span>Plan</span>
                   <select className="select" value={plan} onChange={(e) => setPlan(e.target.value as PlanId)}>
-                    <option value="free">Free</option>
-                    <option value="pro">Pro</option>
-                    <option value="elite">Elite</option>
+                    <option value="free">Basic</option>
+                    <option value="pro">Intermediate</option>
+                    <option value="elite">Pro</option>
                   </select>
                 </label>
                 <label className="field">
@@ -267,7 +268,7 @@ export default function UserDetail() {
                   <input className="input mono" type="date" value={expiry} min={todayLocalInput(1)} disabled={plan === "free"} onChange={(e) => setExpiry(e.target.value)} />
                 </label>
               </div>
-              <p className="t3">{plan === "free" ? "Free never expires." : expiry ? `Ends ${dateTime(endOfLocalDayIso(expiry))}, then the user falls back to Free.` : "No expiry: the grant lasts until changed."}</p>
+              <p className="t3">{plan === "free" ? "Basic never expires." : expiry ? `Ends ${dateTime(endOfLocalDayIso(expiry))}, then the user falls back to Basic.` : "No expiry: the grant lasts until changed."}</p>
             </ConfirmDialog>
 
             <ConfirmDialog
@@ -550,7 +551,7 @@ function Payments({ d }: { d: Detail }) {
               <td className="r mono">
                 {typeof p.amount_minor === "number" ? (p.amount_minor / 100).toFixed(2) : "—"} {String(p.currency ?? "")}
               </td>
-              <td>{String(p.plan ?? "—")}</td>
+              <td>{planName(p.plan)}</td>
               <td>{String(p.status ?? "—")}</td>
               <td className="mono t2">{dateTimeShort(typeof p.created_at === "string" ? p.created_at : null)}</td>
             </tr>

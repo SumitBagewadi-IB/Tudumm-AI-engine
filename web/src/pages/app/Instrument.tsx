@@ -11,18 +11,15 @@ import type { Instrument as Inst, LayerId, TradeSignal } from "../../engine/type
 import { isTrade } from "../../engine/types";
 import { useLiveStatus, useTick } from "../../engine/live";
 import { trackingStore, toggleIn, useProfile, useStore, watchlistStore, type Persona } from "../../engine/profile";
-import { fmtMoney, fmtPrice, fmtR, fmtSignedPct, MINUS } from "../../engine/format";
+import { fmtMoney, fmtPrice, fmtR, fmtSignedPct, MINUS, arrow, upDown } from "../../engine/format";
 import { layerTone } from "../../engine/evidence";
 import { useDataset } from "../../engine/universe";
-import { intradayStats } from "../../engine/intraday";
 import { useData } from "../../components/DataProvider";
-import { EngineTag, FreshnessBadge, LiveUnavailable, NAState, SourceLine, fmtAsOf } from "../../components/badges";
-import { verdict } from "../../engine/readiness";
+import { EngineTag, FreshnessBadge, LiveUnavailable, NAState, SourceLine } from "../../components/badges";
+import { closeness, verdict } from "../../engine/readiness";
 import { VerdictTag, WhatItNeeds } from "../../components/Readiness";
 import { AlertsPanel } from "../../components/AlertsPanel";
-import { LiveChart, TF_SECONDS } from "../../components/LiveChart";
-import { marketApi, type CandlesRes } from "../../api/market";
-import { useApi } from "../../api/useApi";
+import { ChartPanel } from "../../components/ChartPanel";
 import { ShareButton } from "../../components/share";
 import { instrumentItem } from "../../components/shareItems";
 import { track } from "../../api/events";
@@ -40,7 +37,8 @@ export default function Instrument() {
     const u = data.unavailable.find((x) => x.symbol === symbol?.toUpperCase());
     return (
       <div className="inst-na">
-        <NAState title={u ? `No live data for ${u.symbol} yet` : `“${symbol}” isn’t in Tudumm’s live universe.`} reason={u ? u.reason : "Use search (⌘K / Ctrl K) to find a covered instrument by symbol, name or alias."}>
+        <h1 className="visually-hidden">{symbol?.toUpperCase()}</h1>
+        <NAState title={u ? `No live data for ${u.symbol} yet` : `“${symbol}” isn’t covered by Tudumm`} reason={u ? u.reason : "Check the spelling, or search by company name."}>
           <div className="inst-na__act">
             <Link to="/app/segments" className="btn btn--sm">
               Browse all instruments
@@ -102,11 +100,15 @@ function InstrumentView({ inst }: { inst: Inst }) {
         </div>
         <div className="ihead__px">
           <LivePrice inst={inst} className="ihead__live" />
-          {inst.live && <SourceLine source={inst.source} asOf={t.at ? new Date(t.at).toISOString() : inst.asOf} extra={inst.freshness === "realtime" && !inst.stale ? "live" : undefined} />}
-          <p className={`ihead__chg mono ${chg >= 0 ? "c-long" : "c-short"}`}>
-            <span aria-hidden="true">{chg >= 0 ? "▲" : "▼"}</span> {chg >= 0 ? "+" : MINUS}
-            {fmtPrice(inst, Math.abs(chg), { currency: false })} ({fmtSignedPct((chg / inst.prevClose) * 100)})
-            <span className="t3"> vs prev close {fmtPrice(inst, inst.prevClose, { currency: false })}</span>
+          {inst.live && Number.isFinite(t.price) && <SourceLine source={inst.source} asOf={t.at ? new Date(t.at).toISOString() : inst.asOf} extra={inst.freshness === "realtime" && !inst.stale ? "live" : undefined} />}
+          <p className={`ihead__chg mono ${upDown(chg)}`}>
+            {Number.isFinite(chg) && (
+              <>
+                <span aria-hidden="true">{arrow(chg)}</span> {chg >= 0 ? "+" : MINUS}
+                {fmtPrice(inst, Math.abs(chg), { currency: false })} ({fmtSignedPct((chg / inst.prevClose) * 100)}){" "}
+              </>
+            )}
+            <span className="t3">{Number.isFinite(chg) ? "vs prev close" : "Prev close"} {fmtPrice(inst, inst.prevClose, { currency: false })}</span>
           </p>
         </div>
         <div className="ihead__act">
@@ -134,7 +136,7 @@ function InstrumentView({ inst }: { inst: Inst }) {
 
       <div className="inst__cols">
         <div className="inst__left">
-        <LiveChartPanel inst={inst} status={status} />
+        <ChartPanel inst={inst} status={status} />
         <section className="panel evidence o-3" aria-label="Evidence by layer">
           <div className="etabs" role="tablist" aria-label="Five layers">
             {LAYER_ORDER.map((l) => {
@@ -328,10 +330,9 @@ function AnalystNote({ inst }: { inst: Inst }) {
     return best;
   }, [s]);
   const trade = isTrade(s);
-  const tf = (s as { timeframe?: string }).timeframe ?? "1D";
   const mind = s.live
     ? trade
-      ? `${weakest ? `${LAYER_LABEL[weakest.l]} is the weakest leg (${weakest.v > 0 ? "+" : ""}${weakest.v}). ` : ""}${s.analyst ? "The call closes at its stop, target 2 or expiry, and the analyst can close it early." : `Engine v0 re-scores on every completed ${tf} bar; a stop or the invalidation above closes the call, and an entry that never fills expires.`} Every outcome is written to the public ledger.`
+      ? `${weakest ? `${LAYER_LABEL[weakest.l]} is the weakest leg (${weakest.v > 0 ? "+" : ""}${weakest.v}). ` : ""}${s.analyst ? "The call closes at its stop, target 2 or expiry, and the analyst can close it early." : `The rules check again after every close; the stop or the condition above closes the call, and an entry that never fills expires.`} Every outcome is written to the public ledger.`
       : `${verdict(s)?.why ?? ""} A call needs a clear trend, recent moves that match it, at least three checks agreeing at the close, and an analyst's approval.`
     : trade
     ? `${weakest ? `${LAYER_LABEL[weakest.l]} is the weakest leg (${weakest.v > 0 ? "+" : ""}${weakest.v}); if it turns against the call, confidence falls below 55% and Tudumm stands aside. ` : ""}If the entry never fills, the call expires and is logged as expired on the ledger.`
@@ -373,7 +374,13 @@ function AnalystNote({ inst }: { inst: Inst }) {
 }
 
 function Related({ inst }: { inst: Inst }) {
-  const others = instruments.filter((i) => i.symbol !== inst.symbol);
+  // Same kind first (indices with indices), open calls ahead of the rest, then the closest to a call.
+  const others = instruments
+    .filter((i) => i.symbol !== inst.symbol)
+    .map((i) => ({ i, rank: (isTrade(i.signal) ? 20 : 0) + (i.assetClass === inst.assetClass ? 10 : 0) + closeness(i.signal) }))
+    .sort((a, b) => b.rank - a.rank)
+    .slice(0, 6)
+    .map((x) => x.i);
   return (
     <section className="panel related">
       <header className="panel__head">
@@ -421,135 +428,5 @@ function RelatedRow({ inst }: { inst: Inst }) {
         </span>
       </Link>
     </li>
-  );
-}
-
-/* ---------------- live chart panel ---------------- */
-function liveTimeframes(inst: Inst): string[] {
-  return inst.freshness === "realtime" ? ["15m", "1D", "1W"] : ["1D", "1W"];
-}
-
-function LiveChartPanel({ inst, status }: { inst: Inst; status: ReturnType<typeof useLiveStatus> }) {
-  const tfs = liveTimeframes(inst);
-  const s = inst.signal;
-  const sigTf = (s as { timeframe?: string }).timeframe;
-  const [tf, setTf] = useState<string>(sigTf && tfs.includes(sigTf) ? sigTf : tfs.includes("15m") ? "15m" : "1D");
-  const [showEma, setShowEma] = useState(true);
-  const [showVwap, setShowVwap] = useState(true);
-  const [showProfile, setShowProfile] = useState(false);
-  const realtime = inst.freshness === "realtime";
-  const intraday = realtime && tf === "15m";
-  const q = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:${tf}`, () => marketApi.candles(inst.symbol, tf, 400), {
-    refreshMs: realtime ? 60_000 : 300_000,
-    staleMs: 20_000,
-  });
-  const d = q.data;
-  const bars = d?.bars ?? [];
-  const effTf = (d as (CandlesRes & { requestedTf?: string; note?: string | null }) | undefined)?.tf ?? tf;
-  const note = (d as (CandlesRes & { note?: string | null }) | undefined)?.note ?? null;
-  const stats = useMemo(() => intradayStats(bars), [bars]);
-  return (
-    <section className="panel chart-panel o-1" aria-label="Price chart">
-      <div className="chart-panel__bar">
-        <div className="seg" role="group" aria-label="Timeframe">
-          {tfs.map((x) => (
-            <button key={x} type="button" aria-pressed={tf === x} onClick={() => setTf(x)}>
-              {x}
-            </button>
-          ))}
-        </div>
-        <button type="button" className="fchip" aria-pressed={showEma} onClick={() => setShowEma((v) => !v)}>
-          EMA 20 / 50
-        </button>
-        {intraday && (
-          <>
-            <button type="button" className="fchip" aria-pressed={showVwap} onClick={() => setShowVwap((v) => !v)}>
-              Session VWAP
-            </button>
-            <button type="button" className="fchip" aria-pressed={showProfile} onClick={() => setShowProfile((v) => !v)}>
-              Visible profile*
-            </button>
-          </>
-        )}
-        <div className="chart-legend mono" aria-hidden="true">
-          {showEma && (
-            <>
-              <span>
-                <i style={{ background: "#7FA7FF" }} /> EMA 20
-              </span>
-              <span>
-                <i style={{ background: "#C9A6FF" }} /> EMA 50
-              </span>
-            </>
-          )}
-          {isTrade(s) && status !== "sit_out" && (
-            <>
-              <span>
-                <i className="lg-zone" /> Entry zone
-              </span>
-              <span>
-                <i style={{ background: "var(--short)" }} /> SL
-              </span>
-              <span>
-                <i style={{ background: "var(--long)" }} /> T1 / T2
-              </span>
-            </>
-          )}
-        </div>
-      </div>
-      {intraday && (
-        <div className="chart-panel__stats mono" aria-label="Intraday analytics">
-          <span>ATR 14 {stats.atr === null ? "—" : fmtPrice(inst, stats.atr, { currency: false })}</span>
-          <span>Rel. vol {stats.relativeVolume === null ? "—" : `${stats.relativeVolume.toFixed(2)}× recent bars`}</span>
-          <span>
-            Opening range {stats.openingRange
-              ? `${fmtPrice(inst, stats.openingRange.low, { currency: false })}–${fmtPrice(inst, stats.openingRange.high, { currency: false })}`
-              : "building (first 30 min)"}
-          </span>
-          {showProfile && <span>*OHLCV-estimated profile; not order-book volume.</span>}
-        </div>
-      )}
-      {q.error && !d ? (
-        <div className="chart chart--na">
-          <NAState title="Chart data didn't load" reason="The candles endpoint didn't answer. The price above still updates.">
-            <button type="button" className="btn btn--sm" onClick={() => void q.reload()}>
-              Retry
-            </button>
-          </NAState>
-        </div>
-      ) : !d ? (
-        <div className="chart chart--loading" role="status">
-          <span className="mono t3">Loading {tf} bars…</span>
-        </div>
-      ) : bars.length === 0 ? (
-        <div className="chart chart--na">
-          <NAState title="No bars stored yet" reason={note ?? "The ingest job hasn't produced history for this instrument and timeframe yet."} />
-        </div>
-      ) : (
-        <LiveChart inst={inst} bars={bars} tfSec={TF_SECONDS[effTf] ?? 86400} tickable={realtime && effTf === tf} showEma={showEma} showVwap={showVwap} showProfile={showProfile} status={status} />
-      )}
-      <p className="chart-panel__foot">
-        {d ? (
-          <>
-            {bars.length} {effTf} bars · <SourceInline source={d.source} asOf={d.asOf} />
-            {realtime && effTf === tf ? " · last bar follows the live price" : ""}. {note ? `${note} ` : ""}
-          </>
-        ) : null}
-        Chart by{" "}
-        <a className="u-link" href="https://www.tradingview.com/" target="_blank" rel="noreferrer">
-          TradingView Lightweight Charts™
-        </a>
-        .
-      </p>
-    </section>
-  );
-}
-
-function SourceInline({ source, asOf }: { source?: string; asOf?: string }) {
-  void source; // vendors aren't shown to end users
-  return (
-    <span className="mono">
-      {asOf ? `as of ${fmtAsOf(asOf, { date: true })}` : "latest"}
-    </span>
   );
 }

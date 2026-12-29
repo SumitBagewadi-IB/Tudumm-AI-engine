@@ -48,7 +48,7 @@ Candidates are resolved against each instrument's `aliases` from the API. When t
 | `manifest.json` | MV3 manifest. Permissions are `storage`, `sidePanel` and `activeTab`. Content scripts run only on the seven sites |
 | `background.js` | Module service worker. It owns the market data and engine, answers the chip, stores per-tab detections in `chrome.storage.session`, and opens the side panel and terminal |
 | `lib/engine.js` | Alias resolution, URL/title detection, sizing, ledger stats and formatting |
-| `lib/datasource.js`, `lib/live.js` | Fetch, check and cache the universe; the 60 s refresh used by the popup and side panel |
+| `lib/datasource.js`, `lib/live.js` | Fetch, check and cache the universe; the 5 s refresh used by the popup and side panel |
 | `lib/account.js`, `lib/accountui.js` | Account linking and the synced watchlist |
 | `lib/protocol.js` | Chip ↔ background messages. Strict allowlist and schema validation |
 | `lib/ui.js`, `lib/ui.css` | SignalCard, TradeMap, ConfluenceMeter, pills, rows, layer bars, sizer. Shared by the popup, side panel and preview |
@@ -62,9 +62,9 @@ Candidates are resolved against each instrument's `aliases` from the API. When t
 
 ## Live data
 
-- One source: `GET {web app}/api/v1/market/universe`, cached for 60 s. Every price shows its source, whether it is real-time or end-of-day, and when it was last updated.
-- The popup and side panel refresh every 60 s while visible. Nothing is simulated.
-- If a refresh fails, data up to 5 minutes old stays on screen marked **stale**. After that the surfaces say the data is unavailable and retry.
+- One source: `GET {web app}/api/v1/market/universe`, cached for 5 s. Every price shows its source, whether it is real-time or end-of-day, and when it was last updated.
+- The popup and side panel refresh every 5 s while visible. Nothing is simulated.
+- An old price is never left on screen: in market hours a price that isn't current shows "Updating…", and if refreshes fail for 30 seconds every price is hidden until they work again.
 - Only instruments with market `IN` are shown. The ledger arrives as the full hash chain.
 
 ## Security

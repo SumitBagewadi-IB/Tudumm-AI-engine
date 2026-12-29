@@ -2,11 +2,12 @@
 import type { Candle } from "../engine/types";
 import { percentileRank, roundTo } from "../engine/util";
 import type { InstrumentDef } from "./types";
-import { naReasons } from "./instruments";
+import { naReasons, nseSessionOpen } from "./instruments";
 import type { MarketDb } from "./store";
 import { parseJson, readCandlesStmt, readSnapshotsStmt, stmt } from "./store";
 import type { ChainSnapshot, IndexFundSnapshot, VixHistorySnapshot } from "./snapshots";
 import { benchmarkTrend } from "./snapshots";
+import { isCurrent, readLive, withLiveBars } from "./live";
 
 async function snaps(db: MarketDb, keys: string[]) {
   const [rows] = await db.read([readSnapshotsStmt(keys)]);
@@ -25,11 +26,13 @@ export async function derivativesView(db: MarketDb, i: InstrumentDef) {
   }
   const s = (await snaps(db, [`deriv:${i.symbol}`])).get(`deriv:${i.symbol}`);
   if (!s || !s.json) {
-    return { available: false, kind: i.derivKind, symbol: i.symbol, reason: `No snapshot yet: waiting for the NSE end-of-day runner job.` };
+    return { available: false, kind: i.derivKind, symbol: i.symbol, reason: "No futures and options data yet. It arrives after the close." };
   }
   const c = s.json as ChainSnapshot;
   const ageSec = Math.max(0, Math.round((Date.now() - Date.parse(c.asOf)) / 1000));
   const live = c.source === "5paisa";
+  // old option prices are worse than none while the market is open
+  if (live && ageSec > 60 && nseSessionOpen(Date.now())) return { available: false, kind: i.derivKind, symbol: i.symbol, reason: "Live option prices are updating. They return in a moment." };
   return {
     available: true,
     kind: "option_chain",
@@ -62,7 +65,7 @@ export async function derivativesView(db: MarketDb, i: InstrumentDef) {
     asOf: c.asOf,
     source: c.source,
     freshness: live ? "realtime" : "eod",
-    stale: live && ageSec > 30,
+    stale: false,
     ageSec,
     proxyNote: i.proxyNote,
   };
@@ -75,7 +78,7 @@ export async function fundamentalsView(db: MarketDb, i: InstrumentDef) {
   const na = (reason: string) => ({ available: false, symbol: i.symbol, kind: "na", reason, metrics: [] as Metric[], asOf: null, source: null });
   if (i.assetClass === "index") {
     const s = (await snaps(db, [`fund:${i.symbol}`])).get(`fund:${i.symbol}`);
-    if (!s || !s.json) return na("No NSE index snapshot yet: waiting for the NSE end-of-day runner job.");
+    if (!s || !s.json) return na("No index figures yet. They arrive after the close.");
     const f = s.json as IndexFundSnapshot;
     const pctl = f.pe !== null && f.peHistory.length >= 60 ? percentileRank(f.peHistory.map((x) => x[1]), f.pe) : null;
     return {
@@ -102,6 +105,8 @@ type Item = { kind: "sentiment" | "macro"; label: string; value: number | string
 
 export async function contextView(db: MarketDb, i: InstrumentDef) {
   const items: Item[] = [];
+  const row = await readLive(db);
+  const live = isCurrent(row, Date.now()) ? row : null;
   let asOf: string | null = null;
   const touch = (a: string) => (asOf = !asOf || a > asOf ? a : asOf);
   const vix = async (quoteKey: string, histKey: string, label: string) => {
@@ -109,11 +114,14 @@ export async function contextView(db: MarketDb, i: InstrumentDef) {
     const q = qs.get(quoteKey);
     if (!q) return;
     const h = ss.get(histKey)?.json as VixHistorySnapshot | null;
-    const px = Number(q.price);
+    const now = Date.now();
+    const cur = live?.q[quoteKey];
+    if (!cur && nseSessionOpen(now) && now - Date.parse(String(q.as_of)) > 180_000) return; // an old level isn't today's mood
+    const px = cur ? cur.p : Number(q.price);
     const pctl = h && h.history.length >= 60 ? percentileRank(h.history.map((x) => x[1]), px) : null;
-    const chg = q.change_pct !== null ? Number(q.change_pct) : null;
+    const chg = cur ? cur.c : q.change_pct !== null ? Number(q.change_pct) : null;
     items.push({ kind: "sentiment", label, value: px, note: `${chg !== null ? `${chg >= 0 ? "+" : ""}${roundTo(chg, 1)}% on the day` : "level"}${pctl !== null ? ` · ${pctl}th percentile of the past year` : ""}` });
-    touch(String(q.as_of));
+    touch(cur ? new Date(cur.a * 1000).toISOString() : String(q.as_of));
   };
   await vix("INDIAVIX", "ctx:IN", "India VIX (NSE)");
   if (i.benchmark) {
@@ -125,7 +133,7 @@ export async function contextView(db: MarketDb, i: InstrumentDef) {
       items.push({ kind: "macro", label: `${i.benchmark} trend`, value: word, note: `${bt.aboveEma200 ? "Above" : "Below"} its 200-day EMA; 50-day EMA ${bt.ema50Rising ? "rising" : "falling"}.` });
     }
   }
-  if (!items.length) return { available: false, symbol: i.symbol, items, reason: naReasons(i).context ?? "No context data has been ingested for this instrument yet.", asOf: null };
+  if (!items.length) return { available: false, symbol: i.symbol, items, reason: naReasons(i).context ?? "No market-mood data for this one yet.", asOf: null };
   return { available: true, symbol: i.symbol, items, asOf, reason: null };
 }
 
@@ -137,11 +145,11 @@ export function depthView(i: InstrumentDef) {
 /* ---------------- candles ---------------- */
 export async function candlesView(db: MarketDb, i: InstrumentDef, tf: string, limit: number) {
   if (tf === "15m") {
-    const [rows, quote] = await db.read([
-      readCandlesStmt([i.symbol], "15m", limit),
-      stmt(`SELECT source, as_of FROM quotes WHERE symbol = ?`, i.symbol),
+    const [[rows, quote], live] = await Promise.all([
+      db.read([readCandlesStmt([i.symbol], "15m", limit), stmt(`SELECT source, as_of FROM quotes WHERE symbol = ?`, i.symbol)]),
+      readLive(db),
     ]);
-    const bars = (rows ?? []).map(rowBar);
+    const bars = withLiveBars((rows ?? []).map(rowBar), live?.q[i.symbol], live?.at, "15m").slice(-limit);
     const liveQuote = quote?.[0]?.source === "5paisa";
     return {
       symbol: i.symbol,
@@ -153,15 +161,18 @@ export async function candlesView(db: MarketDb, i: InstrumentDef, tf: string, li
       freshness: liveQuote ? "realtime" : i.freshness,
       asOf: liveQuote && quote?.[0]?.as_of ? String(quote[0].as_of) : null,
       note: !liveQuote
-        ? "15-minute candles require a current 5paisa quote/feed; no alternate source is presented as intraday data."
+        ? "15-minute candles appear while live prices are coming in."
         : bars.length
-          ? "15-minute OHLCV bars are aggregated from received 5paisa ticks; the current bar is still forming."
-          : "No intraday bars yet. 15-minute bars populate from the live 5paisa feed during NSE trading hours; historical intraday backfill is not available.",
+          ? "Each candle covers 15 minutes. The latest one is still forming."
+          : "No 15-minute candles yet. They build up during market hours.",
     };
   }
   const weekly = tf === "1W";
-  const [rows] = await db.read([readCandlesStmt([i.symbol], "1D", weekly ? Math.min(400, limit * 5) : limit)]);
+  const [[rows], live] = await Promise.all([db.read([readCandlesStmt([i.symbol], "1D", weekly ? Math.min(400, limit * 5) : limit)]), readLive(db)]);
   let bars = (rows ?? []).map(rowBar);
+  // today's bar from the live row, unless the stored one is from a later day
+  const lq = live?.q[i.symbol];
+  if (lq && (!bars.length || lq.a >= (bars[bars.length - 1]?.t ?? 0)) && nseSessionOpen(Date.now())) bars = withLiveBars(bars, lq, live?.at, "1D").slice(weekly ? 0 : -limit);
   let note: string | null = null;
   let served = "1D";
   if (weekly) {

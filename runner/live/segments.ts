@@ -78,8 +78,21 @@ export async function contractTrends(fp: Pick<FivePaisa, "historical">, contract
   return out;
 }
 
+/** NSE's monthly currency contracts expire two working days before the month's last one. A weekly contract
+ *  can expire after that, so "last in the month" isn't the same thing. Works for YYYY-MM. */
+export function currencyMonthEnd(ym: string): string {
+  const d = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0));
+  const weekday = () => d.getUTCDay() !== 0 && d.getUTCDay() !== 6;
+  while (!weekday()) d.setUTCDate(d.getUTCDate() - 1);
+  for (let n = 0; n < 2; ) {
+    d.setUTCDate(d.getUTCDate() - 1);
+    if (weekday()) n++;
+  }
+  return d.toISOString().slice(0, 10);
+}
+
 /** The contract to show: the nearest one that isn't about to expire. MCX trading moves to the next month a
- *  few days early; currency has weekly expiries too, but only each month's last one is widely traded. */
+ *  few days early; currency has weekly expiries too, but only the monthly one is widely traded. */
 export function selectSegmentContracts(rows: ScripRow[], nowMs: number): SegmentContract[] {
   const out: SegmentContract[] = [];
   for (const w of SEGMENT_WANTS) {
@@ -89,7 +102,10 @@ export function selectSegmentContracts(rows: ScripRow[], nowMs: number): Segment
       .filter((r) => r.exch === (mcx ? "M" : "N") && r.exchType === (mcx ? "D" : "U") && r.scripType === "XX" && new RegExp(`^${w.symbol} \\d`).test(r.names[0] ?? "") && /^\d{4}-\d{2}-\d{2}/.test(r.expiry))
       .map((r) => ({ code: r.code, expiry: r.expiry.slice(0, 10) }))
       .sort((a, b) => a.expiry.localeCompare(b.expiry));
-    if (!mcx) c = c.filter((x, i) => c[i + 1]?.expiry.slice(0, 7) !== x.expiry.slice(0, 7));
+    if (!mcx) {
+      c = c.filter((x) => x.expiry <= currencyMonthEnd(x.expiry.slice(0, 7)));
+      c = c.filter((x, i) => c[i + 1]?.expiry.slice(0, 7) !== x.expiry.slice(0, 7));
+    }
     const hit = c.find((x) => x.expiry >= first);
     if (hit) out.push({ ...w, expiry: hit.expiry, scrip: { exch: mcx ? "M" : "N", exchType: mcx ? "D" : "U", code: hit.code } });
   }

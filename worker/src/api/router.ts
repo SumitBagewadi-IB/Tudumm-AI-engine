@@ -24,6 +24,7 @@ import { adminSupportRoutes } from "../admin/support";
 import { adminUserRoutes } from "../admin/users";
 import { brokerRoutes } from "../broker/routes";
 import { alertRoutes } from "./alerts";
+import { analystPageRoutes } from "./analysts";
 import { authRoutes } from "./auth";
 import { billingRoutes } from "./billing";
 import { configRoutes } from "./config";
@@ -67,6 +68,7 @@ const ROUTES: Compiled[] = [
   ...billingRoutes,
   ...extRoutes,
   ...oppRoutes,
+  ...analystPageRoutes,
   ...roomRoutes, // trade room + invest room
   ...adminAuthRoutes,
   ...adminOverviewRoutes,

@@ -76,7 +76,7 @@
 .nudge .planbtn { flex: none; }
 .planchip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid rgba(245, 184, 65, 0.45); border-radius: var(--radius-sm); background: var(--brand-dim); color: var(--brand); font-size: 12px; white-space: nowrap; }
 .planchip span { color: var(--text-2); font-size: 11px; }
-.plansp { display: grid; gap: 18px; min-width: 0; }
+.plansp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
 .plansp .phead { margin-bottom: 0; }
 .plansp__cur { padding: 12px 16px; border-radius: var(--radius); background: var(--brand-dim); font-size: 14px; line-height: 1.5; }
 .plansp__note { font-size: 13px; }

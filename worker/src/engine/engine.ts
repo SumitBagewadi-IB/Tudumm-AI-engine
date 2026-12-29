@@ -20,7 +20,7 @@ export const MIN_BARS = 60;
 const TF_WORD: Record<string, string> = { "4H": "4-hour", "1D": "daily" };
 
 export function strategyFor(pending: boolean): { key: string; label: string } {
-  return pending ? { key: "ema20_pullback", label: "Pullback to 20-EMA (v0)" } : { key: "trend_continuation", label: "Trend continuation (v0)" };
+  return pending ? { key: "ema20_pullback", label: "Pullback in a trend" } : { key: "trend_continuation", label: "Trend continuation" };
 }
 
 function emptyLayers(): Record<LayerId, number | null> {
@@ -53,7 +53,7 @@ function baseView(input: EngineInput): EngineView {
     strategyLabel: null,
     barT: input.bars.length ? (input.bars[input.bars.length - 1] as Candle).t : null,
     indicators: null,
-    eventRisk: { checked: false, flag: false, note: "No free earnings/events calendar is wired yet — check the calendar before acting." },
+    eventRisk: { checked: false, flag: false, note: "Results dates aren't checked. Look them up before acting." },
   };
 }
 
@@ -80,7 +80,7 @@ export function evaluate(input: EngineInput): EngineView {
   const v = baseView(input);
   const bars = input.bars;
   const dec = input.decimals;
-  if (!bars.length) return sitOut(v, "no_data", "No market data has been ingested for this instrument yet.");
+  if (!bars.length) return sitOut(v, "no_data", "The first prices for this one haven't arrived yet.");
   const lastBar = bars[bars.length - 1] as Candle;
   const ageSec = input.nowSec - (lastBar.t + input.tfSec);
   if (bars.length < MIN_BARS) {
@@ -111,14 +111,14 @@ export function evaluate(input: EngineInput): EngineView {
     price: scorePrice(bars, s, d, dec),
     flow:
       input.flowMode === "volume"
-        ? scoreFlowVolume(bars, d, `EOD volume proxy from ${input.venueLabel}; no tape on free data`)
-        : { score: null, note: input.naReasons?.flow ?? "No order-flow data on free sources." },
+        ? scoreFlowVolume(bars, d, `daily volume on ${input.venueLabel}`)
+        : { score: null, note: input.naReasons?.flow ?? "No volume data for this instrument." },
     derivatives:
       input.chain || input.futures
         ? scoreChain(input.chain, input.futures, d, close, a, dec)
-        : { score: null, note: input.naReasons?.derivatives ?? "No derivatives snapshot yet." },
-    fundamentals: input.fundamentals ? scoreFundamentals(input.fundamentals, d) : { score: null, note: input.naReasons?.fundamentals ?? "No fundamentals snapshot yet." },
-    context: input.context ? scoreContext(input.context, d) : { score: null, note: input.naReasons?.context ?? "No free sentiment or macro input yet." },
+        : { score: null, note: input.naReasons?.derivatives ?? "No futures and options data yet." },
+    fundamentals: input.fundamentals ? scoreFundamentals(input.fundamentals, d) : { score: null, note: input.naReasons?.fundamentals ?? "No company figures yet." },
+    context: input.context ? scoreContext(input.context, d) : { score: null, note: input.naReasons?.context ?? "No market-mood data yet." },
   };
   for (const id of LAYER_IDS) {
     const lr = res[id];
@@ -137,7 +137,7 @@ export function evaluate(input: EngineInput): EngineView {
 
   // ---- gates
   if (ageSec > input.staleAfterSec) {
-    return sitOut(v, "stale_data", `Data is stale: the last ${input.venueLabel} ${input.tf} bar closed ${ageWords(ageSec)} ago. No call on stale data.`);
+    return sitOut(v, "stale_data", `The last price is ${ageWords(ageSec)} old. No call until fresh prices arrive.`);
   }
   if (trend === 0) {
     return sitOut(

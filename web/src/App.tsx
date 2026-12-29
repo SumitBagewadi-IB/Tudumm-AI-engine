@@ -11,6 +11,7 @@ const Landing = lazy(() => import("./pages/Landing"));
 const DemoChart = lazy(() => import("./pages/DemoChart"));
 const Instrument = lazy(() => import("./pages/app/Instrument"));
 const Opportunities = lazy(() => import("./pages/app/Opportunities"));
+const Analysts = lazy(() => import("./pages/app/Analysts"));
 const Segments = lazy(() => import("./pages/app/Segments"));
 const TradeRoom = lazy(() => import("./pages/app/TradeRoom"));
 const InvestRoom = lazy(() => import("./pages/app/InvestRoom"));
@@ -66,6 +67,7 @@ export function App() {
           <Route index element={<Signals />} />
           <Route path="i/:symbol" element={<Instrument />} />
           <Route path="opportunities" element={<Opportunities />} />
+          <Route path="analysts" element={<Analysts />} />
           <Route path="segments" element={<Segments />} />
           <Route path="markets" element={<Navigate to="/app/segments" replace />} />
           <Route path="trade" element={<TradeRoom />} />

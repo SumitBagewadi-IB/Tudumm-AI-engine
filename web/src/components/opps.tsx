@@ -4,7 +4,7 @@ import { useOpps } from "../api/opps";
 
 /** One line on the Signals page: there's something to look at even when no call is open. */
 export function OppsStrip() {
-  const o = useOpps().data;
+  const o = useOpps(300_000).data;
   if (!o?.available || !o.funnel.listed) return null;
   const fresh = o.rows.filter((r) => r.days === 1).length;
   return (

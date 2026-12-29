@@ -46,7 +46,7 @@ export function AlertsPanel({ inst }: { inst: Instrument }) {
 
   const openForm = () => {
     if (!signedIn) return needSignIn(`Sign in to set price alerts on ${inst.symbol}. Alerts arrive in your Tudumm notifications.`);
-    setThreshold(String(round(t.price)));
+    setThreshold(Number.isFinite(t.price) ? String(round(t.price)) : "");
     setKind("price_above");
     setErr(null);
     setFormOpen((o) => !o);

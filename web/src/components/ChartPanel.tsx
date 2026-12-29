@@ -1,0 +1,452 @@
+// The price chart with everything around it: style, range, tools by plan, the bar under the pointer,
+// and a read-out in plain words.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Camera, ChartCandlestick, Check, Expand, Lock, Shrink, SlidersHorizontal } from "lucide-react";
+import { marketApi, type Bar, type CandlesRes, type DerivativesRes, type LedgerEntryV2 } from "../api/market";
+import { track } from "../api/events";
+import { useSession } from "../api/session";
+import { useApi } from "../api/useApi";
+import { canUse, changeOver, DEFAULT_TOOLS, facts, fits, TOOL, TOOLS, type PastCall, type PlanId, type Tool, type ToolId } from "../engine/chartTools";
+import { fmtCompact, fmtPrice, fmtSignedPct } from "../engine/format";
+import { intradayStats } from "../engine/intraday";
+import { useTick } from "../engine/live";
+import type { Instrument, LiveStatus } from "../engine/types";
+import { isTrade } from "../engine/types";
+import { getInstrument, instruments } from "../engine/universe";
+import { fmtAsOf, NAState } from "./badges";
+import { LiveChart, TF_SECONDS, type ChartHandle, type ChartStyle, type Range } from "./LiveChart";
+import { fmtInr, openUpgrade } from "./plans";
+import { usePlans } from "../api/config";
+import { toast } from "./ui";
+
+const TF_NAME: Record<string, string> = { "15m": "15 min", "1D": "Daily", "1W": "Weekly" };
+const STYLES: { id: ChartStyle; name: string; plan: PlanId }[] = [
+  { id: "candles", name: "Candles", plan: "free" },
+  { id: "line", name: "Line", plan: "free" },
+  { id: "area", name: "Area", plan: "free" },
+  { id: "heikin", name: "Heikin-Ashi", plan: "pro" },
+];
+const RANGES: Range[] = ["1M", "3M", "6M", "1Y", "All"];
+const PLAN_NAME: Record<PlanId, string> = { free: "Basic", pro: "Intermediate", elite: "Pro" };
+
+/* ---------------- the person's own setup, kept on this device ---------------- */
+interface Setup {
+  tools: ToolId[];
+  look: ChartStyle;
+  log: boolean;
+  against: string;
+}
+const KEY = "tudumm.chart";
+const START: Setup = { tools: DEFAULT_TOOLS, look: "candles", log: false, against: "NIFTY" };
+export function readSetup(raw: string | null): Setup {
+  try {
+    const s = JSON.parse(raw ?? "null") as Partial<Setup> | null;
+    if (!s || typeof s !== "object") return START;
+    return {
+      tools: Array.isArray(s.tools) ? s.tools.filter((x): x is ToolId => typeof x === "string" && x in TOOL) : START.tools,
+      look: STYLES.some((x) => x.id === s.look) ? (s.look as ChartStyle) : "candles",
+      log: s.log === true,
+      against: typeof s.against === "string" ? s.against : "NIFTY",
+    };
+  } catch {
+    return START;
+  }
+}
+function useSetup(): [Setup, (p: Partial<Setup>) => void] {
+  const [s, set] = useState<Setup>(() => {
+    try {
+      return readSetup(window.localStorage.getItem(KEY));
+    } catch {
+      return START;
+    }
+  });
+  const change = (p: Partial<Setup>) =>
+    set((old) => {
+      const next = { ...old, ...p };
+      try {
+        window.localStorage.setItem(KEY, JSON.stringify(next));
+      } catch {
+        /* private mode: it lasts until the page closes */
+      }
+      return next;
+    });
+  return [s, change];
+}
+
+const cleanBars = (d: CandlesRes | undefined): Bar[] => d?.bars ?? NO_BARS;
+const NO_BARS: Bar[] = [];
+
+function pastCalls(all: LedgerEntryV2[] | undefined, symbol: string): PastCall[] {
+  const mine = (all ?? []).filter((e) => e.symbol === symbol);
+  return mine
+    .filter((e) => e.type === "issue")
+    .map((e) => {
+      const end = mine.find((x) => x.type === "close" && x.signalId === e.signalId);
+      return { direction: e.direction, issuedAt: e.at, closedAt: end?.at ?? null, r: end?.r ?? null };
+    });
+}
+
+export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveStatus }) {
+  const realtime = inst.freshness === "realtime";
+  const tfs = realtime ? ["15m", "1D", "1W"] : ["1D", "1W"];
+  const s = inst.signal;
+  const sigTf = (s as { timeframe?: string }).timeframe;
+  const [tf, setTf] = useState<string>(sigTf && tfs.includes(sigTf) ? sigTf : tfs[0]!);
+  const [range, setRange] = useState<Range | null>(null);
+  const [open, setOpen] = useState(false);
+  const [bar, setBar] = useState<Bar | null>(null);
+  const [setup, change] = useSetup();
+  const plan = (useSession().me?.plan.id ?? "free") as PlanId;
+  const box = useRef<HTMLElement>(null);
+  const pic = useRef<ChartHandle | null>(null);
+  const full = useFullscreen(box);
+
+  const intraday = tf === "15m";
+  const load = (sym: string, t: string) => () => marketApi.candles(sym, t, 400);
+  const q = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:${tf}`, load(inst.symbol, tf), { refreshMs: 30_000, staleMs: 5_000 });
+  const daily = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:1D`, load(inst.symbol, "1D"), { refreshMs: 60_000, staleMs: 5_000 });
+  const tick = useTick(inst.symbol);
+  const d = q.data as (CandlesRes & { note?: string | null }) | undefined;
+  const bars = cleanBars(d);
+  const effTf = d?.tf ?? tf;
+
+  const on = useMemo(() => setup.tools.filter((id) => canUse(plan, TOOL[id]) && fits(TOOL[id], intraday)), [setup.tools, plan, intraday]);
+  const look = canUse(plan, { plan: STYLES.find((x) => x.id === setup.look)!.plan } as Tool) ? setup.look : "candles";
+
+  // Extra data is fetched only for the tools that use it.
+  const against = setup.against === inst.symbol || !getInstrument(setup.against) ? (inst.symbol === "NIFTY" ? "BANKNIFTY" : "NIFTY") : setup.against;
+  const pro = plan === "elite";
+  const bench = useApi<CandlesRes>(on.includes("strength") ? `mkt:candles:${against}:${tf}` : null, load(against, tf), { refreshMs: 60_000, staleMs: 30_000 });
+  const benchDaily = useApi<CandlesRes>(pro ? `mkt:candles:${against}:1D` : null, load(against, "1D"), { refreshMs: 60_000, staleMs: 30_000 });
+  const oi = useApi<DerivativesRes>(on.includes("oi") || on.includes("move") ? `mkt:deriv:${inst.symbol}` : null, () => marketApi.derivatives(inst.symbol), { refreshMs: 30_000, staleMs: 10_000 });
+  const ledger = useApi<LedgerEntryV2[]>(on.includes("calls") ? "mkt:ledger:all" : null, () => marketApi.ledgerAll(), { staleMs: 300_000 });
+  const extra = useMemo(
+    () => ({ bench: bench.data ? { symbol: against, bars: cleanBars(bench.data) } : null, oi: oi.data?.available ? oi.data : null, calls: pastCalls(ledger.data, inst.symbol) }),
+    [bench.data, against, oi.data, ledger.data, inst.symbol],
+  );
+
+  const toggle = (t: Tool) => {
+    if (!canUse(plan, t)) return ask(t.plan, `${t.name} comes with ${PLAN_NAME[t.plan]}`, t.id);
+    const has = setup.tools.includes(t.id);
+    if (!has) track("chart_tool", { tool: t.id, symbol: inst.symbol });
+    change({ tools: has ? setup.tools.filter((x) => x !== t.id) : [...setup.tools, t.id] });
+  };
+  const ask = (p: PlanId, title: string, from: string) => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    if (p !== "free") openUpgrade({ plan: p, from: `chart-${from}`, title });
+  };
+  const pickLook = (x: (typeof STYLES)[number]) => (canUse(plan, x as unknown as Tool) ? change({ look: x.id }) : ask(x.plan, `${x.name} candles come with ${PLAN_NAME[x.plan]}`, x.id));
+
+  // the newest bar follows the live price between refreshes
+  const newest = bars[bars.length - 1];
+  const px = tick.price;
+  const latest = newest && realtime && px > 0 && (tick.at ?? 0) / 1000 >= newest.t && (tick.at ?? 0) / 1000 < newest.t + (TF_SECONDS[effTf] ?? 86400) ? { ...newest, h: Math.max(newest.h, px), l: Math.min(newest.l, px), c: px } : newest;
+  const shown = bar ?? latest ?? null;
+  const prev = shown ? bars[bars.findIndex((b) => b.t === shown.t) - 1] : undefined;
+  const money = (v: number) => fmtPrice(inst, v, { currency: false });
+
+  return (
+    <section className={`panel chart-panel o-1 ${full.on ? "is-full" : ""}`} aria-label="Price chart" ref={box}>
+      <div className="chart-panel__bar">
+        <div className="seg" role="group" aria-label="Bar length">
+          {tfs.map((x) => (
+            <button key={x} type="button" aria-pressed={tf === x} onClick={() => (setTf(x), setRange(null), setBar(null))}>
+              {TF_NAME[x]}
+            </button>
+          ))}
+        </div>
+        {!intraday && (
+          <div className="seg" role="group" aria-label="Period shown">
+            {RANGES.map((x) => (
+              <button key={x} type="button" aria-pressed={range === x} onClick={() => setRange(x)}>
+                {x}
+              </button>
+            ))}
+          </div>
+        )}
+        <button type="button" className="fchip" aria-expanded={open} aria-controls="chart-tools" onClick={() => setOpen((o) => !o)}>
+          <SlidersHorizontal size={14} aria-hidden="true" /> Chart tools <span className="count">{on.length}</span>
+        </button>
+        <span className="chart-panel__acts">
+          <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label="Save the chart as a picture" title="Save as a picture" onClick={() => savePicture(pic.current, inst, TF_NAME[effTf] ?? effTf)}>
+            <Camera size={15} />
+          </button>
+          {full.can && (
+            <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={full.on ? "Leave full screen" : "Full screen"} title={full.on ? "Leave full screen" : "Full screen"} onClick={full.toggle}>
+              {full.on ? <Shrink size={15} /> : <Expand size={15} />}
+            </button>
+          )}
+        </span>
+      </div>
+
+      {open && (
+        <div className="ctools" id="chart-tools">
+          <div className="ctools__row">
+            <span className="eyebrow">
+              <ChartCandlestick size={13} aria-hidden="true" /> Style
+            </span>
+            {STYLES.map((x) => (
+              <button key={x.id} type="button" className="fchip" aria-pressed={look === x.id} onClick={() => pickLook(x)}>
+                {!canUse(plan, x as unknown as Tool) && <Lock size={12} aria-label={`Needs ${PLAN_NAME[x.plan]}`} />} {x.name}
+              </button>
+            ))}
+            <button type="button" className="fchip" aria-pressed={setup.log} title="Equal percentage moves look equally tall" onClick={() => change({ log: !setup.log })}>
+              Percent scale
+            </button>
+          </div>
+          {(["free", "pro", "elite"] as const).map((p) => (
+            <ToolGroup key={p} plan={p} mine={plan} on={setup.tools} intraday={intraday} toggle={toggle} ask={() => ask(p, `Open all ${PLAN_NAME[p]} chart tools`, "group")} />
+          ))}
+          {on.includes("strength") && (
+            <label className="ctools__against">
+              <span>Compare with</span>
+              <select className="select" value={against} onChange={(e) => change({ against: e.target.value })}>
+                {instruments
+                  .filter((i) => i.symbol !== inst.symbol)
+                  .map((i) => (
+                    <option key={i.symbol}>{i.symbol}</option>
+                  ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
+
+      {shown && (
+        <p className="ohlc mono" aria-label={bar ? "The bar under the pointer" : "The latest bar"}>
+          <span className="t2">{barDate(shown.t, intraday)}</span>
+          <span>O {money(shown.o)}</span>
+          <span>H {money(shown.h)}</span>
+          <span>L {money(shown.l)}</span>
+          <span>C {money(shown.c)}</span>
+          {prev && <span className={shown.c >= prev.c ? "c-long" : "c-short"}>{fmtSignedPct((shown.c / prev.c - 1) * 100)}</span>}
+          {shown.v > 0 && <span className="t2">Vol {fmtCompact(shown.v)}</span>}
+        </p>
+      )}
+      <Legend on={on} s={s} status={status} />
+
+      {q.error && !d ? (
+        <div className="chart chart--na">
+          <NAState title="The chart didn't load" reason="The price above still updates.">
+            <button type="button" className="btn btn--sm" onClick={() => void q.reload()}>
+              Try again
+            </button>
+          </NAState>
+        </div>
+      ) : !d ? (
+        <div className="chart chart--loading" role="status">
+          <span className="t3">Loading the chart…</span>
+        </div>
+      ) : bars.length === 0 ? (
+        <div className="chart chart--na">
+          <NAState title="No prices to draw yet" reason={d.note ?? "They appear after the feed's next update."} />
+        </div>
+      ) : (
+        <LiveChart
+          inst={inst}
+          bars={bars}
+          tfSec={TF_SECONDS[effTf] ?? 86400}
+          tickable={realtime && effTf === tf}
+          showEma={on.includes("ema")}
+          showVwap={on.includes("vwap")}
+          showProfile={on.includes("profile")}
+          status={status}
+          tools={on}
+          extra={extra}
+          look={look}
+          range={range}
+          log={setup.log}
+          onHover={setBar}
+          handle={pic}
+        />
+      )}
+      {intraday && bars.length > 0 && <Today bars={bars} money={money} />}
+      <Readout inst={inst} daily={cleanBars(daily.data)} bench={benchDaily.data ? { symbol: against, bars: cleanBars(benchDaily.data) } : null} plan={plan} ask={ask} />
+      <p className="chart-panel__foot">
+        {d && bars.length > 0 && (
+          <>
+            {bars.length} {(TF_NAME[effTf] ?? effTf).toLowerCase()} bars{intraday && d.asOf ? `, latest from ${fmtAsOf(d.asOf, { date: true })}` : ""}
+            {realtime && effTf === tf ? "; the last one follows the live price" : ""}. {look === "heikin" ? "Heikin-Ashi bars are averages, not traded prices. " : ""}
+            {d.note ? `${d.note} ` : ""}
+          </>
+        )}
+        Chart by{" "}
+        <a className="u-link" href="https://www.tradingview.com/" target="_blank" rel="noreferrer">
+          TradingView Lightweight Charts™
+        </a>
+        .
+      </p>
+    </section>
+  );
+}
+
+function ToolGroup({ plan, mine, on, intraday, toggle, ask }: { plan: PlanId; mine: PlanId; on: ToolId[]; intraday: boolean; toggle: (t: Tool) => void; ask: () => void }) {
+  const list = TOOLS.filter((t) => t.plan === plan);
+  const locked = !canUse(mine, list[0]!);
+  const price = usePlans().find((p) => p.id === plan)?.priceInrPaise ?? 0;
+  return (
+    <div className="ctools__group">
+      <p className="ctools__head">
+        <b>{PLAN_NAME[plan]}</b>
+        {locked && (
+          <button type="button" className="u-link" onClick={ask}>
+            Open these {list.length} for {fmtInr(price)}
+          </button>
+        )}
+      </p>
+      <ul>
+        {list.map((t) => {
+          const off = !fits(t, intraday);
+          return (
+            <li key={t.id}>
+              <button type="button" className="ctool" aria-pressed={!locked && on.includes(t.id)} disabled={off && !locked} onClick={() => toggle(t)}>
+                <span className="ctool__box" aria-hidden="true">
+                  {locked ? <Lock size={11} /> : on.includes(t.id) ? <Check size={12} /> : null}
+                </span>
+                <span>
+                  <b>{t.name}</b>
+                  <small>{off ? (t.only === "daily" ? "For daily and weekly bars." : "For 15-minute bars.") : t.help}</small>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function Legend({ on, s, status }: { on: ToolId[]; s: Instrument["signal"]; status: LiveStatus }) {
+  const call = isTrade(s) && status !== "sit_out";
+  const items: [string, string][] = [];
+  if (on.includes("ema")) items.push(["#7FA7FF", "20 average"], ["#C9A6FF", "50 average"]);
+  if (on.includes("sma200")) items.push(["#8B93A3", "200 average"]);
+  if (on.includes("vwap")) items.push(["#F5B841", "VWAP"]);
+  if (on.includes("avwap")) items.push(["#3DD68C", "Since the low"], ["#FF5C4D", "Since the high"]);
+  if (call) items.push(["#FF5C4D", "Stop"], ["#3DD68C", "Targets"]);
+  if (!items.length) return null;
+  return (
+    <div className="chart-legend mono" aria-hidden="true">
+      {call && (
+        <span>
+          <i className="lg-zone" /> Entry zone
+        </span>
+      )}
+      {items.map(([c, l]) => (
+        <span key={l}>
+          <i style={{ background: c }} /> {l}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Today at a glance, on the 15-minute chart. */
+function Today({ bars, money }: { bars: Bar[]; money: (v: number) => string }) {
+  const st = useMemo(() => intradayStats(bars), [bars]);
+  return (
+    <div className="chart-panel__stats" aria-label="Today at a glance">
+      <span>Usual 15-minute move {st.atr === null ? "—" : money(st.atr)}</span>
+      <span>Latest volume {st.relativeVolume === null ? "—" : `${st.relativeVolume.toFixed(1)}× recent bars`}</span>
+      <span>First 30 minutes {st.openingRange ? `${money(st.openingRange.low)} to ${money(st.openingRange.high)}` : "still forming"}</span>
+    </div>
+  );
+}
+
+const PERIODS: [string, number][] = [["1 week", 5], ["1 month", 21], ["3 months", 63], ["6 months", 126], ["1 year", 250]];
+
+function Readout({ inst, daily, bench, plan, ask }: { inst: Instrument; daily: Bar[]; bench: { symbol: string; bars: Bar[] } | null; plan: PlanId; ask: (p: PlanId, title: string, from: string) => void }) {
+  const list = useMemo(() => facts(daily, bench, (v) => fmtPrice(inst, v)), [daily, bench, inst]);
+  if (!list.length) return null;
+  const mine = list.filter((f) => canUse(plan, f as unknown as Tool));
+  const next: PlanId | null = plan === "free" ? "pro" : plan === "pro" ? "elite" : null;
+  return (
+    <div className="cread">
+      <dl className="cread__ret" aria-label="Change over time">
+        {PERIODS.map(([label, n]) => {
+          const x = changeOver(daily, n);
+          return (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd className={`mono ${x === null ? "t3" : x >= 0 ? "c-long" : "c-short"}`}>{x === null ? "—" : fmtSignedPct(x, 1)}</dd>
+            </div>
+          );
+        })}
+      </dl>
+      <dl className="cread__facts">
+        {mine.map((f) => (
+          <div key={f.id}>
+            <dt>{f.label}</dt>
+            <dd className={f.tone === "up" ? "c-long" : f.tone === "down" ? "c-short" : ""}>{f.value}</dd>
+            <dd className="t3">{f.note}</dd>
+          </div>
+        ))}
+        {next && (
+          <div className="cread__more">
+            <dt>
+              <Lock size={12} aria-hidden="true" /> With {PLAN_NAME[next]}
+            </dt>
+            <dd className="t2">{next === "pro" ? "Momentum, nearest turning points and trend strength" : "Strength against NIFTY, how jumpy it is, and what followed similar days"}</dd>
+            <dd>
+              <button type="button" className="u-link" onClick={() => ask(next, next === "pro" ? "Read any chart in seconds" : "See what followed days like this one", "readout")}>
+                See what's included
+              </button>
+            </dd>
+          </div>
+        )}
+      </dl>
+    </div>
+  );
+}
+
+const barDate = (t: number, time: boolean) =>
+  new Date(t * 1000).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "2-digit", ...(time ? { hour: "2-digit", minute: "2-digit" } : {}), timeZone: "Asia/Kolkata" });
+
+function useFullscreen(ref: React.RefObject<HTMLElement | null>) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const f = () => setOn(!!document.fullscreenElement && document.fullscreenElement === ref.current);
+    document.addEventListener("fullscreenchange", f);
+    return () => document.removeEventListener("fullscreenchange", f);
+  }, [ref]);
+  return {
+    on,
+    can: typeof document !== "undefined" && document.fullscreenEnabled === true,
+    toggle: () => void (document.fullscreenElement ? document.exitFullscreen() : ref.current?.requestFullscreen())?.catch(() => toast("Full screen isn't available here")),
+  };
+}
+
+function savePicture(h: ChartHandle | null, inst: Instrument, bars: string) {
+  const shot = h?.picture();
+  if (!shot) return toast("The chart is still loading");
+  const k = Math.max(1, shot.width / 900);
+  const head = Math.round(56 * k);
+  const c = document.createElement("canvas");
+  c.width = shot.width;
+  c.height = shot.height + head;
+  const g = c.getContext("2d");
+  if (!g) return toast("The picture couldn't be made here");
+  g.fillStyle = "#0A0B0D";
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(shot, 0, head);
+  g.textBaseline = "middle";
+  g.fillStyle = "#EEEAE0";
+  g.font = `600 ${Math.round(20 * k)}px "Geist Variable", system-ui, sans-serif`;
+  g.fillText(inst.symbol, 16 * k, head / 2);
+  const w = g.measureText(inst.symbol).width;
+  g.fillStyle = "#807E75";
+  g.font = `${Math.round(13 * k)}px "Geist Variable", system-ui, sans-serif`;
+  g.fillText(`${bars} · ${barDate(Date.now() / 1000, false)}`, 28 * k + w, head / 2);
+  g.textAlign = "right";
+  g.fillStyle = "#F5B841";
+  g.fillText("tudumm.in", c.width - 16 * k, head / 2);
+  c.toBlob((b) => {
+    if (!b) return toast("The picture couldn't be made here");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(b);
+    a.download = `${inst.symbol}-chart.png`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    toast("Chart saved as a picture");
+  }, "image/png");
+}

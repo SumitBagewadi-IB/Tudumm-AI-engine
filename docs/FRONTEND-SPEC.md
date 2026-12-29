@@ -46,7 +46,7 @@ Read first:
 ## Part C1 — Web app user-facing integration (`web/src/**` except `web/src/admin/**`)
 1. **API layer** `web/src/api/`: a typed client (config, auth, me, profile, watchlist, tracked, alerts, notifications, support, events, consents, billing, ext link, market) plus a `useApi` stale-while-revalidate hook.
 2. **Live data only** (see the owner directive at the top; no Demo mode).
-   - `DataProvider` loads `/api/v1/market/universe` (seed-shaped), polled every 60 s. Swapping the source must keep every page working.
+   - `DataProvider` loads `/api/v1/market/universe` (seed-shaped), polled every 5 s. Swapping the source must keep every page working.
    - If the universe fails, show the unavailable state with retry — never demo data.
    - Crypto and the PAXG proxy tick over `wss://data-stream.binance.vision/stream?streams=...@miniTicker`, with reconnect and backoff, closed while the tab is hidden. Everything else updates from polling.
    - **Live reveals:** when a new signal id appears between polls, run the Reveal animation on its card and toast "New signal: BTCUSDT ▲ LONG".
@@ -79,7 +79,7 @@ Read first:
    - Risk covers: probabilistic signals, uncalibrated v0, delayed and EOD data, proxies, not investment advice, and registration status.
    - Link all three from the footer.
 10. **Announcements:** a dismissible top banner (per-id dismissal).
-11. **Pricing:** plans from config (₹0, ₹199, ₹1,999 for 30 days) on the landing page and `/app/plans`. One button (`PlanButton`) says what will happen: start the free Pro trial, pay, or "Tell me when it opens" while payments are closed. Paid actions open the upgrade dialog where they're used.
+11. **Pricing:** plans from config (₹0, ₹199, ₹1,999 for 30 days) on the landing page and `/app/plans`. One button (`PlanButton`) says what will happen: start the free Intermediate trial, pay, or "Tell me when it opens" while payments are closed. Paid actions open the upgrade dialog where they're used.
 12. **`/app/link?code=XXXX-XXXX`:** sign in if needed, then "Approve Tudumm extension on this device?" (`POST /api/v1/ext/link/approve`), then a success state.
 13. **Events:** `track(name, props)` batches events (every 10 s, on `visibilitychange` and via `sendBeacon`), keeps an anonId in localStorage and sends only allowlisted names. Wire up: page_view, instrument_view, signal_view, track_toggle, watchlist_toggle, alert_create, search, onboarding_step, onboarding_complete, plan_view, upgrade_click, extension_preview, verify_chain, tamper_test, signup_start, login, logout, support_submit, sizer_use and filter_change.
 14. **Proof:** live ledger only.
@@ -107,7 +107,7 @@ Read first:
 
 ## Part D — Chrome extension (`extension/**`, version 0.2.0)
 - **Data:**
-  - The background loads `{webUrl}/api/v1/market/universe` (cached 60 s), with an explicit offline state when unreachable (no bundled seed fallback).
+  - The background loads `{webUrl}/api/v1/market/universe` (cached 5 s, prices hidden after 30 s without a refresh), with an explicit offline state when unreachable (no bundled seed fallback).
   - Crypto ticks come from the Binance stream; never run the random walk in Live.
   - Freshness and engine-v0 badges.
 - **Manifest:**

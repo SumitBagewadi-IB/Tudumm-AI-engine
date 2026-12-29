@@ -18,7 +18,7 @@ export function offerForLimit(e: unknown, from: string): boolean {
   if (e.code === "alert_limit_reached") {
     const free = e.data.plan === "free";
     if (e.data.plan === "elite") return false;
-    openUpgrade({ plan: free ? "pro" : "elite", from, title: free ? "You've used your 5 free alerts" : "You've used all your Pro alerts" });
+    openUpgrade({ plan: free ? "pro" : "elite", from, title: free ? "You've used your 5 free alerts" : "You've used all your Intermediate alerts" });
     return true;
   }
   if (e.code === "plan_required") {

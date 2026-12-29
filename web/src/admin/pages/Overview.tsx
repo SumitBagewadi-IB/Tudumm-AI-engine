@@ -5,7 +5,7 @@ import { ChartFrame, ColumnChart, fillDays, HBars, Meter, PLAN_COLORS, Retention
 import { dayLabel, int, pct } from "../format";
 import { useApi } from "../hooks";
 import { useAdmin } from "../session";
-import { Async, PageHead, Pill, Refreshed, Section } from "../ui";
+import { Async, PageHead, Pill, Refreshed, Section, planName } from "../ui";
 import type { Capabilities, Overview as OverviewData } from "../types";
 
 const WINDOWS = [7, 30, 90] as const;
@@ -21,7 +21,7 @@ const UPGRADE_LABEL: Record<string, string> = {
   gate_view: "Reached a paid feature",
   plan_view: "Looked at plans",
   upgrade_click: "Pressed an upgrade button",
-  trial_start: "Started the Pro trial",
+  trial_start: "Started the Intermediate trial",
   plan_interest: "Asked to be told",
   paid: "Paid",
 };
@@ -102,7 +102,7 @@ function OverviewBody({ d }: { d: OverviewData }) {
         <Kpi label="WAU" value={int(k.wau.users)} sub={`+ ${int(k.wau.guests)} guests`} />
         <Kpi label="MAU" value={int(k.mau.users)} sub={`+ ${int(k.mau.guests)} guests${stickiness !== null ? ` · DAU/MAU ${pct(stickiness, 0)}` : ""}`} />
         <Kpi label="Onboarding completion" value={pct(k.onboardingCompletionRate)} meter={k.onboardingCompletionRate} sub="profiles marked onboarded" />
-        <Kpi label="Free → paid" value={pct(k.paidShare)} meter={k.paidShare} sub={`${int(k.paidUsers)} paying; trials and grants not counted`} />
+        <Kpi label="Basic → paid" value={pct(k.paidShare)} meter={k.paidShare} sub={`${int(k.paidUsers)} paying; trials and grants not counted`} />
         <Kpi label="Extension-linked" value={int(k.extensionLinkedUsers)} sub="users with a live device token" />
         <Kpi label="Open tickets" value={int(k.openTickets)} sub="open + pending" to="/admin/support" tone={k.openTickets > 0 ? "brand" : undefined} />
         <Kpi label="Tracked signals" value={int(k.trackedSignals)} sub={`by ${int(k.trackingUsers)} users · ${int(k.activeAlerts)} active alerts`} />
@@ -225,7 +225,7 @@ function OverviewBody({ d }: { d: OverviewData }) {
 
         <ChartFrame
           title="Plan mix"
-          meta="effective plan (expired grants count as free)"
+          meta="effective plan (expired grants count as Basic)"
           table={
             <table className="dtable">
               <thead>
@@ -249,7 +249,7 @@ function OverviewBody({ d }: { d: OverviewData }) {
         >
           <SegmentedBar
             ariaLabel="Plan mix"
-            parts={(["free", "pro", "elite"] as const).map((p) => ({ key: p, label: p[0]!.toUpperCase() + p.slice(1), value: k.planMix[p] ?? 0, color: PLAN_COLORS[p]! }))}
+            parts={(["free", "pro", "elite"] as const).map((p) => ({ key: p, label: planName(p), value: k.planMix[p] ?? 0, color: PLAN_COLORS[p]! }))}
           />
         </ChartFrame>
 
@@ -319,7 +319,7 @@ function OverviewBody({ d }: { d: OverviewData }) {
                         {w.email}
                       </Link>
                     </td>
-                    <td>{w.plan}</td>
+                    <td>{planName(w.plan)}</td>
                     <td>{w.source ?? "—"}</td>
                     <td className="mono">{w.at.slice(0, 10)}</td>
                     <td className="mono">{w.told ? w.told.slice(0, 10) : "when payments open"}</td>

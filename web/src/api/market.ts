@@ -67,7 +67,7 @@ function normSignal(symbol: string, rawSig: unknown, inst: Raw, now: number): Si
     regime,
     issuedMinutesAgo,
     layers: normLayers(s?.layers),
-    thesis: str(s?.thesis) ?? "Engine v0 hasn't evaluated this instrument yet. It re-checks on every completed bar.",
+    thesis: str(s?.thesis) ?? "This instrument hasn't been checked yet. It is checked again after every close.",
     invalidation: str(s?.invalidation),
     live: true,
     engine: str(s?.engine) ?? str(inst.engine) ?? "v0",
@@ -107,7 +107,7 @@ function normSignal(symbol: string, rawSig: unknown, inst: Raw, now: number): Si
     direction: dir,
     style: (["intraday", "swing", "positional", "investing"] as const).includes(s?.style as never) ? (s!.style as TradeSignal["style"]) : "swing",
     timeframe: str(s?.timeframe) ?? "1D",
-    strategy: str(s?.strategy) ?? "Engine v0",
+    strategy: strategyLabel(str(s?.strategy)),
     confidence: conf === null ? 0.5 : Math.max(0, Math.min(1, conf)),
     entryLow: lv.entryLow as number,
     entryHigh: lv.entryHigh as number,
@@ -118,6 +118,12 @@ function normSignal(symbol: string, rawSig: unknown, inst: Raw, now: number): Si
     rr2: num(s?.rr2) ?? 2.5,
   };
   return t;
+}
+
+/** Calls published before 30 December 2026 were stored with technical labels. */
+export function strategyLabel(x: string | null): string {
+  const s = (x ?? "").replace(/\s*\(v0\)\s*$/, "");
+  return !s || s === "Engine v0" ? "Tudumm rules" : s === "Pullback to 20-EMA" ? "Pullback in a trend" : s;
 }
 
 export function normalizeUniverse(raw: unknown): LiveUniverse {
@@ -139,7 +145,7 @@ export function normalizeUniverse(raw: unknown): LiveUniverse {
           str(i.reason) ??
           str(i.unavailableReason) ??
           str((i.signal as Raw | undefined)?.thesis) ??
-          "No price from its free source yet (the ingest job hasn't produced data for it).",
+          "Its first price hasn't arrived yet.",
       });
       continue;
     }

@@ -180,7 +180,7 @@ export const PERSONAS: { id: Persona; label: string; short: string; blurb: strin
     id: "options",
     label: "Options trader",
     short: "Options",
-    blurb: "Reads the chain first: OI walls, IV rank, PCR and max pain.",
+    blurb: "Starts with options: where positions are building, and how pricey they are.",
     styles: [],
   },
   {

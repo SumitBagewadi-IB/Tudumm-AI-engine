@@ -6,7 +6,7 @@ import { useSession } from "../api/session";
 import { openUpgrade } from "./plans";
 import { toast } from "./ui";
 
-/** Every published call as a spreadsheet, with the five layer scores behind it (Elite). */
+/** Every published call as a spreadsheet, with the five layer scores behind it (Pro plan). */
 export function ExportCalls() {
   const s = useSession();
   const [busy, setBusy] = useState(false);

@@ -8,21 +8,22 @@ import { instruments } from "../../engine/universe";
 import type { Instrument, LiveStatus, Regime } from "../../engine/types";
 import { isTrade } from "../../engine/types";
 import { useAllTicks, useStatuses, type Tick } from "../../engine/live";
-import { fmtNum, fmtPrice, fmtSignedPct } from "../../engine/format";
+import { fmtPrice, fmtSignedPct, arrow, upDown } from "../../engine/format";
 import { useDataset } from "../../engine/universe";
 import { useData } from "../../components/DataProvider";
 import { ShareButton } from "../../components/share";
-import { futureItem, instrumentItem } from "../../components/shareItems";
+import { instrumentItem } from "../../components/shareItems";
+import { Futures, day, heatBg, val } from "../../components/Futures";
 import { VerdictTag } from "../../components/Readiness";
 import { FreshnessBadge, LiveUnavailable, fmtAsOf } from "../../components/badges";
 import { useApi } from "../../api/useApi";
-import { marketApi, type FnoRow, type FuturePrices } from "../../api/market";
+import { marketApi, type FnoRow } from "../../api/market";
 
 const SEGMENTS = [
-  { id: "stocks", label: "Stocks", where: "on NSE.", note: "Calls and prices for each stock. Every price shows whether it is real-time or end of day." },
-  { id: "fno", label: "Futures & Options", where: "with futures and options.", note: "Indices and stocks that trade in F&O, with the nearest expiry's futures and options data." },
-  { id: "commodity", label: "Commodity", where: "on MCX.", note: "Futures prices with their expiry date. The trend compares the price with its own 20-day average. Tudumm doesn't make calls on commodities yet." },
-  { id: "currency", label: "Currency", where: "on NSE.", note: "Futures prices with their expiry date. The trend compares the price with its own 20-day average. Tudumm doesn't make calls on currencies yet." },
+  { id: "stocks", label: "Stocks" },
+  { id: "fno", label: "Futures & Options" },
+  { id: "commodity", label: "Commodity" },
+  { id: "currency", label: "Currency" },
 ] as const;
 type SegmentId = (typeof SEGMENTS)[number]["id"];
 type View = "heatmap" | "table";
@@ -32,11 +33,6 @@ function chgOf(inst: Instrument, ticks: Record<string, Tick>) {
   const p = ticks[inst.symbol]?.price ?? inst.price;
   return ((p - inst.prevClose) / inst.prevClose) * 100;
 }
-function heatBg(chg: number): string {
-  const a = Math.min(1, Math.abs(chg) / 2.2);
-  return chg >= 0 ? `rgba(61, 214, 140, ${0.06 + a * 0.42})` : `rgba(255, 92, 77, ${0.06 + a * 0.42})`;
-}
-
 export default function Segments() {
   useDocumentTitle("Segments · Tudumm");
   useDataset();
@@ -46,25 +42,19 @@ export default function Segments() {
   const [view, setView] = useState<View>("heatmap");
   const ticks = useAllTicks();
   const statuses = useStatuses();
-  const more = useApi("market:segments", marketApi.segments, { refreshMs: 15_000 });
+  const more = useApi("market:segments", marketApi.segments, { refreshMs: 5_000 });
   const pick = (id: SegmentId) => setParams(id === "stocks" ? {} : { segment: id }, { replace: true });
 
   const calls = seg.id === "stocks" || seg.id === "fno";
   const list = seg.id === "stocks" ? instruments.filter((i) => i.assetClass !== "index") : instruments;
   const prices = seg.id === "commodity" ? more.data?.commodity : seg.id === "currency" ? more.data?.currency : undefined;
-  const count = calls ? list.length : (prices?.items.length ?? 0);
-  const noun = seg.id === "stocks" ? "stocks" : seg.id === "fno" ? "instruments" : seg.id === "commodity" ? "commodities" : "currency pairs";
   const missing = data.unavailable;
   return (
     <div className="mkp">
       <header className="phead">
         <div>
           <p className="eyebrow phead__eyebrow">Segments</p>
-          <h1 className="phead__title serif">
-            {count > 0 ? `${count} ${noun} ` : `${seg.label} `}
-            <em>{seg.where}</em>
-          </h1>
-          <p className="phead__note">{seg.note}</p>
+          <h1 className="sr-only">{seg.label}</h1>
         </div>
         <div className="mkp__tools">
           {calls && (
@@ -117,90 +107,7 @@ export default function Segments() {
   );
 }
 
-const day = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" });
 const fnoAsOf = (r: FnoRow) => (r.freshness !== "realtime" ? `${day(r.asOf.slice(0, 10))} close` : r.restAsOf ? `${fmtAsOf(r.asOf)}, rest ${day(r.restAsOf.slice(0, 10))} close` : fmtAsOf(r.asOf));
-const val = (n: number | null, d: number, unit = "") => (n === null ? "—" : `${fmtNum(n, d)}${unit}`);
-
-/** Commodity and currency futures: prices only, no calls and no detail page. */
-function Futures({ kind, prices, loading, failed, retry }: { kind: "commodity" | "currency"; prices: FuturePrices | undefined; loading: boolean; failed: boolean; retry: () => unknown }) {
-  const where = kind === "commodity" ? "MCX" : "NSE currency";
-  if (!prices?.items.length) {
-    return (
-      <div className="segempty" role="status">
-        {failed ? (
-          <>
-            <p>These prices couldn't be loaded.</p>
-            <button type="button" className="btn btn--sm" onClick={() => void retry()}>
-              Try again
-            </button>
-          </>
-        ) : loading ? (
-          <p>Loading prices…</p>
-        ) : (
-          <p>No {where} prices have arrived yet. They appear after the feed's next update.</p>
-        )}
-      </div>
-    );
-  }
-  const status = prices.live ? "Real-time" : prices.open ? "Prices delayed" : "Market closed";
-  return (
-    <section className="hmap" aria-label={`${where} futures`}>
-      <header className="hmap__head">
-        <h2 className="serif">{where} futures</h2>
-        <span className={`segstat segstat--${prices.live ? "live" : prices.open ? "late" : "off"}`}>
-          <i aria-hidden="true" />
-          {status}
-          {!prices.live && prices.asOf ? ` · updated ${fmtAsOf(prices.asOf)}` : ""}
-        </span>
-      </header>
-      <div className="hmap__tiles">
-        {prices.items.map((x) => {
-          const chg = x.changePct;
-          return (
-            <div key={x.symbol} className="tile tile--still" style={{ background: heatBg(chg ?? 0) }}>
-              <span className="tile__top">
-                <b className="mono">{x.symbol}</b>
-                {chg !== null && (
-                  <span className={`mono tile__chg ${chg >= 0 ? "c-long" : "c-short"}`}>
-                    {chg >= 0 ? "▲" : "▼"} {fmtSignedPct(chg)}
-                  </span>
-                )}
-              </span>
-              <span className="tile__name">
-                {x.name} · {day(x.expiry)}
-              </span>
-              <span className="tile__px mono">
-                {x.quote ?? "₹"}
-                {fmtNum(x.price, x.decimals)} <small>{x.unit}</small>
-              </span>
-              {x.trend && (
-                <span className={`vtag vtag--${x.trend.dir}`}>
-                  <i aria-hidden="true">{x.trend.dir === "up" ? "↗" : x.trend.dir === "down" ? "↘" : "→"}</i>
-                  {x.trend.dir === "up" ? "Uptrend" : x.trend.dir === "down" ? "Downtrend" : "Sideways"} · {fmtSignedPct(x.trend.monthPct)} in 20 days
-                </span>
-              )}
-              <dl className="tile__facts">
-                <div>
-                  <dt>Day high</dt>
-                  <dd className="mono">{val(x.dayHigh, x.decimals)}</dd>
-                </div>
-                <div>
-                  <dt>Day low</dt>
-                  <dd className="mono">{val(x.dayLow, x.decimals)}</dd>
-                </div>
-                <div>
-                  <dt>Last trade</dt>
-                  <dd className="mono">{fmtAsOf(x.asOf)}</dd>
-                </div>
-              </dl>
-              <ShareButton icon item={() => futureItem(x, kind)} />
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
 
 function FnoFacts({ inst, row }: { inst: Instrument; row: FnoRow | undefined }) {
   if (!row || row.expired) return <span className="tile__name">Waiting for the next F&O update</span>;
@@ -259,7 +166,7 @@ function FnoTable({ list, ticks, fno }: { list: Instrument[]; ticks: Record<stri
                     </Link>
                   </td>
                   <td className="r">{fmtPrice(inst, ticks[inst.symbol]?.price ?? inst.price)}</td>
-                  <td className={`r ${chg >= 0 ? "c-long" : "c-short"}`}>{fmtSignedPct(chg)}</td>
+                  <td className={`r ${upDown(chg)}`}>{fmtSignedPct(chg)}</td>
                   <td className="r">{r?.future ? fmtPrice(inst, r.future.price) : "—"}</td>
                   <td>{r?.buildUp ?? "—"}</td>
                   <td className="r">{val(r?.pcr ?? null, 2)}</td>
@@ -318,8 +225,8 @@ function Heatmap({ list, ticks, statuses, fno }: { list: Instrument[]; ticks: Re
             <Link to={`/app/i/${inst.symbol}`} className="tile" style={{ background: heatBg(chg) }}>
               <span className="tile__top">
                 <b className="mono">{inst.symbol}</b>
-                <span className={`mono tile__chg ${chg >= 0 ? "c-long" : "c-short"}`}>
-                  {chg >= 0 ? "▲" : "▼"} {fmtSignedPct(chg)}
+                <span className={`mono tile__chg ${upDown(chg)}`}>
+                  {arrow(chg)} {fmtSignedPct(chg)}
                 </span>
               </span>
               <span className="tile__name">{inst.name}</span>
@@ -347,7 +254,8 @@ function StockTable({ list, ticks, statuses }: { list: Instrument[]; ticks: Reco
     return [...list].sort((a, b) => {
       const va = val(a);
       const vb = val(b);
-      const c = typeof va === "string" ? va.localeCompare(vb as string) : (va as number) - (vb as number);
+      const n = (v: number | string) => (Number.isFinite(v) ? (v as number) : 0);
+      const c = typeof va === "string" ? va.localeCompare(vb as string) : n(va) - n(vb);
       return c * sort.dir;
     });
   }, [list, sort, ticks, statuses]);
@@ -388,8 +296,8 @@ function StockTable({ list, ticks, statuses }: { list: Instrument[]; ticks: Reco
                     </Link>
                   </td>
                   <td className="r">{fmtPrice(inst, px)}</td>
-                  <td className={`r ${chg >= 0 ? "c-long" : "c-short"}`}>
-                    {chg >= 0 ? "▲" : "▼"} {fmtSignedPct(chg)}
+                  <td className={`r ${upDown(chg)}`}>
+                    {arrow(chg)} {fmtSignedPct(chg)}
                   </td>
                   <td>
                     <SignalBadge inst={inst} status={st} />

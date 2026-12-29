@@ -93,7 +93,7 @@ async function publishIdea(c: Ctx): Promise<Response> {
   if (inst?.enabled === 0) throw new HttpError(409, "instrument_disabled", { message: `${def.symbol} is switched off.` });
   if (strat?.enabled === 0) throw new HttpError(409, "publishing_paused", { message: `Analyst research is paused for ${def.market} by the owner.` });
   if (!q) throw new HttpError(409, "no_price", { message: `There's no price for ${def.symbol} yet, so the idea can't be measured.` });
-  if (Date.now() - Date.parse(q.as_of) > def.staleAfterSec * 1000) throw new HttpError(409, "stale_price", { message: `The last ${def.symbol} price is from ${q.as_of.slice(0, 10)}. Publish once the feed is fresh.` });
+  if (Date.now() - Date.parse(q.as_of) > def.staleAfterSec * 1000) throw new HttpError(409, "stale_price", { message: `The last ${def.symbol} price is from ${new Date(q.as_of).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}. Publish once new prices arrive.` });
   const id = newId();
   const now = nowIso();
   try {
