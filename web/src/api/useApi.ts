@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { pace } from "../engine/sessions";
+import { onFlow } from "./live";
 
 /**
  * Minimal stale-while-revalidate cache.
  * useApi(key, fetcher): returns the cached value immediately (if any), revalidates in the
  * background on mount / key change / every `refreshMs`, and dedupes concurrent requests.
  * `refreshMs` applies while prices move; when the market is shut `pace` slows it down.
+ * `pushed` says whether the live connection is delivering this data: then asking every `pushedMs` is enough.
  * key === null disables the request (e.g. signed out).
  */
 interface Entry<T = unknown> {
@@ -86,9 +88,9 @@ const EMPTY: Snapshot<never> = { data: undefined, error: null, loading: false };
 export function useApi<T>(
   key: string | null,
   fetcher: () => Promise<T>,
-  opts: { refreshMs?: number; staleMs?: number; pace?: (ms: number) => number } = {},
+  opts: { refreshMs?: number; staleMs?: number; pace?: (ms: number) => number; pushed?: () => boolean; pushedMs?: number } = {},
 ): Snapshot<T> & { reload: () => Promise<T | undefined>; mutate: (next: T | ((prev: T | undefined) => T)) => void } {
-  const { refreshMs, staleMs = 5_000, pace: paced = pace } = opts;
+  const { refreshMs, staleMs = 5_000, pace: paced = pace, pushed, pushedMs = 60_000 } = opts;
   const snap = useSyncExternalStore(
     useCallback(
       (l: () => void) => {
@@ -108,13 +110,17 @@ export function useApi<T>(
     if (Date.now() - e.at > staleMs) revalidate(key, fetcher).catch(() => undefined);
     if (!refreshMs) return;
     let t = 0;
-    const arm = () => {
+    const wait = () => (pushed?.() ? Math.max(pushedMs, paced(refreshMs)) : paced(refreshMs));
+    const arm = (ms = wait()) => {
+      window.clearTimeout(t);
       t = window.setTimeout(() => {
         if (document.visibilityState === "visible") revalidate(key, fetcher).catch(() => undefined);
         arm();
-      }, paced(refreshMs));
+      }, ms);
     };
     arm();
+    // the live connection started or stopped: ask at the new rhythm, counted from the last answer
+    const offFlow = pushed ? onFlow(() => arm(Math.max(0, wait() - (Date.now() - e.at)))) : undefined;
     // back to the tab: refresh now instead of waiting for the next turn
     const onVisible = () => {
       if (document.visibilityState !== "visible" || Date.now() - e.at < refreshMs) return;
@@ -124,12 +130,13 @@ export function useApi<T>(
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      offFlow?.();
       window.clearTimeout(t);
       document.removeEventListener("visibilitychange", onVisible);
     };
     // fetcher identity is intentionally not a dependency (callers pass inline closures)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, refreshMs, staleMs, paced]);
+  }, [key, refreshMs, staleMs, paced, pushedMs]);
 
   const reload = useCallback(async () => {
     if (!key) return undefined;

@@ -3,6 +3,7 @@
 import type { Env } from "../env";
 import { onPricesUpdated, onSignalEvent } from "../api/hooks";
 import type { SignalEvent } from "./types";
+import { tellVisitors } from "./push";
 import type { MarketDb } from "./store";
 import { parseJson, stmt } from "./store";
 
@@ -49,6 +50,7 @@ export async function dispatchOutbox(env: Env, db: MarketDb, limit = 8): Promise
   const writes = [stmt(`UPDATE signal_events SET notified_at = ? WHERE id IN (SELECT value FROM json_each(?))`, now, JSON.stringify([...ok, ...bad.map((b) => b[0])]))];
   if (bad.length) writes.push(stmt(`UPDATE signal_events SET notify_error = json_extract(?, '$."' || id || '"') WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(Object.fromEntries(bad)), JSON.stringify(bad.map((b) => b[0]))));
   await db.write(writes);
+  if (ok.length) await tellVisitors(env, [{ t: "calls", at: now }]);
   return { delivered: ok.length, failed: bad.length + retry };
 }
 

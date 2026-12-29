@@ -1,0 +1,6 @@
+# /assets/* is served without the Worker, so its headers are set here. The names change with every build. A day,
+# not forever: a name from an old build answers with the page itself, which must not stick.
+/assets/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+  X-Content-Type-Options: nosniff
+  Cross-Origin-Resource-Policy: same-origin

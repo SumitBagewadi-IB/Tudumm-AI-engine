@@ -1,5 +1,8 @@
 // The Analysts page (worker/src/api/analysts.ts).
-import type { ListPrices } from "./opps";
+import { useMemo } from "react";
+import { pushOntoRows } from "../engine/livePush";
+import { pricesFlow, usePushed } from "./live";
+import { newer, type ListPrices } from "./opps";
 import type { Direction } from "../engine/types";
 import { api } from "./client";
 import type { PlanDef } from "./types";
@@ -44,5 +47,12 @@ export interface AnalystsRes {
 /** Keyed by user and plan, so an upgrade opens the next list straight away. */
 export function useAnalysts() {
   const s = useSession();
-  return useApi<AnalystsRes>(s.status === "unknown" ? null : `me:analysts:${s.me?.user.id ?? "guest"}:${s.me?.plan.id ?? "free"}`, () => api<AnalystsRes>("/api/v1/analysts"), { refreshMs: 10_000 });
+  const q = useApi<AnalystsRes>(s.status === "unknown" ? null : `me:analysts:${s.me?.user.id ?? "guest"}:${s.me?.plan.id ?? "free"}`, () => api<AnalystsRes>("/api/v1/analysts"), { refreshMs: 10_000, pushed: pricesFlow });
+  const { p } = usePushed();
+  const data = useMemo(() => {
+    const d = q.data;
+    if (!d?.ai || !p || !newer(p.at, d.ai.prices)) return d;
+    return { ...d, ai: { ...d.ai, prices: { state: "live" as const, asOf: p.at }, tiers: d.ai.tiers.map((t) => ({ ...t, rows: pushOntoRows(t.rows, p) })) } };
+  }, [q.data, p]);
+  return { ...q, data };
 }

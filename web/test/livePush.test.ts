@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { pushOntoInstruments, pushOntoRows, pushOntoSegments, type PricePush } from "../src/engine/livePush.ts";
+
+const T = Date.parse("2026-12-30T05:00:00.000Z");
+const iso = (s: number) => new Date(T + s * 1000).toISOString();
+const sec = (s: number) => T / 1000 + s;
+const inst = (symbol: string, price: number, asOf: string, x = {}) => ({ symbol, price, prevClose: 99, asOf, stale: false, ...x }) as any;
+const push = (q: PricePush["q"], f: PricePush["f"] = {}, at = iso(0)): PricePush => ({ t: "p", at, q, f });
+
+test("a sent price replaces an older one, and never a newer one", () => {
+  const [a, b, c] = pushOntoInstruments([inst("TCS", 100, iso(-6), { stale: true }), inst("INFY", 50, iso(5)), inst("SBIN", 10, iso(-20))], push({ TCS: [101, 1, sec(-1), 98], INFY: [49, 0, sec(-3), 48], SBIN: [11, 1, sec(-2), null] }));
+  assert.deepEqual([a.price, a.prevClose, a.stale, a.asOf], [101, 98, false, iso(-1)]);
+  assert.equal(b.price, 50);
+  assert.deepEqual([c.price, c.prevClose], [11, 99]);
+});
+
+test("a price the feed stops confirming is withheld after a minute, and one that stopped trading after three", () => {
+  assert.equal(pushOntoInstruments([inst("TCS", 100, iso(-50))], push({}))[0].stale, false);
+  assert.equal(pushOntoInstruments([inst("TCS", 100, iso(-61))], push({}))[0].stale, true);
+  assert.equal(pushOntoInstruments([inst("TCS", 100, iso(-200))], push({ TCS: [100, 1, sec(-200), 99] }))[0].stale, true);
+});
+
+test("nightly lists: current price, change and distance from the high; nothing when there is no price", () => {
+  const rows = [{ symbol: "A", price: 90, changePct: 1, offHighPct: 10 }, { symbol: "B", price: 5, changePct: 0, offHighPct: 0 }, { symbol: "C", price: 50, changePct: 0, offHighPct: 0 }];
+  assert.deepEqual(pushOntoRows(rows, push({ A: [95, 6.5, sec(0)], C: [55, 10, sec(0)] })), [{ symbol: "A", price: 95, changePct: 6.5, offHighPct: 5 }, { symbol: "B", price: null, changePct: null, offHighPct: 0 }, { symbol: "C", price: 55, changePct: 10, offHighPct: 0 }]);
+});
+
+test("segments: futures and commodities take the newer figures and keep the date of the rest", () => {
+  const own = (asOf: string | null) => ({ open: true, live: false, asOf, items: [] });
+  const d = { fno: [{ symbol: "TCS", asOf: iso(-9000), future: null, freshness: "eod", restAsOf: null }, { symbol: "SBIN", asOf: iso(-1), future: { price: 1, expiry: "x" }, freshness: "realtime", restAsOf: "r" }], commodity: own(iso(-15)), currency: own(iso(5)) } as any;
+  const out = pushOntoSegments(d, push({}, { TCS: [102, sec(-1), "2027-01-27"], SBIN: [2, sec(-1), "2027-01-27"] }), [{ t: "s", at: iso(0), kind: "commodity", items: [{ symbol: "GOLD" }] as any }, { t: "s", at: iso(0), kind: "currency", items: [{ symbol: "USDINR" }] as any }]);
+  assert.deepEqual([out.fno[0].future, out.fno[0].freshness, out.fno[0].restAsOf], [{ price: 102, expiry: "2027-01-27" }, "realtime", iso(-9000)]);
+  assert.equal(out.fno[1].future?.price, 1);
+  assert.deepEqual([out.commodity.items.length, out.commodity.live, out.currency.items.length], [1, true, 0]);
+});

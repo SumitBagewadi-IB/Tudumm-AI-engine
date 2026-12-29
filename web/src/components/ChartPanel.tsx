@@ -5,6 +5,7 @@ import { Camera, ChartCandlestick, Check, Expand, Lock, Shrink, SlidersHorizonta
 import { marketApi, type Bar, type CandlesRes, type DerivativesRes, type LedgerEntryV2 } from "../api/market";
 import { track } from "../api/events";
 import { useSession } from "../api/session";
+import { pricesFlow } from "../api/live";
 import { useApi } from "../api/useApi";
 import { canUse, changeOver, DEFAULT_TOOLS, facts, fits, TOOL, TOOLS, type PastCall, type PlanId, type Tool, type ToolId } from "../engine/chartTools";
 import { fmtCompact, fmtPrice, fmtSignedPct } from "../engine/format";
@@ -103,8 +104,8 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
 
   const intraday = tf === "15m";
   const load = (sym: string, t: string) => () => marketApi.candles(sym, t, 400);
-  const q = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:${tf}`, load(inst.symbol, tf), { refreshMs: 30_000, staleMs: 5_000 });
-  const daily = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:1D`, load(inst.symbol, "1D"), { refreshMs: 60_000, staleMs: 5_000 });
+  const q = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:${tf}`, load(inst.symbol, tf), { refreshMs: 30_000, staleMs: 5_000, pushed: pricesFlow, pushedMs: tf === "15m" ? 60_000 : 300_000 });
+  const daily = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:1D`, load(inst.symbol, "1D"), { refreshMs: 60_000, staleMs: 5_000, pushed: pricesFlow, pushedMs: 300_000 });
   const tick = useTick(inst.symbol);
   const d = q.data as (CandlesRes & { note?: string | null }) | undefined;
   const bars = cleanBars(d);
@@ -116,8 +117,8 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
   // Extra data is fetched only for the tools that use it.
   const against = setup.against === inst.symbol || !getInstrument(setup.against) ? (inst.symbol === "NIFTY" ? "BANKNIFTY" : "NIFTY") : setup.against;
   const pro = plan === "elite";
-  const bench = useApi<CandlesRes>(on.includes("strength") ? `mkt:candles:${against}:${tf}` : null, load(against, tf), { refreshMs: 60_000, staleMs: 30_000 });
-  const benchDaily = useApi<CandlesRes>(pro ? `mkt:candles:${against}:1D` : null, load(against, "1D"), { refreshMs: 60_000, staleMs: 30_000 });
+  const bench = useApi<CandlesRes>(on.includes("strength") ? `mkt:candles:${against}:${tf}` : null, load(against, tf), { refreshMs: 60_000, staleMs: 30_000, pushed: pricesFlow, pushedMs: 300_000 });
+  const benchDaily = useApi<CandlesRes>(pro ? `mkt:candles:${against}:1D` : null, load(against, "1D"), { refreshMs: 60_000, staleMs: 30_000, pushed: pricesFlow, pushedMs: 300_000 });
   const oi = useApi<DerivativesRes>(on.includes("oi") || on.includes("move") ? `mkt:deriv:${inst.symbol}` : null, () => marketApi.derivatives(inst.symbol), { refreshMs: 30_000, staleMs: 10_000 });
   const ledger = useApi<LedgerEntryV2[]>(on.includes("calls") ? "mkt:ledger:all" : null, () => marketApi.ledgerAll(), { staleMs: 300_000 });
   const extra = useMemo(

@@ -801,10 +801,6 @@ a.ocard__sym:hover { color: var(--brand); }
 .ocard details li { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
 .ocard details li svg { flex: none; color: var(--brand); }
 .ocard details li.is-on svg { color: var(--long); }
-.oppstrip { display: flex; align-items: center; gap: 12px; padding: 13px 16px; margin-bottom: 16px; font-size: 13.5px; line-height: 1.45; color: inherit; border-color: rgba(245, 184, 65, 0.4); }
-.oppstrip:hover { border-color: var(--brand); }
-.oppstrip > span { flex: 1; min-width: 0; }
-.oppstrip svg { flex: none; color: var(--brand); }
 
 /* ---------- "no call yet" in plain words ---------- */
 .vtag { display: inline-flex; align-items: center; gap: 5px; width: fit-content; font-family: var(--font-ui); font-size: 13px; font-weight: 600; line-height: 1.3; letter-spacing: 0; color: var(--neutral); }

@@ -28,11 +28,14 @@ export async function derivativesView(db: MarketDb, i: InstrumentDef) {
   if (!s || !s.json) {
     return { available: false, kind: i.derivKind, symbol: i.symbol, reason: "No futures and options data yet. It arrives after the close." };
   }
-  const c = s.json as ChainSnapshot;
-  const ageSec = Math.max(0, Math.round((Date.now() - Date.parse(c.asOf)) / 1000));
+  return chainView(i, s.json as ChainSnapshot, Date.now());
+}
+
+export function chainView(i: InstrumentDef, c: ChainSnapshot, now: number) {
+  const ageSec = Math.max(0, Math.round((now - Date.parse(c.asOf)) / 1000));
   const live = c.source === "5paisa";
   // old option prices are worse than none while the market is open
-  if (live && ageSec > 60 && nseSessionOpen(Date.now())) return { available: false, kind: i.derivKind, symbol: i.symbol, reason: "Live option prices are updating. They return in a moment." };
+  if (live && ageSec > 60 && nseSessionOpen(now)) return { available: false, kind: i.derivKind, symbol: i.symbol, reason: "Live option prices are updating. They return in a moment." };
   return {
     available: true,
     kind: "option_chain",

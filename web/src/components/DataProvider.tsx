@@ -4,12 +4,15 @@ import { LiveStore, setActiveLive } from "../engine/live";
 import { nseSession, pace } from "../engine/sessions";
 import type { Instrument, Universe } from "../engine/types";
 import { marketApi, normalizeUniverse, type UnavailableInstrument } from "../api/market";
+import { lastPrices, onCalls, onFlow, onPrices, pricesFlow, startLive } from "../api/live";
+import { pushOntoInstruments, type PricePush } from "../engine/livePush";
 import { ApiError } from "../api/client";
 import { useConfig } from "../api/config";
 import { toast } from "./ui";
 
 /**
- * Live market data for the whole app: GET /api/v1/market/universe, polled every 5 s while the tab is visible
+ * Live market data for the whole app. Prices arrive over one open connection (api/live.ts); GET /api/v1/market/universe
+ * brings the calls, about every two minutes and whenever one changes. Without the connection it is polled every 5 s while the tab is visible
  * in
  * market hours, once a minute when the market is shut, and every 5 minutes in a hidden tab (coming back refreshes at once). There is no fallback dataset: until the API answers (or while it can't), `phase` is "loading" / "unavailable" and the UI says so.
  */
@@ -43,11 +46,13 @@ export function useData(): DataState {
 
 /** Fast while the tab is visible (live quotes and call status change every few seconds), slow in the background. */
 const POLL_VISIBLE_MS = 5_000;
+/** While the live connection delivers prices, asking only has to pick up what it doesn't carry. */
+const POLL_PUSHED_MS = 120_000;
 const POLL_HIDDEN_MS = 300_000;
 const RETRY_MAX_MS = 60_000;
 /** Nothing on screen may be older than this in market hours, even if this browser stops hearing from us. */
 const SHOW_MAX_MS = 45_000;
-const pollMs = () => (typeof document !== "undefined" && document.visibilityState === "hidden" ? POLL_HIDDEN_MS : pace(POLL_VISIBLE_MS));
+const pollMs = () => (typeof document !== "undefined" && document.visibilityState === "hidden" ? POLL_HIDDEN_MS : pricesFlow() ? POLL_PUSHED_MS : pace(POLL_VISIBLE_MS));
 
 async function fetchUniverse() {
   const ctrl = new AbortController();
@@ -126,7 +131,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
           setState({ phase: "unavailable", reason, unavailable: u.unavailable, lastPollAt: Date.now(), stale: false, nextRetryAt: schedule(pollMs()) ?? null });
           return;
         }
-        const insts = u.universe.instruments;
+        // this answer may be a few seconds older than the last prices sent
+        const sent = nseSession().state === "open" ? lastPrices() : null;
+        const insts = sent ? pushOntoInstruments(u.universe.instruments, sent) : u.universe.instruments;
+        u.universe.instruments = insts;
         last = insts;
         lastAt = Date.now();
         lastUniverse = u.universe;
@@ -173,6 +181,28 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
     };
     void poll();
+    const pollIn = (ms: number) => {
+      if (!alive || inFlight || Date.now() + ms < retryNotBefore.current) return;
+      window.clearTimeout(timer);
+      schedule(ms);
+    };
+    const offs = liveFlagOff ? [] : [
+      startLive(),
+      onPrices((p: PricePush) => {
+        // the closing prices: the server decides what a closed market shows
+        if (nseSession().state !== "open") return pollIn(3_000 + Math.random() * 3_000);
+        if (!last.length || !lastUniverse || !storeRef.current) return;
+        last = pushOntoInstruments(last, p);
+        lastAt = Date.now();
+        lastUniverse = { ...lastUniverse, instruments: last };
+        setDataset(lastUniverse);
+        storeRef.current.applyUniverse(last);
+        setState((s) => ({ ...s, phase: "ready", lastPollAt: lastAt, stale: false }));
+      }),
+      // answers are kept for 3 s at the edge: wait that out, and don't all come at once
+      onCalls(() => document.visibilityState === "visible" && pollIn(3_500 + Math.random() * 2_500)),
+      onFlow(() => document.visibilityState === "visible" && storeRef.current && pollIn(pricesFlow() ? POLL_PUSHED_MS : 500 + Math.random() * 1_500)),
+    ];
     // back to the tab: refresh now instead of waiting out the background interval
     const onVisible = () => {
       if (!alive || document.visibilityState !== "visible") return;
@@ -187,6 +217,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       alive = false;
+      offs.forEach((off) => off());
       window.clearTimeout(timer);
       window.clearInterval(ageOut);
       document.removeEventListener("visibilitychange", onVisible);

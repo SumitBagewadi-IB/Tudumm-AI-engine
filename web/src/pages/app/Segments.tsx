@@ -1,3 +1,4 @@
+import { useSegments } from "../../api/segments";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowDown, ArrowUp } from "lucide-react";
@@ -8,7 +9,6 @@ import { instruments } from "../../engine/universe";
 import type { Instrument, LiveStatus, Regime } from "../../engine/types";
 import { isTrade } from "../../engine/types";
 import { useAllTicks, useStatuses, type Tick } from "../../engine/live";
-import { segmentPace } from "../../engine/sessions";
 import { fmtPrice, fmtSignedPct, arrow, upDown } from "../../engine/format";
 import { useDataset } from "../../engine/universe";
 import { useData } from "../../components/DataProvider";
@@ -17,8 +17,7 @@ import { instrumentItem } from "../../components/shareItems";
 import { Futures, day, fnoAsOf, heatBg, val } from "../../components/Futures";
 import { VerdictTag } from "../../components/Readiness";
 import { FreshnessBadge, LiveUnavailable } from "../../components/badges";
-import { useApi } from "../../api/useApi";
-import { marketApi, type FnoRow } from "../../api/market";
+import type { FnoRow } from "../../api/market";
 
 const SEGMENTS = [
   { id: "stocks", label: "Stocks" },
@@ -43,7 +42,7 @@ export default function Segments() {
   const [view, setView] = useState<View>("heatmap");
   const ticks = useAllTicks();
   const statuses = useStatuses();
-  const more = useApi("market:segments", marketApi.segments, { refreshMs: 5_000, pace: segmentPace });
+  const more = useSegments();
   const pick = (id: SegmentId) => setParams(id === "stocks" ? {} : { segment: id }, { replace: true });
 
   const calls = seg.id === "stocks" || seg.id === "fno";
