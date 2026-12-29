@@ -14,7 +14,7 @@ const STALE_SEC: Record<string, number> = { realtime: 1800, eod: 6 * 86400 };
  *  outside it, the last session's close stays valid over weekends and short holidays. */
 function isStale(i: InstrumentDef, freshness: string, asOf: string | null, now: number, confirmed: string | null): boolean {
   if (!asOf) return true;
-  if (nseSessionOpen(now)) return freshness !== "realtime" || now - Date.parse(confirmed ?? asOf) > (confirmed ? LIVE_MAX_SEC : 120) * 1000 || now - Date.parse(asOf) > 180_000;
+  if (nseSessionOpen(now)) return freshness !== "realtime" || now - Date.parse(confirmed ?? asOf) > LIVE_MAX_SEC * 1000 || now - Date.parse(asOf) > 180_000;
   const age = (now - Date.parse(asOf)) / 1000;
   if (i.market === "IN" && freshness === "realtime") return age > 5 * 86400;
   return age > (STALE_SEC[freshness] ?? 86400);
@@ -149,11 +149,11 @@ export async function buildUniverse(db: MarketDb, now = Date.now(), reuse = fals
   ]);
   const row = parseLive(liveRows?.[0]?.json);
   const live = isCurrent(row, now) ? row : null;
-  // without the live row the stored quotes are the prices, so they must be read each time
+  // without a current live row the stored prices are what is shown, so they must be read each time
   let base = reuse && live && slow && Math.abs(now - slow.at) < SLOW_MS ? slow : null;
   if (!base) {
     const [q0, s0, e0] = await db.read([
-      stmt(`SELECT symbol, price, prev_close, change_pct, as_of, source FROM quotes`),
+      stmt(`SELECT symbol, price, prev_close, change_pct, as_of, source FROM quotes_now`),
       stmt(`SELECT symbol, evaluated_at, view FROM engine_state`),
       stmt(`SELECT symbol, enabled FROM instruments`),
     ]);

@@ -8,6 +8,7 @@ import { instruments } from "../../engine/universe";
 import type { Instrument, LiveStatus, Regime } from "../../engine/types";
 import { isTrade } from "../../engine/types";
 import { useAllTicks, useStatuses, type Tick } from "../../engine/live";
+import { segmentPace } from "../../engine/sessions";
 import { fmtPrice, fmtSignedPct, arrow, upDown } from "../../engine/format";
 import { useDataset } from "../../engine/universe";
 import { useData } from "../../components/DataProvider";
@@ -42,7 +43,7 @@ export default function Segments() {
   const [view, setView] = useState<View>("heatmap");
   const ticks = useAllTicks();
   const statuses = useStatuses();
-  const more = useApi("market:segments", marketApi.segments, { refreshMs: 5_000 });
+  const more = useApi("market:segments", marketApi.segments, { refreshMs: 5_000, pace: segmentPace });
   const pick = (id: SegmentId) => setParams(id === "stocks" ? {} : { segment: id }, { replace: true });
 
   const calls = seg.id === "stocks" || seg.id === "fno";

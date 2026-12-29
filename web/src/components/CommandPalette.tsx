@@ -7,7 +7,7 @@ import { instruments, useDataset } from "../engine/universe";
 import { isTrade } from "../engine/types";
 import { useAllTicks, useNow, useStatuses } from "../engine/live";
 import { verdict } from "../engine/readiness";
-import { lastCloseDay, nseSession } from "../engine/sessions";
+import { lastCloseDay, nseSession, segmentPace } from "../engine/sessions";
 import { buildIndex, search, type Entry, type Lean } from "../engine/search";
 import { arrow, fmtDate, fmtNum, fmtPrice, fmtSignedPct, upDown, UPDATING } from "../engine/format";
 import { marketApi, type FnoRow, type FuturePrices } from "../api/market";
@@ -51,7 +51,7 @@ function useEntries() {
   useDataset();
   const ticks = useAllTicks();
   const statuses = useStatuses();
-  const seg = useApi("market:segments", marketApi.segments, { refreshMs: 5_000 });
+  const seg = useApi("market:segments", marketApi.segments, { refreshMs: 5_000, pace: segmentPace });
   const dir = useApi("market:shares", marketApi.shares, { refreshMs: 3_600_000 }).data;
   const opps = useOpps().data;
   const ai = useAnalysts().data?.ai ?? null;

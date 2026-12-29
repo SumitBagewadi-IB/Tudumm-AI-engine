@@ -15,7 +15,7 @@ async function snaps(db: MarketDb, keys: string[]) {
 }
 
 async function quotes(db: MarketDb, syms: string[]) {
-  const [rows] = await db.read([stmt(`SELECT * FROM quotes WHERE symbol IN (SELECT value FROM json_each(?))`, JSON.stringify(syms))]);
+  const [rows] = await db.read([stmt(`SELECT * FROM quotes_now WHERE symbol IN (SELECT value FROM json_each(?))`, JSON.stringify(syms))]);
   return new Map((rows ?? []).map((r) => [String(r.symbol), r]));
 }
 
@@ -146,7 +146,7 @@ export function depthView(i: InstrumentDef) {
 export async function candlesView(db: MarketDb, i: InstrumentDef, tf: string, limit: number) {
   if (tf === "15m") {
     const [[rows, quote], live] = await Promise.all([
-      db.read([readCandlesStmt([i.symbol], "15m", limit), stmt(`SELECT source, as_of FROM quotes WHERE symbol = ?`, i.symbol)]),
+      db.read([readCandlesStmt([i.symbol], "15m", limit), stmt(`SELECT source, as_of FROM quotes_now WHERE symbol = ?`, i.symbol)]),
       readLive(db),
     ]);
     const bars = withLiveBars((rows ?? []).map(rowBar), live?.q[i.symbol], live?.at, "15m").slice(-limit);

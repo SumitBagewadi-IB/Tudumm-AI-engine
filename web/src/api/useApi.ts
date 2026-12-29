@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { pace } from "../engine/sessions";
 
 /**
  * Minimal stale-while-revalidate cache.
  * useApi(key, fetcher): returns the cached value immediately (if any), revalidates in the
  * background on mount / key change / every `refreshMs`, and dedupes concurrent requests.
+ * `refreshMs` applies while prices move; when the market is shut `pace` slows it down.
  * key === null disables the request (e.g. signed out).
  */
 interface Entry<T = unknown> {
@@ -84,9 +86,9 @@ const EMPTY: Snapshot<never> = { data: undefined, error: null, loading: false };
 export function useApi<T>(
   key: string | null,
   fetcher: () => Promise<T>,
-  opts: { refreshMs?: number; staleMs?: number } = {},
+  opts: { refreshMs?: number; staleMs?: number; pace?: (ms: number) => number } = {},
 ): Snapshot<T> & { reload: () => Promise<T | undefined>; mutate: (next: T | ((prev: T | undefined) => T)) => void } {
-  const { refreshMs, staleMs = 5_000 } = opts;
+  const { refreshMs, staleMs = 5_000, pace: paced = pace } = opts;
   const snap = useSyncExternalStore(
     useCallback(
       (l: () => void) => {
@@ -105,13 +107,29 @@ export function useApi<T>(
     const e = entry<T>(key);
     if (Date.now() - e.at > staleMs) revalidate(key, fetcher).catch(() => undefined);
     if (!refreshMs) return;
-    const t = window.setInterval(() => {
-      if (document.visibilityState === "visible") revalidate(key, fetcher).catch(() => undefined);
-    }, refreshMs);
-    return () => window.clearInterval(t);
+    let t = 0;
+    const arm = () => {
+      t = window.setTimeout(() => {
+        if (document.visibilityState === "visible") revalidate(key, fetcher).catch(() => undefined);
+        arm();
+      }, paced(refreshMs));
+    };
+    arm();
+    // back to the tab: refresh now instead of waiting for the next turn
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || Date.now() - e.at < refreshMs) return;
+      window.clearTimeout(t);
+      revalidate(key, fetcher).catch(() => undefined);
+      arm();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearTimeout(t);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
     // fetcher identity is intentionally not a dependency (callers pass inline closures)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, refreshMs, staleMs]);
+  }, [key, refreshMs, staleMs, paced]);
 
   const reload = useCallback(async () => {
     if (!key) return undefined;

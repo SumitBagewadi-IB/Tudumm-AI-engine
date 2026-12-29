@@ -406,10 +406,10 @@ export class IndiaBook {
     if (o) this.bars.set(sym, { symbol: sym, tf: "1D", t: dayT(istYmd(nowMs)), o, h: Math.max(h, o), l: Math.min(l, o), c: last, v: volume ?? 0 });
   }
 
-  pendingIntradayCandles(due: (symbol: string) => boolean = () => true): CandleRow[] {
+  pendingIntradayCandles(): CandleRow[] {
     return [...this.dirtyIntraday].flatMap((key) => {
       const bar = this.intradayBars.get(key);
-      return bar && due(bar.symbol) ? [bar] : [];
+      return bar ? [bar] : [];
     });
   }
 
@@ -442,9 +442,9 @@ export class IndiaBook {
     return [...this.bySymbol.keys()].filter((s) => nowMs - (this.lastTickMs.get(s) ?? 0) > quietMs);
   }
 
-  /** `due` limits the push to some symbols; the others stay marked as changed for a later one. */
-  takeQuotes(all: boolean, nowIso: string, due: (symbol: string) => boolean = () => true): QuoteRow[] {
-    const syms = (all ? [...this.quotes.keys()] : [...this.dirty]).filter(due);
+  /** `maxAgeMs`: how long ago a price may have last traded. */
+  takeQuotes(all: boolean, nowIso: string, maxAgeMs = MAX_LIVE_QUOTE_AGE_MS): QuoteRow[] {
+    const syms = all ? [...this.quotes.keys()] : [...this.dirty];
     for (const s of syms) this.dirty.delete(s);
     const nowMs = Date.parse(nowIso);
     return syms
@@ -452,7 +452,7 @@ export class IndiaBook {
       .filter((q): q is QuoteRow => {
         if (!q) return false;
         const ageMs = nowMs - Date.parse(q.asOf);
-        return Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= MAX_LIVE_QUOTE_AGE_MS;
+        return Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= maxAgeMs;
       });
   }
 }

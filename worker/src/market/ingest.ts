@@ -98,12 +98,12 @@ export async function handleIngest(request: Request, env: Env, _ctx: ExecutionCo
   for (const x of quotes) if (BY_SYMBOL.has(x.symbol)) fresh[x.symbol] = { price: x.price, prevClose: x.prevClose, asOf: x.asOf };
   const alertPrices = Object.fromEntries(Object.entries(fresh).map(([s, x]) => [s, x.price]));
   const db = d1Db(env.DB);
-  const pairs = [...new Map(candles.map((c) => [`${c.symbol}|${c.tf}`, { symbol: c.symbol, tf: c.tf }])).values()];
+  // Pruning reads ~400 rows per instrument, so it runs only with a history top-up (each morning), never with live pushes.
+  const pairs = candles.length > 200 ? [...new Set(candles.map((c) => c.symbol))].flatMap((symbol) => [{ symbol, tf: "1D" }, { symbol, tf: "15m" }]) : [];
   try {
     await db.write([
       ...upsertCandles(candles),
-      // prune only after large batches (backfills); live pushes re-upsert the same forming bars
-      ...(candles.length > 20 ? pruneCandles(pairs, 400) : []),
+      ...pruneCandles(pairs, 400),
       ...upsertQuotes(quotes, nowIso),
       ...upsertSnapshots(snaps, nowIso),
       ...healthStmts(health, nowIso),

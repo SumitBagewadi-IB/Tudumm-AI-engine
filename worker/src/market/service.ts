@@ -10,6 +10,7 @@ import type { LedgerEntry } from "../engine/ledger";
 import { appendEntry, GENESIS_HASH } from "../engine/ledger";
 import type { InstrumentDef, SignalEvent } from "./types";
 import { BY_SYMBOL, INSTRUMENTS } from "./instruments";
+import { isCurrent, LIVE_KEY, type LiveSnapshot, withLiveBars } from "./live";
 import type { MarketDb, Row, SqlStmt } from "./store";
 import { jsonList, parseJson, readCandlesStmt, readSnapshotsStmt, stmt } from "./store";
 import type { LoadedData } from "./inputs";
@@ -323,7 +324,7 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
   for (const i of [...evalActive, ...lifeDefs]) need.set(i.symbol, i);
 
   // ---------- data reads: snapshots, quotes, bars (one round trip)
-  const keys = new Set<string>();
+  const keys = new Set<string>([LIVE_KEY]);
   const qsyms = new Set<string>();
   for (const i of need.values()) {
     for (const k of snapshotKeysFor(i)) keys.add(k);
@@ -344,7 +345,7 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
   const tfs = [...barNeed.keys()];
   const reads: SqlStmt[] = [
     readSnapshotsStmt([...keys]),
-    stmt(`SELECT symbol, price, prev_close, as_of FROM quotes WHERE symbol IN (SELECT value FROM json_each(?))`, jsonList([...qsyms])),
+    stmt(`SELECT symbol, price, prev_close, as_of FROM quotes_now WHERE symbol IN (SELECT value FROM json_each(?))`, jsonList([...qsyms])),
     stmt(
       `SELECT c.symbol AS symbol, c.t AS t, c.o AS o, c.h AS h, c.l AS l, c.c AS c, c.v AS v FROM candles c
        JOIN json_each(?) j ON c.symbol = json_extract(j.value, '$[0]') AND c.tf = json_extract(j.value, '$[1]') AND c.t > json_extract(j.value, '$[2]')
@@ -370,6 +371,15 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
   for (const [s, q] of Object.entries(input.memQuotes ?? {})) {
     const stored = data.quotes.get(s);
     if (!stored || Date.parse(q.asOf) >= Date.parse(stored.asOf)) data.quotes.set(s, q); // a delayed push may carry an older price
+  }
+  // stored bars are copied only every few minutes: today's bar comes from the live row, so a stop or target
+  // touched between two pushes still counts at once
+  const live = data.snapshots.get(LIVE_KEY)?.json as LiveSnapshot | null | undefined;
+  if (live?.q && isCurrent(live, now.getTime())) {
+    for (const i of need.values()) {
+      if (input.memBars?.[i.symbol] || i.tf !== "1D") continue;
+      data.bars.set(i.symbol, withLiveBars(data.bars.get(i.symbol) ?? [], live.q[i.symbol], live.at, "1D"));
+    }
   }
 
   const out: CycleResult = { evaluated: [], unchanged: [], issued: [], held: [], sitOut: [], transitions: [], events: 0, ledgerAppended: 0 };
@@ -601,7 +611,7 @@ async function holdOnce(db: MarketDb, id: string, hold: boolean, actor: string, 
   if (!hold && !row.published && row.status !== "pending") {
     // A held call keeps moving. Publishing it after it left its entry zone would put a fill or a win on the
     // public record that nobody could have taken.
-    const [q] = await db.read([stmt(`SELECT price FROM quotes WHERE symbol = ?`, row.symbol)]);
+    const [q] = await db.read([stmt(`SELECT price FROM quotes_now WHERE symbol = ?`, row.symbol)]);
     const px = Number(q?.[0]?.price ?? 0);
     if (row.status !== "active" || px < row.entry_low || px > row.entry_high) return { ok: false, error: "already_moved" };
   }
@@ -632,7 +642,7 @@ async function invalidateOnce(db: MarketDb, id: string, actor: string, reason: s
   const row = await loadSignal(db, id);
   if (!row) return { ok: false, error: "not_found" };
   if (row.status === "closed") return { ok: false, error: "already_closed" };
-  const [q] = await db.read([stmt(`SELECT price FROM quotes WHERE symbol = ?`, row.symbol)]);
+  const [q] = await db.read([stmt(`SELECT price FROM quotes_now WHERE symbol = ?`, row.symbol)]);
   const price = q?.[0] ? Number(q[0].price) : null;
   const nowIso = now.toISOString();
   const { signal: next, transitions } = invalidate(toLifecycle(row), price, Math.floor(now.getTime() / 1000));

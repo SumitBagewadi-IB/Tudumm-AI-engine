@@ -367,14 +367,15 @@ test("segments: trend needs enough history and compares with a moving average", 
   assert.equal(trendOf(line(40, 0))?.dir, "flat");
 });
 
-test("quotes: symbols that aren't due yet stay marked for a later push", () => {
+test("quotes: a price that last traded since the previous stored copy is still stored", () => {
   const book = new IndiaBook();
   book.setScrips(new Map([["NIFTY", { exch: "N", exchType: "C", code: 1 }], ["AXISBANK", { exch: "N", exchType: "C", code: 2 }]]));
   const now = Date.parse("2026-12-29T05:00:00Z");
   for (const Token of [1, 2]) book.apply({ Token, LastRate: 100, PClose: 99, TickDt: `/Date(${now - 1000}+0530)/` } as any, now);
-  const iso = new Date(now).toISOString();
-  assert.deepEqual(book.takeQuotes(false, iso, (s) => s === "NIFTY").map((q) => q.symbol), ["NIFTY"]);
-  assert.deepEqual(book.takeQuotes(false, iso).map((q) => q.symbol), ["AXISBANK"]);
+  const at = new Date(now - 1000).toISOString();
+  const later = new Date(now + 240_000).toISOString();
+  assert.equal(book.takeQuotes(true, later).length, 0);
+  assert.deepEqual(book.takeQuotes(true, later, 420_000).map((q) => [q.symbol, q.asOf]), [["NIFTY", at], ["AXISBANK", at]]);
 });
 
 test("segments: market hours, including MCX's later winter close", () => {

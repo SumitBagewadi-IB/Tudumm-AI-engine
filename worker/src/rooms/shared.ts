@@ -49,7 +49,7 @@ export interface Quote {
   price: number;
   as_of: string;
 }
-export const quoteOf = (env: Env, symbol: string) => first<Quote>(env, "SELECT price, as_of FROM quotes WHERE symbol = ? AND price > 0", symbol);
+export const quoteOf = (env: Env, symbol: string) => first<Quote>(env, "SELECT price, as_of FROM quotes_now WHERE symbol = ? AND price > 0", symbol);
 
 export interface IdeaRow {
   id: string;

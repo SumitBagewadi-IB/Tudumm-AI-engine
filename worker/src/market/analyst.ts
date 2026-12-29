@@ -126,7 +126,7 @@ export async function publishAnalystCall(db: MarketDb, input: PublishInput): Pro
   const nowIso = now.toISOString();
   const nowSec = Math.floor(now.getTime() / 1000);
   const [q, open, inst, strat, state, stored] = await db.read([
-    stmt(`SELECT price, day_high, day_low, as_of, source FROM quotes WHERE symbol = ?`, i.symbol),
+    stmt(`SELECT price, day_high, day_low, as_of, source FROM quotes_now WHERE symbol = ?`, i.symbol),
     stmt(`SELECT id, analyst_name FROM live_signals WHERE symbol = ? AND status IN ('pending', 'active', 't1_hit')`, i.symbol),
     stmt(`SELECT enabled FROM instruments WHERE symbol = ?`, i.symbol),
     stmt(`SELECT enabled FROM strategies WHERE strategy = ? AND market = ?`, ANALYST_STRATEGY, i.market),

@@ -37,3 +37,21 @@ export function lastCloseDay(at: number): string {
   while (shut());
   return d.toISOString().slice(0, 10);
 }
+
+const istClock = (at: number) => {
+  const d = new Date(at + 19_800_000);
+  const weekday = d.getUTCDay() >= 1 && d.getUTCDay() <= 5;
+  return { mins: d.getUTCHours() * 60 + d.getUTCMinutes(), weekday, trading: weekday && !NSE_HOLIDAYS.has(d.toISOString().slice(0, 10)) };
+};
+
+/** How long to wait before asking for data again: `ms` while NSE prices move (from pre-open until the closing
+ *  prices have settled), a minute when nothing can change faster than that. */
+export function pace(ms: number, at: number = Date.now()): number {
+  const { mins, trading } = istClock(at);
+  return trading && mins >= 535 && mins < 945 ? ms : Math.max(ms, 60_000);
+}
+/** The same for the Segments data: commodities trade until late evening, and their prices arrive every 15 s. */
+export function segmentPace(ms: number, at: number = Date.now()): number {
+  const { mins, weekday } = istClock(at);
+  return weekday && mins >= 535 && mins < 1440 ? Math.min(pace(ms, at), Math.max(ms, 15_000)) : pace(ms, at);
+}
