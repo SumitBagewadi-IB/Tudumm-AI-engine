@@ -53,7 +53,7 @@ async function nseHandoff(env: Env, now: Date): Promise<string> {
   const iso = now.toISOString();
   await db.write([
     stmt(
-      `INSERT OR REPLACE INTO snapshots (key, json, as_of, source, updated_at) VALUES ('meta:nse_cron', ?, ?, 'nse-archives', ?)`,
+      `INSERT INTO snapshots (key, json, as_of, source, updated_at) VALUES ('meta:nse_cron', ?, ?, 'nse-archives', ?) ON CONFLICT (key) DO UPDATE SET json = excluded.json, as_of = excluded.as_of, source = excluded.source, updated_at = excluded.updated_at`,
       JSON.stringify({ note: "NSE EOD ingestion runs in the Node runner (runner/ingest.ts nse-eod), not in the Worker.", at: iso }),
       iso,
       iso,

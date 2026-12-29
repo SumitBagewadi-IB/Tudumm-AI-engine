@@ -536,9 +536,9 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
   }
 
   for (const e of p.events) p.stmts.push(eventStmt(e));
-  if (p.ledger.length) p.stmts.push(stmt(`INSERT OR REPLACE INTO snapshots (key, json, as_of, source, updated_at) VALUES ('meta:ledger_head', ?, ?, 'engine', ?)`, JSON.stringify(p.head), nowIso, nowIso));
+  if (p.ledger.length) p.stmts.push(stmt(`INSERT INTO snapshots (key, json, as_of, source, updated_at) VALUES ('meta:ledger_head', ?, ?, 'engine', ?) ON CONFLICT (key) DO UPDATE SET json = excluded.json, as_of = excluded.as_of, source = excluded.source, updated_at = excluded.updated_at`, JSON.stringify(p.head), nowIso, nowIso));
   // pushes that only step open calls (every 5 s) don't count as an engine run unless something happened
-  if (input.runBy !== "ingest" || evalDefs.length || out.transitions.length) p.stmts.push(stmt(`INSERT OR REPLACE INTO snapshots (key, json, as_of, source, updated_at) VALUES ('meta:engine_run', ?, ?, 'engine', ?)`, JSON.stringify({ runBy: input.runBy, evaluated: out.evaluated.length, issued: out.issued.length, transitions: out.transitions.length }), nowIso, nowIso));
+  if (input.runBy !== "ingest" || evalDefs.length || out.transitions.length) p.stmts.push(stmt(`INSERT INTO snapshots (key, json, as_of, source, updated_at) VALUES ('meta:engine_run', ?, ?, 'engine', ?) ON CONFLICT (key) DO UPDATE SET json = excluded.json, as_of = excluded.as_of, source = excluded.source, updated_at = excluded.updated_at`, JSON.stringify({ runBy: input.runBy, evaluated: out.evaluated.length, issued: out.issued.length, transitions: out.transitions.length }), nowIso, nowIso));
   await db.write(p.stmts);
   out.events = p.events.length;
   out.ledgerAppended = p.ledger.length;
