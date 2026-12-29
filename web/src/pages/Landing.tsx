@@ -987,11 +987,7 @@ function LandingFooter() {
           <p className="disclaimer">{BETA_DISCLAIMER}</p>
           <p className="disclaimer">At launch, Tudumm will register where required (e.g., as a SEBI Research Analyst in India).</p>
           <p className="disclaimer">
-            Charts by{" "}
-            <a className="u-link" href="https://www.tradingview.com/" target="_blank" rel="noreferrer">
-              TradingView Lightweight Charts™
-            </a>
-            . © 2026 Tudumm · beta
+            © 2026 Tudumm · beta
           </p>
         </div>
       </div>

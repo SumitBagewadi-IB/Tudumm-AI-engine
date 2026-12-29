@@ -94,7 +94,7 @@ Read first:
 - **Overview:**
   - KPI tiles: users, new users over 7 and 30 days, DAU/WAU/MAU, onboarding completion, free→paid, extension-linked, open tickets.
   - Charts: new users per day, DAU per day, the funnel, plan mix, top instruments, a retention cohort table.
-  - Use plain SVG or the existing lightweight-charts only. Read `/Users/sumitbagewadi/.claude/skills/dataviz/SKILL.md` first if it exists.
+  - Use plain SVG or the chart engine in `web/src/chart` only. Read `/Users/sumitbagewadi/.claude/skills/dataviz/SKILL.md` first if it exists.
 - **Users:** search and filter, a paginated table, and a detail page (profile, plan, sessions, watchlist, tracked, alerts, tickets, the event timeline, notes). Actions: suspend/unsuspend, grant plan (with expiry), note and revoke sessions. Each takes a reason and confirms in a modal.
 - **Activity:** the live feed (10 s refresh, pause, filters).
 - **Engine:** source health; the signals table with hold/release and invalidate (reason required); the strategies kill-switch grid; "Run engine now"; the ledger head.

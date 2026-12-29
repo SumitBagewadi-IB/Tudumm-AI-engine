@@ -1,7 +1,8 @@
-import { useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { ArrowLeft, BarChart3, CircleDot, ShieldAlert } from "lucide-react";
 import { Link } from "react-router-dom";
 import { LiveChart } from "../components/LiveChart";
+import type { ToolId } from "../engine/chartTools";
 import { intradayStats } from "../engine/intraday";
 import { createDemoCandles, createDemoDepth, createDemoInstrument, createDemoProfile } from "../engine/demo";
 import { fmtPrice } from "../engine/format";
@@ -27,6 +28,7 @@ export default function DemoChart() {
   const [showEma, setShowEma] = useState(true);
   const [showVwap, setShowVwap] = useState(true);
   const [showProfile, setShowProfile] = useState(true);
+  const tools = useMemo<ToolId[]>(() => ["ribbon", ...(showEma ? (["ema"] as const) : []), ...(showVwap ? (["vwap"] as const) : []), ...(showProfile ? (["profile"] as const) : [])], [showEma, showVwap, showProfile]);
 
   return (
     <main className="demo-page">
@@ -86,9 +88,7 @@ export default function DemoChart() {
                 bars={bars}
                 tfSec={900}
                 tickable={false}
-                showEma={showEma}
-                showVwap={showVwap}
-                showProfile={showProfile}
+                tools={tools}
                 status="sit_out"
               />
             </div>

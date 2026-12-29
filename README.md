@@ -41,7 +41,7 @@ npm run typecheck    # tsc only
 | --- | --- |
 | `/` | Landing: live hero signal performing the Reveal, ticker, five layers, anatomy of a signal, sit-outs, proof, markets, personas, extension install, pricing |
 | `/app` | Signals feed: regime strip, filters (from your profile), signal cards with Track toggles, drumroll countdown for queued reveals, sit-out list, “Your risk” |
-| `/app/i/:symbol` | Instrument deep-dive: lightweight-charts candles + volume (15m–1W), EMA 20/50, SL/T1/T2 lines and an entry-zone band, signal panel with position sizer, five evidence tabs, analyst note, related signals |
+| `/app/i/:symbol` | Instrument deep-dive: Tudumm's own chart (15m–1W) with tools, drawings, rewind and tap-to-alert, EMA 20/50, SL/T1/T2 lines and an entry-zone band, signal panel with position sizer, five evidence tabs, analyst note, related signals |
 | `/app/markets` | Heatmap (colour = % change vs previous close), or a sortable table view |
 | `/app/proof` | Track record of the Indian calls: KPIs, equity curve + drawdown, monthly R heatmap, paginated ledger, **Verify chain** (Web Crypto SHA-256 over every entry) and **Tamper test** |
 | `/app/profile` | Persona, capital, risk %, watchlist/tracking, account and extension settings |
@@ -67,6 +67,6 @@ The extension’s “Open terminal” button opens `http://localhost:5180/app/i/
 
 ## Notes
 
-- Charts use [TradingView Lightweight Charts™](https://www.tradingview.com/) (Apache-2.0). The TradingView attribution logo stays on every chart.
+- Charts are drawn by Tudumm's own canvas engine: `web/src/chart/scale.ts` (arithmetic), `model.ts` (bars and tools to shapes) and `engine.ts` (drawing and gestures).
 - Fonts: Instrument Serif, Geist and Geist Mono via Fontsource (bundled, no external requests).
 - At launch, Tudumm will register where required (e.g., as a SEBI Research Analyst in India).

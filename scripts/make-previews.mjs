@@ -5,13 +5,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { FACE } from "../web/src/components/faces.ts";
 import { INSTRUMENTS } from "../worker/src/market/instruments.ts";
 
 const { chromium } = await import(process.env.PLAYWRIGHT ?? "playwright-core");
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const font = (p) => `data:font/woff2;base64,${readFileSync(join(ROOT, "web/node_modules", p)).toString("base64")}`;
-const mood = readFileSync(join(ROOT, "web/src/components/Mood.tsx"), "utf8");
-const face = (side) => `<svg class="${side}" viewBox="0 0 48 48"><path fill="currentColor" fill-rule="evenodd" d="${mood.match(new RegExp(`\\n  ${side}: "([^"]+)"`))[1]}"/></svg>`;
+const face = (side) => `<svg class="${side}" viewBox="0 0 48 48"><path fill="currentColor" fill-rule="evenodd" d="${FACE[side]}"/></svg>`;
 const FACES = face("bull") + face("neutral") + face("bear");
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 

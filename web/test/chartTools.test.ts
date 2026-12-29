@@ -23,7 +23,7 @@ const bars = make();
 const extra = { tfSec: DAY, bench: { symbol: "NIFTY", bars: bars.map((b) => ({ ...b, c: 50 })) }, oi: { callWall: 200, putWall: 90, maxPain: 120, ivAtm: 20, dte: 30 }, calls: [{ direction: "LONG" as const, issuedAt: new Date((bars[300]!.t + 3600) * 1000).toISOString(), closedAt: new Date(bars[310]!.t * 1000).toISOString(), r: 1.5 }] };
 
 test("every tool draws something, in time order, with real numbers", () => {
-  const drawnByChart = new Set(["ema", "vwap", "profile", "levels"]);
+  const drawnByChart = new Set(["ribbon", "ema", "vwap", "profile", "levels"]);
   for (const t of T.TOOLS) {
     const d = T.draw(t.id, bars, extra);
     const n = d.lines.reduce((a, l) => a + l.points.length, 0) + d.levels.length + d.marks.length;
