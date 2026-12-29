@@ -4,7 +4,7 @@ import { Link, useOutletContext } from "react-router-dom";
 import { Check, RotateCcw, SlidersHorizontal, X } from "lucide-react";
 import { SignalCard } from "../../components/SignalCard";
 import { EmptyState, Switch } from "../../components/ui";
-import { useDocumentTitle } from "../../components/hooks";
+import { usePageTitle } from "../../components/hooks";
 import { instruments, STYLE_LABEL, getInstrument, riskPerUnit, useDataset } from "../../engine/universe";
 import { useData } from "../../components/DataProvider";
 import { FreshnessBadge, LiveUnavailable, NAState, fmtAsOf } from "../../components/badges";
@@ -38,7 +38,7 @@ const SEGS: [Seg, string][] = [
 const STYLES: Style[] = ["intraday", "swing", "positional", "investing"];
 
 export function Signals() {
-  useDocumentTitle("Signals · Tudumm");
+  usePageTitle("/app");
   const ds = useDataset();
   const data = useData();
   const statuses = useStatuses();

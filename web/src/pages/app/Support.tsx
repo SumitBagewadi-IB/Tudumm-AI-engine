@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2, ChevronDown, LifeBuoy, LogIn, MessageSquare, Send } from "lucide-react";
-import { useDocumentTitle } from "../../components/hooks";
+import { usePageTitle } from "../../components/hooks";
 import { toast } from "../../components/ui";
 import { fmtAsOf } from "../../components/badges";
 import { Turnstile, type TurnstileHandle } from "../../components/Turnstile";
@@ -41,7 +41,7 @@ function when(iso: string): string {
 }
 
 export default function Support() {
-  useDocumentTitle("Support · Tudumm");
+  usePageTitle("/app/support");
   const { status } = useSession();
   const signedIn = status === "signed_in";
   return (

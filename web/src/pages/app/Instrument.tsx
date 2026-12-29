@@ -23,6 +23,7 @@ import { ChartPanel } from "../../components/ChartPanel";
 import { ShareButton } from "../../components/share";
 import { instrumentItem } from "../../components/shareItems";
 import { track } from "../../api/events";
+import { instrumentTitle } from "../../../../worker/src/lib/pages";
 
 const PERSONA_TAB: Record<Persona, LayerId> = { scalper: "flow", swing: "price", options: "derivatives", investor: "fundamentals" };
 
@@ -31,7 +32,7 @@ export default function Instrument() {
   useDataset();
   const data = useData();
   const inst = getInstrument(symbol);
-  useDocumentTitle(inst ? `${inst.symbol} · Tudumm` : "Unknown symbol · Tudumm");
+  useDocumentTitle(inst ? instrumentTitle(inst.symbol, inst.name) : "Unknown symbol · Tudumm");
   if (!inst && data.phase !== "ready") return <LiveUnavailable />;
   if (!inst) {
     const u = data.unavailable.find((x) => x.symbol === symbol?.toUpperCase());

@@ -868,3 +868,24 @@ a.ocard__sym:hover { color: var(--brand); }
 @media (max-width: 1000px) {
   .ans__ai { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* the nightly list by email */
+.nl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 20px 32px; align-items: center; padding: 22px; }
+.nl__title { font-size: 26px; line-height: 1.15; margin: 0 0 6px; }
+.nl__form { display: grid; gap: 10px; }
+.nl__row { display: flex; gap: 8px; }
+.nl__row .input { flex: 1; min-width: 0; min-height: 44px; }
+.nl__row .btn { min-height: 44px; white-space: nowrap; }
+.nl__ok { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; line-height: 1.45; color: var(--text-2); cursor: pointer; }
+.nl__ok input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--brand); }
+.nl__done { display: flex; gap: 10px; margin: 0; line-height: 1.5; }
+.nl__done svg { color: var(--long); flex: none; margin-top: 3px; }
+.nlp { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 40px 16px; }
+.nlp__box { width: 100%; max-width: 560px; padding: 28px; display: grid; gap: 18px; justify-items: start; }
+.nlp__box h1 { font-size: 34px; line-height: 1.1; margin: 0 0 8px; }
+.nlp__box p { margin: 0; }
+.nlp__box .nl__form { width: 100%; }
+.nlp__note { font-size: 13px; }
+.nlp__legal { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; font-size: 13px; }
+@media (max-width: 760px) { .nl { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .nl__row { flex-direction: column; } .nlp__box { padding: 22px 18px; } }

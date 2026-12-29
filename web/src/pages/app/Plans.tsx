@@ -5,7 +5,7 @@ import { useCaps, usePlans } from "../../api/config";
 import { track } from "../../api/events";
 import { useInvestRoom, useTradeRoom } from "../../api/rooms";
 import { refreshMe, useSession } from "../../api/session";
-import { useDocumentTitle } from "../../components/hooks";
+import { usePageTitle } from "../../components/hooks";
 import { daysLeft, paymentLanded, PlanCards } from "../../components/plans";
 import { fmtDate } from "../../engine/format";
 
@@ -41,7 +41,7 @@ function returnState(q: URLSearchParams): Return | null {
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 export default function Plans() {
-  useDocumentTitle("Plans · Tudumm");
+  usePageTitle("/app/plans");
   const [params, setParams] = useSearchParams();
   const picked = params.get("plan");
   const [billing, setBilling] = useState(() => returnState(params));

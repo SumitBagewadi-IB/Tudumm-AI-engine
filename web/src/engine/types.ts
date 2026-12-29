@@ -39,6 +39,8 @@ export interface SignalBase {
   sitOutReason?: string | null;
   /** The direction engine v0 was considering when it sat out. */
   candidate?: Direction | null;
+  /** The direction the checks were scored toward, also when there is no candidate. */
+  lean?: Direction | null;
   lastClosed?: { id: string; outcome: string | null; r: number | null; closedAt: string | null } | null;
 }
 

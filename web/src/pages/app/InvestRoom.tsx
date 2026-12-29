@@ -6,7 +6,7 @@ import { errorText } from "../../api/client";
 import { openSignIn, useSession } from "../../api/session";
 import { ShareButton } from "../../components/share";
 import { ideaItem } from "../../components/shareItems";
-import { useDocumentTitle } from "../../components/hooks";
+import { usePageTitle } from "../../components/hooks";
 import { oldPrice, RoomError, StancePill, Tabs, Updates } from "../../components/rooms";
 import { PlanNudge } from "../../components/plans";
 import { EmptyState, toast } from "../../components/ui";
@@ -41,7 +41,7 @@ function usePrices() {
 }
 
 export default function InvestRoom() {
-  useDocumentTitle("Invest room · Tudumm");
+  usePageTitle("/app/invest");
   const [params, setParams] = useSearchParams();
   const linked = params.get("idea");
   const session = useSession();

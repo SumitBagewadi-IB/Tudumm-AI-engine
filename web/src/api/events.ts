@@ -6,6 +6,7 @@
 // - props are flat and short; never put emails, names or free text in them
 import { useSyncExternalStore } from "react";
 import { onListToggle, storage } from "../engine/profile";
+import { firstSource, readSource } from "./source";
 
 export const EVENT_NAMES = [
   "page_view",
@@ -40,6 +41,8 @@ export const EVENT_NAMES = [
   "analysts_view",
   "chart_tool",
   "search_open",
+  "visit",
+  "nightly_join",
 ] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
 const ALLOWED = new Set<string>(EVENT_NAMES);
@@ -114,7 +117,7 @@ export function track(name: EventName, props?: Record<string, unknown>) {
 }
 
 function body(events: QueuedEvent[]) {
-  return JSON.stringify({ anonId: anonId(), source: "web", events: events.map((e) => ({ name: e.name, props: e.props, path: e.path, ts: e.ts })) });
+  return JSON.stringify({ anonId: anonId(), source: "web", first: firstSource(), events: events.map((e) => ({ name: e.name, props: e.props, path: e.path, ts: e.ts })) });
 }
 
 export async function flush(useBeacon = false): Promise<void> {
@@ -152,6 +155,19 @@ if (typeof window !== "undefined") {
     if (document.visibilityState === "hidden") void flush(true);
   });
   window.addEventListener("pagehide", () => void flush(true));
+}
+
+/** Once per tab session: where this visit came from. */
+export function trackVisit() {
+  try {
+    if (window.sessionStorage.getItem("tudumm.visit")) return;
+    window.sessionStorage.setItem("tudumm.visit", "1");
+  } catch {
+    /* no storage: counted per page load */
+  }
+  if (!enabled) return;
+  firstSource();
+  track("visit", { ...readSource(window.location.href, document.referrer) });
 }
 
 // watchlist / tracking toggles anywhere in the app

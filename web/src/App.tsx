@@ -5,7 +5,7 @@ import { Signals } from "./pages/app/Signals";
 import { NotFound } from "./pages/NotFound";
 import { DataProvider } from "./components/DataProvider";
 import { SignInSheet } from "./components/SignInSheet";
-import { track } from "./api/events";
+import { track, trackVisit } from "./api/events";
 
 const Landing = lazy(() => import("./pages/Landing"));
 const DemoChart = lazy(() => import("./pages/DemoChart"));
@@ -21,13 +21,17 @@ const Profile = lazy(() => import("./pages/app/Profile"));
 const Account = lazy(() => import("./pages/app/Account"));
 const Support = lazy(() => import("./pages/app/Support"));
 const LinkDevice = lazy(() => import("./pages/app/Link"));
+const Nightly = lazy(() => import("./pages/Nightly"));
 const Legal = lazy(() => import("./pages/legal/Legal"));
 
 /** page_view on every route change (admin and analyst routes are never tracked). */
 function RouteTracker() {
   const { pathname } = useLocation();
   useEffect(() => {
-    if (!/^\/(admin|analyst)(\/|$)/.test(pathname)) track("page_view");
+    if (!/^\/(admin|analyst)(\/|$)/.test(pathname)) {
+      trackVisit();
+      track("page_view");
+    }
   }, [pathname]);
   return null;
 }
@@ -53,6 +57,7 @@ export function App() {
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/demo" element={<DemoChart />} />
+        <Route path="/nightly" element={<Nightly />} />
         <Route path="/terms" element={<Legal doc="terms" />} />
         <Route path="/privacy" element={<Legal doc="privacy" />} />
         <Route path="/risk" element={<Legal doc="risk" />} />

@@ -7,7 +7,7 @@ import { SignalCard } from "../components/SignalCard";
 import { DirectionPill } from "../components/signal";
 import { EquityCurve } from "../components/charts";
 import { SessionChip, Toaster, toast } from "../components/ui";
-import { useDocumentTitle, useReducedMotion } from "../components/hooks";
+import { usePageTitle, useReducedMotion } from "../components/hooks";
 import { DataProvider, useData } from "../components/DataProvider";
 import { EngineTag, FreshnessBadge, LegalLinks, LiveUnavailable, fmtAsOf } from "../components/badges";
 import { instruments, sitOutInstruments, tradeInstruments, useDataset, LAYER_ORDER, LAYER_LABEL } from "../engine/universe";
@@ -16,6 +16,7 @@ import { isTrade } from "../engine/types";
 import { useTick, useStatuses } from "../engine/live";
 import { openSignIn, useSession } from "../api/session";
 import { useCaps } from "../api/config";
+import { NightlyCard, useNightlyOpen } from "../components/nightly";
 import { PlanCards } from "../components/plans";
 import { track } from "../api/events";
 import { isIndian, marketApi, type CandlesRes, type LedgerEntryV2 } from "../api/market";
@@ -84,7 +85,7 @@ function trackRecordLine(l: ReturnType<typeof useLiveLedger>): string {
 }
 
 export default function Landing() {
-  useDocumentTitle("Tudumm · Indian markets. One verdict.");
+  usePageTitle("/");
   const { hash } = useLocation();
   useEffect(() => {
     if (!hash) {
@@ -108,6 +109,7 @@ export default function Landing() {
           <MarketsCovered />
           <Personas />
           <ExtensionSection />
+          <NightlySection />
           <Pricing />
         </main>
         <LandingFooter />
@@ -932,6 +934,17 @@ function Pricing() {
             Compare plans in full
           </Link>
         </p>
+      </div>
+    </section>
+  );
+}
+
+function NightlySection() {
+  if (!useNightlyOpen()) return null;
+  return (
+    <section className="lsec" id="nightly">
+      <div className="lsec__in">
+        <NightlyCard from="landing" />
       </div>
     </section>
   );

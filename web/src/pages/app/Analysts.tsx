@@ -8,7 +8,7 @@ import { track } from "../../api/events";
 import type { PlanDef } from "../../api/types";
 import { PlanButton } from "../../components/plans";
 import { EmptyState } from "../../components/ui";
-import { useDocumentTitle } from "../../components/hooks";
+import { usePageTitle } from "../../components/hooks";
 import { isCovered } from "../../engine/universe";
 import { fmtDate, fmtSignedPct, MINUS, upDown, UPDATING } from "../../engine/format";
 
@@ -34,7 +34,7 @@ const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigi
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 export default function Analysts() {
-  useDocumentTitle("Analysts · Tudumm");
+  usePageTitle("/app/analysts");
   const q = useAnalysts();
   const d = q.data;
   useEffect(() => track("analysts_view"), []);

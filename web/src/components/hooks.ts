@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { PAGES } from "../../../worker/src/lib/pages";
 
 const mq = typeof window !== "undefined" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 function subscribeRM(l: () => void) {
@@ -59,6 +60,11 @@ export function useCountUp(target: number, runKey: string | number | null, durat
     if (runKey === null || reduced) setV(target);
   }, [target, runKey, reduced]);
   return v;
+}
+
+/** The page's public title, the same one search engines and shared links get. */
+export function usePageTitle(path: string) {
+  useDocumentTitle(PAGES[path]?.title ?? "Tudumm");
 }
 
 export function useDocumentTitle(title: string) {
