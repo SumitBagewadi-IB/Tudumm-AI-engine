@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EMPTY_UNIVERSE, setDataset } from "../engine/universe";
 import { LiveStore, setActiveLive } from "../engine/live";
+import { nseSession } from "../engine/sessions";
+import type { Instrument, Universe } from "../engine/types";
 import { marketApi, normalizeUniverse, type UnavailableInstrument } from "../api/market";
 import { ApiError } from "../api/client";
 import { useConfig } from "../api/config";
@@ -41,6 +43,8 @@ export function useData(): DataState {
 /** Fast while the tab is visible (live quotes and call status change every few seconds), slow in the background. */
 const POLL_VISIBLE_MS = 5_000;
 const POLL_HIDDEN_MS = 60_000;
+/** Nothing on screen may be older than this in market hours, even if this browser stops hearing from us. */
+const SHOW_MAX_MS = 45_000;
 const pollMs = () => (typeof document !== "undefined" && document.visibilityState === "hidden" ? POLL_HIDDEN_MS : POLL_VISIBLE_MS);
 
 async function fetchUniverse() {
@@ -82,6 +86,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
       timer = window.setTimeout(poll, ms);
       return Date.now() + ms;
     };
+    // A lost connection or a sleeping laptop must not leave old prices on screen.
+    let last: Instrument[] = [];
+    let lastAt = 0;
+    const ageOut = window.setInterval(() => {
+      if (!last.length || Date.now() - lastAt < SHOW_MAX_MS || nseSession().state !== "open") return;
+      const old = last.map((i) => ({ ...i, stale: true }));
+      last = [];
+      setDataset({ ...lastUniverse!, instruments: old });
+      storeRef.current?.applyUniverse(old);
+      setState((s) => ({ ...s, stale: true }));
+    }, 1_000);
+    let lastUniverse: Universe | null = null;
     let inFlight = false;
     const poll = async () => {
       if (inFlight) return;
@@ -109,6 +125,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
           return;
         }
         const insts = u.universe.instruments;
+        last = insts;
+        lastAt = Date.now();
+        lastUniverse = u.universe;
         setDataset(u.universe);
         if (!storeRef.current) {
           const store = new LiveStore(insts);
@@ -167,6 +186,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
       window.clearTimeout(timer);
+      window.clearInterval(ageOut);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [liveFlagOff, nonce]);

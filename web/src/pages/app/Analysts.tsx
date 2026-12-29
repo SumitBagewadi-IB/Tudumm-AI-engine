@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bot, Check, UserRound } from "lucide-react";
 import { useAnalysts, type AiTier, type AnalystsRes, type Person } from "../../api/analysts";
+import { pricesNote } from "../../api/opps";
 import { track } from "../../api/events";
 import type { PlanDef } from "../../api/types";
 import { PlanButton } from "../../components/plans";
 import { EmptyState } from "../../components/ui";
 import { useDocumentTitle } from "../../components/hooks";
 import { isCovered } from "../../engine/universe";
-import { fmtDate, fmtSignedPct, MINUS } from "../../engine/format";
+import { fmtDate, fmtSignedPct, MINUS, upDown, UPDATING } from "../../engine/format";
 
 const AI: Record<PlanDef["id"], { name: string; line: string; checks: string[] }> = {
   free: {
@@ -57,7 +58,7 @@ export default function Analysts() {
           </h2>
           {d?.ai && (
             <p className="t2">
-              {d.ai.scanned.toLocaleString("en-IN")} shares tested after the close on {fmtDate(d.ai.date)}. Each analyst is stricter than the one before.
+              {d.ai.scanned.toLocaleString("en-IN")} shares tested after the close on {fmtDate(d.ai.date)}. Each analyst is stricter than the one before. {pricesNote(d.ai.prices, d.ai.date)}.
             </p>
           )}
         </header>
@@ -161,8 +162,8 @@ function AiCard({ t, hold }: { t: AiTier; hold: number }) {
                     <small className="t3">{x.name}</small>
                   </span>
                   <span className="mono">
-                    {inr(x.price)}
-                    <small className={x.changePct >= 0 ? "c-long" : "c-short"}>{fmtSignedPct(x.changePct)}</small>
+                    {x.price === null ? UPDATING : inr(x.price)}
+                    <small className={upDown(x.changePct)}>{x.changePct === null ? "" : fmtSignedPct(x.changePct)}</small>
                   </span>
                 </li>
               ))}

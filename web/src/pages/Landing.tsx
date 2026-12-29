@@ -21,7 +21,7 @@ import { track } from "../api/events";
 import { isIndian, marketApi, type CandlesRes, type LedgerEntryV2 } from "../api/market";
 import { useApi } from "../api/useApi";
 import type { CurvePoint } from "../engine/ledger";
-import { fmtPrice, fmtSignedPct, fmtPct, MINUS } from "../engine/format";
+import { fmtPrice, fmtSignedPct, fmtPct, MINUS, arrow, upDown } from "../engine/format";
 import { NSE_HOURS } from "../engine/sessions";
 import { PERSONAS, updateProfile, type Persona } from "../engine/profile";
 import { LAYER_QUESTION, layerTone } from "../engine/evidence";
@@ -322,8 +322,8 @@ function TickerItem({ inst }: { inst: Instrument }) {
     <Link to={`/app/i/${inst.symbol}`} className="ticker__item mono" tabIndex={-1}>
       <b>{inst.symbol}</b>
       <span>{fmtPrice(inst, t.price, { currency: false })}</span>
-      <span className={chg >= 0 ? "c-long" : "c-short"}>
-        {chg >= 0 ? "▲" : "▼"} {fmtSignedPct(chg)}
+      <span className={upDown(chg)}>
+        {arrow(chg)} {fmtSignedPct(chg)}
       </span>
       <FreshnessBadge inst={inst} compact />
     </Link>

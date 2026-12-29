@@ -1,0 +1,98 @@
+// Live prices beyond the tracked instruments: every stock on the nightly lists, and the nearest future of
+// each stock with F&O. They only need a price, so they go into the one live row and never become candles.
+import type { LiveFuture, LivePrice } from "../../worker/src/market/live.ts";
+import { roundTo } from "../../worker/src/engine/util.ts";
+import { INSTRUMENTS } from "../../worker/src/market/instruments.ts";
+import type { FpScrip, FpTick } from "./fivepaisa.ts";
+import { parseNetDate } from "./fivepaisa.ts";
+import type { ScripRow } from "./india.ts";
+import { istYmd } from "./india.ts";
+
+/** Written by the nightly scan (runner/jobs/scan.ts) next to the scrip master cache. */
+export const WATCH_FILE = "watch-symbols.json";
+/** 5paisa's stream takes 3,000 scrips; the lists hold a few hundred at most. */
+export const MAX_WATCH = 1000;
+
+export function listScrips(rows: ScripRow[], symbols: string[], skip: ReadonlySet<string>): Map<string, FpScrip> {
+  const want = new Set(symbols.filter((s) => !skip.has(s)).slice(0, MAX_WATCH));
+  const out = new Map<string, FpScrip>();
+  for (const r of rows) {
+    if (r.exch !== "N" || r.exchType !== "C") continue;
+    const eq = r.names.find((n) => n.endsWith("_EQ") && want.has(n.slice(0, -3)));
+    const sym = eq ? eq.slice(0, -3) : r.series === "EQ" ? r.names.find((n) => want.has(n)) : undefined;
+    if (sym && (eq || !out.has(sym))) out.set(sym, { exch: "N", exchType: "C", code: r.code });
+  }
+  return out;
+}
+
+/** Nearest unexpired future per F&O instrument. NIFTY and BANKNIFTY come from the options feed instead. */
+export function nearFutures(rows: ScripRow[], nowMs: number): Map<string, { scrip: FpScrip; expiry: string }> {
+  const today = istYmd(nowMs);
+  const want = new Set(INSTRUMENTS.filter((i) => i.derivKind === "option_chain" && i.symbol !== "NIFTY" && i.symbol !== "BANKNIFTY").map((i) => i.symbol));
+  const out = new Map<string, { scrip: FpScrip; expiry: string }>();
+  for (const r of rows) {
+    if (r.exch !== "N" || r.exchType !== "D" || r.scripType !== "XX") continue;
+    const m = /^(\S+) \d/.exec(r.names[0] ?? "");
+    const sym = m?.[1];
+    const expiry = r.expiry.slice(0, 10);
+    if (!sym || !want.has(sym) || !/^\d{4}-\d{2}-\d{2}$/.test(expiry) || expiry < today) continue;
+    const old = out.get(sym);
+    if (!old || expiry < old.expiry) out.set(sym, { scrip: { exch: "N", exchType: "D", code: r.code }, expiry });
+  }
+  return out;
+}
+
+interface Seen { p: number; c: number | null; a: number; seenAt: number }
+
+export class WatchBook {
+  private stocks = new Map<number, string>();
+  private futures = new Map<number, { symbol: string; expiry: string }>();
+  scrips: FpScrip[] = [];
+  private seen = new Map<number, Seen>();
+
+  set(stocks: Map<string, FpScrip>, futures: Map<string, { scrip: FpScrip; expiry: string }>): FpScrip[] {
+    this.stocks = new Map([...stocks].map(([s, x]) => [x.code, s]));
+    this.futures = new Map([...futures].map(([symbol, x]) => [x.scrip.code, { symbol, expiry: x.expiry }]));
+    this.scrips = [...stocks.values(), ...[...futures.values()].map((x) => x.scrip)];
+    for (const code of this.seen.keys()) if (!this.stocks.has(code) && !this.futures.has(code)) this.seen.delete(code);
+    return this.scrips;
+  }
+
+  apply(ticks: FpTick[], nowMs: number): void {
+    const today = istYmd(nowMs);
+    for (const t of ticks) {
+      const code = Number(t.Token);
+      if (!this.stocks.has(code) && !this.futures.has(code)) continue;
+      const p = Number(t.LastRate);
+      const at = parseNetDate(t.TickDt);
+      // a stock can go minutes between trades: its last price today is still the current one
+      if (!(p > 0) || at === null || at > nowMs + 5_000 || istYmd(at) !== today) continue;
+      const old = this.seen.get(code);
+      if (old && at < old.a * 1000) {
+        old.seenAt = nowMs; // REST can trail the stream by a trade
+        continue;
+      }
+      const pc = Number(t.PClose);
+      this.seen.set(code, { p, c: pc > 0 ? roundTo((p / pc - 1) * 100, 3) : null, a: Math.floor(Math.min(at, nowMs) / 1000), seenAt: nowMs });
+    }
+  }
+
+  /** Not heard from for `quietMs`: asked for over REST, which confirms the price even if nothing traded. */
+  quiet(nowMs: number, quietMs: number): FpScrip[] {
+    return this.scrips.filter((s) => nowMs - (this.seen.get(s.code)?.seenAt ?? 0) > quietMs);
+  }
+
+  /** `maxMs`: how long ago a price may have been confirmed and still be sent. */
+  take(nowMs: number, maxMs: number): { q: Record<string, LivePrice>; f: Record<string, LiveFuture> } {
+    const q: Record<string, LivePrice> = {};
+    const f: Record<string, LiveFuture> = {};
+    for (const [code, x] of this.seen) {
+      if (nowMs - x.seenAt > maxMs || istYmd(x.a * 1000) !== istYmd(nowMs)) continue;
+      const sym = this.stocks.get(code);
+      const fut = this.futures.get(code);
+      if (sym) q[sym] = { p: x.p, c: x.c, a: x.a };
+      else if (fut) f[fut.symbol] = { p: x.p, c: x.c, a: x.a, e: fut.expiry };
+    }
+    return { q, f };
+  }
+}

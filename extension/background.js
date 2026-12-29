@@ -1,6 +1,6 @@
 // Tudumm background service worker (ES module).
 // - Owns the market data: the universe from {webUrl}/api/v1/market/universe
-//   (60 s cache, also kept in chrome.storage.session so a restarted worker doesn't
+//   (5 s cache, also kept in chrome.storage.session so a restarted worker doesn't
 //   refetch). There is no fallback data: when the API can't be reached the
 //   surfaces show "Can't reach Tudumm — retrying".
 // - Answers the content-script chip (detect / snapshot) from that data.

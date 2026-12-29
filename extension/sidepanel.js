@@ -227,7 +227,7 @@ function liveMeta() {
   return h(
     "p",
     { class: "feed-meta mono", id: "feed-meta" },
-    `Signals and prices refreshed ${at} · every 60 s`,
+    `Signals and prices refreshed ${at} · every 5 s`,
     p && p.stale ? " · last refresh failed, showing the previous data" : "",
   );
 }

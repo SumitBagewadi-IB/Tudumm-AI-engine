@@ -1,6 +1,6 @@
 // Turns each kind of card into the same shareable item.
 import type { FuturePrice, FnoRow } from "../api/market";
-import type { OppRow } from "../api/opps";
+import type { ListPrices, OppRow } from "../api/opps";
 import type { Idea } from "../api/rooms";
 import type { Instrument, LiveStatus } from "../engine/types";
 import { isTrade } from "../engine/types";
@@ -15,12 +15,13 @@ const STATUS: Partial<Record<LiveStatus, string>> = { pending: "Waiting for the 
 
 export function instrumentItem(inst: Instrument, tick: Tick | undefined, status: LiveStatus, from: string, fno?: FnoRow): ShareItem {
   const s = inst.signal;
-  const price = tick?.price ?? inst.price;
+  const shown = tick?.price ?? inst.price;
+  const price = Number.isFinite(shown) ? shown : null;
   const base = {
     symbol: inst.symbol,
     name: inst.name,
-    price: fmtPrice(inst, price),
-    changePct: inst.prevClose > 0 ? (price / inst.prevClose - 1) * 100 : null,
+    price: price === null ? null : fmtPrice(inst, price),
+    changePct: price !== null && inst.prevClose > 0 ? (price / inst.prevClose - 1) * 100 : null,
     when: at(tick?.at || inst.asOf),
     path: `/app/i/${encodeURIComponent(inst.symbol)}`,
     from,
@@ -40,7 +41,7 @@ export function instrumentItem(inst: Instrument, tick: Tick | undefined, status:
         ...fut,
       ],
       by: s.analyst ? `By ${s.analyst.name}${s.analyst.regNo ? ` (${s.analyst.regNo})` : ""}` : "By Tudumm's rules engine",
-      levels: { stop: s.stop, entryLow: s.entryLow, entryHigh: s.entryHigh, target1: s.target1, target2: s.target2, price },
+      levels: price === null ? null : { stop: s.stop, entryLow: s.entryLow, entryHigh: s.entryHigh, target1: s.target1, target2: s.target2, price },
     };
   }
   const v = verdict(s);
@@ -67,16 +68,16 @@ export function futureItem(x: FuturePrice, kind: "commodity" | "currency"): Shar
   };
 }
 
-export function oppItem(r: OppRow, date: string, covered: boolean): ShareItem {
+export function oppItem(r: OppRow, date: string, covered: boolean, prices: ListPrices): ShareItem {
   const inr = (n: number) => `₹${fmtNum(n, 2)}`;
   return {
     symbol: r.symbol,
     name: r.name,
     headline: "Passed the nightly scan",
     tone: "up",
-    price: inr(r.price),
+    price: r.price === null ? null : inr(r.price),
     changePct: r.changePct,
-    when: `close on ${new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`,
+    when: prices.asOf ? at(prices.asOf) : `close on ${new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`,
     rows: [
       ["Six-month rise", fmtSignedPct(r.momentumPct, 0)],
       ["Below 52-week high", `${r.offHighPct.toFixed(1)}%`],

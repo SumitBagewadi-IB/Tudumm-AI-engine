@@ -12,6 +12,7 @@ import { roundTo } from "../../worker/src/engine/util.ts";
 import type { OppFut } from "../../worker/src/market/opps.ts";
 import { BY_SYMBOL } from "../../worker/src/market/instruments.ts";
 import { AI_KEY, OPPS_KEY } from "../../worker/src/market/opps.ts";
+import { WATCH_FILE } from "../live/watch.ts";
 import { ageDays, istToday, prevWeekdays } from "./nse.ts";
 
 const SESSIONS = 345;
@@ -126,4 +127,6 @@ export async function opportunities(ctx: Ctx): Promise<void> {
   b.snapshots.push({ key: AI_KEY, json: ai, asOf, source: "nse-archives" });
   for (const t of ai.tiers) if (t.record) console.log(`  AI Analyst ${t.id}: ${t.rows.length} stocks; ${t.record.winPct}% up, average ${t.record.avgPct}% vs ${t.record.marketPct}%`);
   await ctx.commit("opps-scan", b, []);
+  // the live feed follows these stocks from the next session on
+  cachePut(WATCH_FILE, [...new Set([...ai.tiers.flatMap((t) => t.rows.map((r) => r.symbol)), ...snap.rows.map((r) => r.symbol)])]);
 }

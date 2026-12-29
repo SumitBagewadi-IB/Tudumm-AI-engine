@@ -363,6 +363,7 @@ export function LiveChart({
       if (!arr.length) return;
       const tk = store.getTick(inst.symbol);
       const px = tk.price;
+      main.current?.applyOptions({ lastValueVisible: px > 0, priceLineVisible: px > 0 });
       if (!(px > 0)) return;
       const nowSec = Math.floor((tk.at ?? Date.now()) / 1000);
       let last = arr[arr.length - 1];

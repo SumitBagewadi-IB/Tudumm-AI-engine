@@ -3,6 +3,7 @@
 // its official Python SDK (github.com/5paisa/py5paisa: urlconst.py, py5paisa.py).
 //
 // Secrets (app key, encryption key, PIN, TOTP secret, access token) never appear in logs or errors.
+import { nseSessionOpen } from "../../worker/src/market/instruments.ts";
 import { totp, totpSecondsLeft } from "./totp.ts";
 
 const BASE = "https://Openapi.5paisa.com/VendorsAPI/Service1.svc/";
@@ -211,6 +212,12 @@ export class FivePaisa {
 
   /** REST snapshot of the latest ticks (fallback when the websocket is quiet for a scrip). */
   async marketFeed(list: FpScrip[]): Promise<FpTick[]> {
+    const out: FpTick[] = [];
+    for (let i = 0; i < list.length; i += 50) out.push(...(await this.marketFeedSome(list.slice(i, i + 50))));
+    return out;
+  }
+
+  private async marketFeedSome(list: FpScrip[]): Promise<FpTick[]> {
     const r = await this.post(
       "V1/MarketFeed",
       {
@@ -241,6 +248,7 @@ export interface FeedHandlers {
  *  derivatives alike, shares this one; `setExtra` adds or replaces the second group on the open socket. */
 export class FpFeed {
   private extra: FpScrip[] = [];
+  private watch: FpScrip[] = [];
   private ws: WebSocket | null = null;
   private stopped = false;
   private backoff = 2_000;
@@ -266,7 +274,20 @@ export class FpFeed {
     if (scrips.length) this.request(this.ws, "Subscribe", scrips, true);
   }
 
-  private request(ws: WebSocket, operation: "Subscribe" | "Unsubscribe", scrips: FpScrip[], openInterest: boolean): void {
+  /** Third group: prices only (list stocks and stock futures). Kept across reconnects. */
+  setWatch(scrips: FpScrip[]): void {
+    const old = this.watch;
+    this.watch = scrips;
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    if (old.length) this.request(this.ws, "Unsubscribe", old, false);
+    if (scrips.length) this.request(this.ws, "Subscribe", scrips, false);
+  }
+
+  private request(ws: WebSocket, operation: "Subscribe" | "Unsubscribe", all: FpScrip[], openInterest: boolean): void {
+    for (let i = 0; i < all.length; i += 200) this.requestSome(ws, operation, all.slice(i, i + 200), openInterest);
+  }
+
+  private requestSome(ws: WebSocket, operation: "Subscribe" | "Unsubscribe", scrips: FpScrip[], openInterest: boolean): void {
     const MarketFeedData = scrips.map((s) => ({ Exch: s.exch, ExchType: s.exchType, ScripCode: s.code }));
     for (const Method of openInterest ? ["MarketFeedV3", "GetScripInfoForFuture"] : ["MarketFeedV3"]) {
       ws.send(JSON.stringify({ Method, Operation: operation, ClientCode: this.fp.clientCode, MarketFeedData }));
@@ -285,12 +306,17 @@ export class FpFeed {
         stuck.close();
         this.retry();
       }
-      // quiet for 45 s while connected: assume a half-open socket and reconnect
-      if (this.ws && this.ws.readyState === WebSocket.OPEN && Date.now() - this.lastMsg > 45_000) {
-        this.h.onState("error", "no messages for 45 s; reconnecting");
-        this.ws.close();
+      // Hundreds of scrips tick every second in the session, so a short silence means a half-open socket.
+      // Its close event can take many seconds to arrive, so the new connection doesn't wait for it.
+      const quietMs = nseSessionOpen(Date.now()) ? 12_000 : 45_000;
+      if (this.ws && this.ws.readyState === WebSocket.OPEN && Date.now() - this.lastMsg > quietMs) {
+        this.h.onState("error", `no messages for ${quietMs / 1000} s; reconnecting`);
+        const dead = this.ws;
+        this.ws = null;
+        dead.close();
+        this.retry();
       }
-    }, 15_000);
+    }, 4_000);
   }
 
   stop(): void {
@@ -321,7 +347,8 @@ export class FpFeed {
       this.lastMsg = Date.now();
       this.request(ws, "Subscribe", this.scrips, false);
       if (this.extra.length) this.request(ws, "Subscribe", this.extra, true);
-      this.h.onState("open", `subscribed ${this.scrips.length + this.extra.length} scrips`);
+      if (this.watch.length) this.request(ws, "Subscribe", this.watch, false);
+      this.h.onState("open", `subscribed ${this.scrips.length + this.extra.length + this.watch.length} scrips`);
     });
     ws.addEventListener("message", (ev) => {
       this.lastMsg = Date.now();

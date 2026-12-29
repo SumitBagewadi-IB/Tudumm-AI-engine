@@ -69,10 +69,10 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
   try {
     switch (route) {
       case "universe":
-        // Keep the live universe responsive while avoiding a D1 scan on every 5 s client poll.
-        return cached(request, ctx, 10, () => buildUniverse(db));
+        // Clients poll every 5 s and the runner writes every 5 s, so a longer cache would only add delay.
+        return cached(request, ctx, 3, () => buildUniverse(db, Date.now(), true));
       case "segments":
-        return cached(request, ctx, 10, () => segmentsView(db));
+        return cached(request, ctx, 4, () => segmentsView(db));
       case "sources":
         return cached(request, ctx, 60, async () => {
           const h = await engineHealth(env);
@@ -146,7 +146,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
         if (!TFS.has(tf)) return bad("tf must be one of 15m, 1H, 4H, 1D, 1W");
         const limit = intParam(p.get("limit"), 300, 1, 1000);
         if (limit === null) return bad("limit must be 1..1000");
-        return cached(request, ctx, 30, () => candlesView(db, inst, tf, limit));
+        return cached(request, ctx, 10, () => candlesView(db, inst, tf, limit));
       }
       case "depth":
         return cached(request, ctx, 5, async () => depthView(inst));
@@ -155,7 +155,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
       case "fundamentals":
         return cached(request, ctx, 300, () => fundamentalsView(db, inst));
       case "context":
-        return cached(request, ctx, 300, () => contextView(db, inst));
+        return cached(request, ctx, 15, () => contextView(db, inst));
     }
     return null;
   } catch (e) {

@@ -21,7 +21,7 @@ import { CheckStrip, HowItDecides, VerdictTag } from "../../components/Readiness
 import { day, Futures } from "../../components/Futures";
 import { OppsStrip } from "../../components/opps";
 import { SetupCard } from "../../components/SetupCard";
-import { fmtMoney, fmtPrice, fmtR, fmtSignedPct } from "../../engine/format";
+import { fmtMoney, fmtPrice, fmtR, fmtSignedPct, arrow, upDown } from "../../engine/format";
 
 type Sort = "confidence" | "newest" | "rr";
 type DirF = "all" | "LONG" | "SHORT";
@@ -47,7 +47,7 @@ export function Signals() {
   const [styles, setStyles] = useState<Style[]>([]);
   const [seg, setSeg] = useState<Seg>("all");
   const pricesOnly = seg === "commodity" || seg === "currency";
-  const more = useApi(seg === "all" || seg === "stocks" ? null : "market:segments", marketApi.segments, { refreshMs: 15_000 });
+  const more = useApi(seg === "all" || seg === "stocks" ? null : "market:segments", marketApi.segments, { refreshMs: 5_000 });
   const [dir, setDir] = useState<DirF>("all");
   const [status, setStatus] = useState<StatusF>("all");
   const [sort, setSort] = useState<Sort>("confidence");
@@ -406,8 +406,8 @@ function WatchPill({ symbol }: { symbol: string }) {
     <Link to={`/app/i/${symbol}`} className="wpill">
       <b className="mono">{symbol}</b>
       <span className="mono">{fmtPrice(inst, t.price, { currency: false })}</span>
-      <span className={`mono ${chg >= 0 ? "c-long" : "c-short"}`}>
-        {chg >= 0 ? "▲" : "▼"} {fmtSignedPct(chg)}
+      <span className={`mono ${upDown(chg)}`}>
+        {arrow(chg)} {fmtSignedPct(chg)}
       </span>
     </Link>
   );

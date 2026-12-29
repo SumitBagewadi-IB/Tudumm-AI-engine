@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { getInstrument } from "./universe";
 import type { Instrument, LiveStatus } from "./types";
 import { isTrade } from "./types";
+import { nseSession } from "./sessions";
 
 /**
  * Price + status store. Nothing here is simulated:
@@ -21,10 +22,18 @@ export interface Tick {
   at?: number;
 }
 
+/** In market hours a price that isn't current is withheld (NaN), which every screen shows as "Updating…". */
+const shownPrice = (inst: Instrument): number => (inst.stale && nseSession().state === "open" ? NaN : inst.price);
+
 /** When the price itself was made, not when this page received it. */
 function priceTime(inst: Instrument): number {
   const t = inst.asOf ? Date.parse(inst.asOf) : NaN;
   return Number.isFinite(t) ? t : Date.now();
+}
+
+function firstTick(inst: Instrument): Tick {
+  const price = shownPrice(inst);
+  return { price, prev: price, dir: 0, seq: 0, history: Number.isFinite(price) ? [price] : [], at: priceTime(inst) };
 }
 
 type Listener = () => void;
@@ -42,7 +51,7 @@ export class LiveStore {
   constructor(instruments: Instrument[]) {
     for (const inst of instruments) {
       this.bySym.set(inst.symbol, inst);
-      const t: Tick = { price: inst.price, prev: inst.price, dir: 0, seq: 0, history: [inst.price], at: priceTime(inst) };
+      const t = firstTick(inst);
       this.ticks.set(inst.symbol, t);
       this.all[inst.symbol] = t;
       this.statuses[inst.symbol] = inst.signal.status;
@@ -51,7 +60,7 @@ export class LiveStore {
 
   private write(symbol: string, price: number, t: Tick, at?: number) {
     const history = t.history.length >= HISTORY ? t.history.slice(1) : t.history.slice();
-    history.push(price);
+    if (Number.isFinite(price)) history.push(price);
     const nt: Tick = { price, prev: t.price, dir: price > t.price ? 1 : price < t.price ? -1 : 0, seq: t.seq + 1, history, at: at ?? Date.now() };
     this.ticks.set(symbol, nt);
   }
@@ -88,15 +97,16 @@ export class LiveStore {
       }
       const t = this.ticks.get(inst.symbol);
       if (!t) {
-        const nt: Tick = { price: inst.price, prev: inst.price, dir: 0, seq: 0, history: [inst.price], at: priceTime(inst) };
+        const nt = firstTick(inst);
         this.ticks.set(inst.symbol, nt);
         this.all = { ...this.all, [inst.symbol]: nt };
         continue;
       }
       const at = priceTime(inst);
-      if (inst.price === t.price) this.ticks.set(inst.symbol, { ...t, at });
+      const price = shownPrice(inst);
+      if (Object.is(price, t.price)) this.ticks.set(inst.symbol, { ...t, at });
       else {
-        this.write(inst.symbol, inst.price, t, at);
+        this.write(inst.symbol, price, t, at);
         priceChanged.push(inst.symbol);
       }
     }

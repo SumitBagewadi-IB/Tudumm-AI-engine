@@ -179,7 +179,7 @@ let previewSource = null;
  * The market universe for this surface:
  *   { mode: "live", universe, fetchedAt, origin, reason, reasonText, stale }
  * | { mode: "offline", universe: null, origin, reason, reasonText, retryInMs }
- * Installed: from the background (one shared 60 s cache). Preview: fetched here.
+ * Installed: from the background (one shared 5 s cache). Preview: fetched here.
  * There is no bundled fallback data set.
  */
 export async function loadData({ force = false } = {}) {

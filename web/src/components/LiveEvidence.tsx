@@ -79,7 +79,7 @@ function PriceLive({ inst }: { inst: Instrument }) {
         <li>Momentum (RSI and MACD), Supertrend, and any fresh 20-day high or low.</li>
         <li>
           Checked on finished {tf === "1D" || !tf ? "daily" : tf} candles. Last price {fmtLevel(inst, t.price)}
-          {inst.asOf ? ` (as of ${fmtAsOf(inst.asOf, { date: true })})` : ""}.
+          {inst.asOf && Number.isFinite(t.price) ? ` (as of ${fmtAsOf(inst.asOf, { date: true })})` : ""}.
         </li>
       </ul>
       <SourceLine source={inst.source} asOf={inst.asOf} extra="the chart above uses the same prices" />
@@ -98,7 +98,7 @@ function FlowLive({ inst }: { inst: Instrument }) {
 /* ---------------- derivatives ---------------- */
 function DerivLive({ inst }: { inst: Instrument }) {
   const indexDerivatives = inst.symbol === "NIFTY" || inst.symbol === "BANKNIFTY";
-  const q = useApi<DerivativesRes>(`mkt:deriv:${inst.symbol}`, () => marketApi.derivatives(inst.symbol), { refreshMs: indexDerivatives ? 5_000 : 60_000, staleMs: 30_000 });
+  const q = useApi<DerivativesRes>(`mkt:deriv:${inst.symbol}`, () => marketApi.derivatives(inst.symbol), { refreshMs: indexDerivatives ? 5_000 : 60_000, staleMs: 5_000 });
   const t = useTick(inst.symbol);
   if (q.error && !q.data) return <Failed err={q.error} retry={() => void q.reload()} />;
   if (!q.data) return <Loading what="derivatives" />;
@@ -125,7 +125,6 @@ function DerivLive({ inst }: { inst: Instrument }) {
           {partialCoverage ? "Only strikes near the price are live, so the put/call ratio, max pain and walls aren't shown." : oiAvailable ? "" : "Some open positions are missing, so the figures built on them aren't shown."}
         </p>
       )}
-      {ext.stale && <p className="ev__fine c-short">These option prices are out of date. Don't base a new decision on them.</p>}
       {ext.futuresMarket && <p className="ev__fine">Nearest future · expires {ext.futuresMarket.expiry} · last {ltp(ext.futuresMarket.price)} · bid {ltp(ext.futuresMarket.bid)} · ask {ltp(ext.futuresMarket.ask)} · open interest {ext.futuresMarket.openInterest === null ? "—" : fmtCompact(ext.futuresMarket.openInterest)}</p>}
       <dl className="stat-grid stat-grid--4 mono ev__stats">
         <div>
@@ -303,7 +302,7 @@ function FundLive({ inst }: { inst: Instrument }) {
 
 /* ---------------- context ---------------- */
 function ContextLive({ inst }: { inst: Instrument }) {
-  const q = useApi<ContextRes>(`mkt:ctx:${inst.symbol}`, () => marketApi.context(inst.symbol), { staleMs: 120_000 });
+  const q = useApi<ContextRes>(`mkt:ctx:${inst.symbol}`, () => marketApi.context(inst.symbol), { refreshMs: 30_000, staleMs: 15_000 });
   if (q.error && !q.data) return <Failed err={q.error} retry={() => void q.reload()} />;
   if (!q.data) return <Loading what="context" />;
   const d = q.data;

@@ -9,6 +9,7 @@ import { useApi } from "../api/useApi";
 import { canUse, changeOver, DEFAULT_TOOLS, facts, fits, TOOL, TOOLS, type PastCall, type PlanId, type Tool, type ToolId } from "../engine/chartTools";
 import { fmtCompact, fmtPrice, fmtSignedPct } from "../engine/format";
 import { intradayStats } from "../engine/intraday";
+import { useTick } from "../engine/live";
 import type { Instrument, LiveStatus } from "../engine/types";
 import { isTrade } from "../engine/types";
 import { getInstrument, instruments } from "../engine/universe";
@@ -102,8 +103,9 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
 
   const intraday = tf === "15m";
   const load = (sym: string, t: string) => () => marketApi.candles(sym, t, 400);
-  const q = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:${tf}`, load(inst.symbol, tf), { refreshMs: realtime ? 60_000 : 300_000, staleMs: 20_000 });
-  const daily = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:1D`, load(inst.symbol, "1D"), { staleMs: 300_000 });
+  const q = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:${tf}`, load(inst.symbol, tf), { refreshMs: 30_000, staleMs: 5_000 });
+  const daily = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:1D`, load(inst.symbol, "1D"), { refreshMs: 60_000, staleMs: 5_000 });
+  const tick = useTick(inst.symbol);
   const d = q.data as (CandlesRes & { note?: string | null }) | undefined;
   const bars = cleanBars(d);
   const effTf = d?.tf ?? tf;
@@ -114,9 +116,9 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
   // Extra data is fetched only for the tools that use it.
   const against = setup.against === inst.symbol || !getInstrument(setup.against) ? (inst.symbol === "NIFTY" ? "BANKNIFTY" : "NIFTY") : setup.against;
   const pro = plan === "elite";
-  const bench = useApi<CandlesRes>(on.includes("strength") ? `mkt:candles:${against}:${tf}` : null, load(against, tf), { staleMs: 300_000 });
-  const benchDaily = useApi<CandlesRes>(pro ? `mkt:candles:${against}:1D` : null, load(against, "1D"), { staleMs: 300_000 });
-  const oi = useApi<DerivativesRes>(on.includes("oi") || on.includes("move") ? `mkt:deriv:${inst.symbol}` : null, () => marketApi.derivatives(inst.symbol), { staleMs: 60_000 });
+  const bench = useApi<CandlesRes>(on.includes("strength") ? `mkt:candles:${against}:${tf}` : null, load(against, tf), { refreshMs: 60_000, staleMs: 30_000 });
+  const benchDaily = useApi<CandlesRes>(pro ? `mkt:candles:${against}:1D` : null, load(against, "1D"), { refreshMs: 60_000, staleMs: 30_000 });
+  const oi = useApi<DerivativesRes>(on.includes("oi") || on.includes("move") ? `mkt:deriv:${inst.symbol}` : null, () => marketApi.derivatives(inst.symbol), { refreshMs: 30_000, staleMs: 10_000 });
   const ledger = useApi<LedgerEntryV2[]>(on.includes("calls") ? "mkt:ledger:all" : null, () => marketApi.ledgerAll(), { staleMs: 300_000 });
   const extra = useMemo(
     () => ({ bench: bench.data ? { symbol: against, bars: cleanBars(bench.data) } : null, oi: oi.data?.available ? oi.data : null, calls: pastCalls(ledger.data, inst.symbol) }),
@@ -135,8 +137,12 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
   };
   const pickLook = (x: (typeof STYLES)[number]) => (canUse(plan, x as unknown as Tool) ? change({ look: x.id }) : ask(x.plan, `${x.name} candles come with ${PLAN_NAME[x.plan]}`, x.id));
 
-  const shown = bar ?? bars[bars.length - 1] ?? null;
-  const prev = shown ? bars[bars.indexOf(shown) - 1] : undefined;
+  // the newest bar follows the live price between refreshes
+  const newest = bars[bars.length - 1];
+  const px = tick.price;
+  const latest = newest && realtime && px > 0 && (tick.at ?? 0) / 1000 >= newest.t && (tick.at ?? 0) / 1000 < newest.t + (TF_SECONDS[effTf] ?? 86400) ? { ...newest, h: Math.max(newest.h, px), l: Math.min(newest.l, px), c: px } : newest;
+  const shown = bar ?? latest ?? null;
+  const prev = shown ? bars[bars.findIndex((b) => b.t === shown.t) - 1] : undefined;
   const money = (v: number) => fmtPrice(inst, v, { currency: false });
 
   return (

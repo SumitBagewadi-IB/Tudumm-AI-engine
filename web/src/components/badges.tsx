@@ -5,6 +5,7 @@ import { useData } from "./DataProvider";
 import { useNetState, ping } from "../api/client";
 import { useEffect, useState } from "react";
 import { useNow } from "../engine/live";
+import { nseSession } from "../engine/sessions";
 
 /* ---------------- freshness ---------------- */
 export interface FreshInfo {
@@ -47,9 +48,14 @@ export function freshness(inst: Instrument): FreshInfo | null {
   }
   // an old price must never carry a "real-time" label
   if (inst.stale) {
-    label = `OLD PRICE${inst.asOf ? ` · ${fmtAsOf(inst.asOf)}` : ""}`;
-    short = "OLD";
+    const open = nseSession().state === "open";
+    label = open ? "UPDATING" : `LAST PRICE${inst.asOf ? ` · ${fmtAsOf(inst.asOf, { date: true })}` : ""}`;
+    short = open ? "WAIT" : "LAST";
     tone = "old";
+  } else if (inst.freshness === "realtime" && nseSession().state !== "open") {
+    label = "LAST CLOSE"; // the market is shut, so nothing is live
+    short = "CLOSE";
+    tone = "eod";
   }
   const asOf = inst.asOf && !inst.stale ? ` · price as of ${fmtAsOf(inst.asOf, { date: inst.freshness === "eod" })}` : "";
   return { label, short, tone, title: `${label}${asOf}` };
@@ -97,7 +103,7 @@ export function DataBanner() {
         <RefreshCw size={15} aria-hidden="true" />
         <p>
           <b>Live prices are lagging.</b>{" "}
-          <span className="t2">The last refresh failed; showing data from {d.lastPollAt ? fmtAsOf(new Date(d.lastPollAt).toISOString()) : "earlier"}. Retrying automatically.{d.reason ? ` ${d.reason}` : ""}</span>
+          <span className="t2">Prices are hidden until they're current again. Retrying automatically.{d.reason ? ` ${d.reason}` : ""}</span>
         </p>
         <button type="button" className="btn btn--sm" onClick={d.retry}>
           <RefreshCw size={13} aria-hidden="true" /> Retry now

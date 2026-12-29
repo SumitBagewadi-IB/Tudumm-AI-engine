@@ -6,15 +6,17 @@ import type { InstrumentDef } from "./types";
 import type { MarketDb, Row } from "./store";
 import { ledgerHeadStmt, parseJson, stmt } from "./store";
 import type { SignalRow } from "./service";
+import { isCurrent, LIVE_MAX_SEC, liveStmt, parseLive } from "./live";
 
 const STALE_SEC: Record<string, number> = { realtime: 1800, eod: 6 * 86400 };
 
-/** Realtime India quotes are stale after 2 min without a push during the NSE session; outside it, the
- *  last session's close stays valid over weekends and short holidays. */
-function isStale(i: InstrumentDef, freshness: string, asOf: string | null, now: number): boolean {
+/** In the NSE session a price must have been confirmed in the last minute and traded in the last three;
+ *  outside it, the last session's close stays valid over weekends and short holidays. */
+function isStale(i: InstrumentDef, freshness: string, asOf: string | null, now: number, confirmed: string | null): boolean {
   if (!asOf) return true;
+  if (nseSessionOpen(now)) return freshness !== "realtime" || now - Date.parse(confirmed ?? asOf) > (confirmed ? LIVE_MAX_SEC : 120) * 1000 || now - Date.parse(asOf) > 180_000;
   const age = (now - Date.parse(asOf)) / 1000;
-  if (i.market === "IN" && freshness === "realtime") return nseSessionOpen(now) ? age > 120 : age > 4 * 86400;
+  if (i.market === "IN" && freshness === "realtime") return age > 5 * 86400;
   return age > (STALE_SEC[freshness] ?? 86400);
 }
 
@@ -134,26 +136,49 @@ async function readHistory(db: MarketDb, head: string | null, now: number) {
   return fresh;
 }
 
-export async function buildUniverse(db: MarketDb, now = Date.now()) {
-  const [quotes, states, open, enabled, headRows] = await db.read([
-    stmt(`SELECT symbol, price, prev_close, change_pct, as_of, source FROM quotes`),
-    stmt(`SELECT symbol, evaluated_at, view FROM engine_state`),
+/** Rows that change slowly (the stored quotes only back up the live row). Reused for a few seconds so the
+ *  universe can be rebuilt every 3 s without reading ~170 rows each time. */
+let slow: { at: number; quotes: Row[]; states: Row[]; enabled: Row[] } | null = null;
+const SLOW_MS = 20_000;
+
+export async function buildUniverse(db: MarketDb, now = Date.now(), reuse = false) {
+  const [open, headRows, liveRows] = await db.read([
     stmt(`SELECT * FROM live_signals WHERE status IN ('pending', 'active', 't1_hit')`),
-    stmt(`SELECT symbol, enabled FROM instruments`),
     ledgerHeadStmt(),
+    liveStmt(),
   ]);
+  const row = parseLive(liveRows?.[0]?.json);
+  const live = isCurrent(row, now) ? row : null;
+  // without the live row the stored quotes are the prices, so they must be read each time
+  let base = reuse && live && slow && Math.abs(now - slow.at) < SLOW_MS ? slow : null;
+  if (!base) {
+    const [q0, s0, e0] = await db.read([
+      stmt(`SELECT symbol, price, prev_close, change_pct, as_of, source FROM quotes`),
+      stmt(`SELECT symbol, evaluated_at, view FROM engine_state`),
+      stmt(`SELECT symbol, enabled FROM instruments`),
+    ]);
+    base = { at: now, quotes: q0 ?? [], states: s0 ?? [], enabled: e0 ?? [] };
+    if (reuse) slow = base;
+  }
+  const { quotes, states, enabled } = base;
   const { recent, ledger } = await readHistory(db, headRows?.[0] ? String(headRows[0].hash) : null, now);
-  const q = new Map((quotes ?? []).map((r) => [String(r.symbol), r]));
-  const st = new Map((states ?? []).map((r) => [String(r.symbol), { at: String(r.evaluated_at), view: parseJson<View | null>(r.view, null) }]));
+  const q = new Map(quotes.map((r) => [String(r.symbol), r]));
+  for (const [s, x] of Object.entries(live?.q ?? {})) {
+    const old = q.get(s);
+    const asOf = new Date(x.a * 1000).toISOString();
+    if (x.pc === undefined || (old && Date.parse(String(old.as_of)) - 1000 > x.a * 1000)) continue;
+    q.set(s, { symbol: s, price: x.p, prev_close: x.pc ?? old?.prev_close ?? null, change_pct: x.c, as_of: asOf, source: "5paisa" });
+  }
+  const st = new Map(states.map((r) => [String(r.symbol), { at: String(r.evaluated_at), view: parseJson<View | null>(r.view, null) }]));
   const op = new Map(((open ?? []) as unknown as SignalRow[]).map((r) => [r.symbol, r]));
   const lc = new Map(((recent ?? []) as unknown as SignalRow[]).map((r) => [r.symbol, r]));
-  const off = new Set((enabled ?? []).filter((r) => Number(r.enabled) === 0).map((r) => String(r.symbol)));
+  const off = new Set(enabled.filter((r) => Number(r.enabled) === 0).map((r) => String(r.symbol)));
 
   const instruments = INSTRUMENTS.filter((i) => !off.has(i.symbol)).map((i) => {
     const qr = q.get(i.symbol);
     const asOf = qr ? String(qr.as_of) : null;
     const freshness = servedFreshness(i, qr ? String(qr.source) : null);
-    const stale = isStale(i, freshness, asOf, now);
+    const stale = isStale(i, freshness, asOf, now, live?.q[i.symbol] ? live.at : null);
     const s = st.get(i.symbol);
     const o = op.get(i.symbol);
     const closed = lc.get(i.symbol) ?? null;

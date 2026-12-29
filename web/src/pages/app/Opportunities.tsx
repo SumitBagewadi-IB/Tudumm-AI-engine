@@ -2,14 +2,14 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Check, Minus } from "lucide-react";
-import { EXTRAS, useOpps, type OppRow, type OppsReady } from "../../api/opps";
+import { EXTRAS, pricesNote, useOpps, type ListPrices, type OppRow, type OppsReady } from "../../api/opps";
 import { PlanNudge } from "../../components/plans";
 import { ShareButton } from "../../components/share";
 import { oppItem } from "../../components/shareItems";
 import { EmptyState } from "../../components/ui";
 import { useDocumentTitle } from "../../components/hooks";
 import { isCovered } from "../../engine/universe";
-import { fmtDate, fmtSignedPct } from "../../engine/format";
+import { fmtDate, fmtSignedPct, upDown, UPDATING } from "../../engine/format";
 
 type Tab = "all" | "new" | "fno";
 type Sort = "traded" | "momentum" | "calm";
@@ -38,7 +38,7 @@ export default function Opportunities() {
             )}
           </h1>
         </div>
-        <p className="phead__note">{o?.available ? `From every NSE share, after the close on ${fmtDate(o.date)}. This is a list to research. It isn't a call to buy.` : "Every NSE share, tested after each close."}</p>
+        <p className="phead__note">{o?.available ? `From every NSE share, after the close on ${fmtDate(o.date)}. ${pricesNote(o.prices, o.date)}. This is a list to research. It isn't a call to buy.` : "Every NSE share, tested after each close."}</p>
       </header>
       {o?.available ? (
         <Ready o={o} />
@@ -100,7 +100,7 @@ function Ready({ o }: { o: OppsReady }) {
       {rows.length ? (
         <div className="opps__grid">
           {rows.slice(0, n).map((r) => (
-            <Card key={r.symbol} r={r} date={o.date} foDate={o.foDate} />
+            <Card key={r.symbol} r={r} date={o.date} foDate={o.foDate} prices={o.prices} />
           ))}
         </div>
       ) : (
@@ -173,7 +173,8 @@ function Record({ o }: { o: OppsReady }) {
   );
 }
 
-function Card({ r, date, foDate }: { r: OppRow; date: string; foDate: string | null }) {
+function Card({ r, date, foDate, prices }: { r: OppRow; date: string; foDate: string | null; prices: ListPrices }) {
+  const fell = r.price !== null && r.price <= r.stop;
   const good = EXTRAS.filter((e) => r.extra[e.id]).length;
   return (
     <article className="panel ocard" aria-label={r.symbol}>
@@ -189,14 +190,15 @@ function Card({ r, date, foDate }: { r: OppRow; date: string; foDate: string | n
           <span className="t3 ocard__name">{r.name}</span>
         </div>
         <div className="ocard__px mono">
-          {inr(r.price)}
-          <span className={r.changePct >= 0 ? "c-long" : "c-short"}>{fmtSignedPct(r.changePct)}</span>
+          {r.price === null ? UPDATING : inr(r.price)}
+          <span className={upDown(r.changePct)}>{r.changePct === null ? "" : fmtSignedPct(r.changePct)}</span>
         </div>
       </header>
       <p className="ocard__tags">
         <span className={`chip ${r.days === 1 ? "chip--brand" : ""}`}>{r.days === 1 ? "New today" : `On the list ${r.days} days`}</span>
+        {fell && <span className="chip c-short">Fell to its exit level since the scan</span>}
         {r.fut && <span className="chip">F&O</span>}
-        <ShareButton icon className="shareicon--in" item={() => oppItem(r, date, isCovered(r.symbol))} />
+        <ShareButton icon className="shareicon--in" item={() => oppItem(r, date, isCovered(r.symbol), prices)} />
       </p>
       <dl>
         <div>
@@ -214,7 +216,7 @@ function Card({ r, date, foDate }: { r: OppRow; date: string; foDate: string | n
         <div>
           <dt>Exit level in the test</dt>
           <dd className="mono">
-            {inr(r.stop)} <small className="t3">{fmtSignedPct((r.stop / r.price - 1) * 100, 1)}</small>
+            {inr(r.stop)} {r.price !== null && <small className="t3">{fmtSignedPct((r.stop / r.price - 1) * 100, 1)}</small>}
           </dd>
         </div>
         {r.fut && (

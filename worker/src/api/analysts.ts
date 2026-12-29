@@ -4,6 +4,7 @@ import { all } from "../lib/db";
 import { json } from "../lib/edge";
 import { effectivePlan, planRank } from "../lib/plans";
 import { AI_KEY, COST, HOLD, type AiSnapshot } from "../market/opps";
+import { LIVE_KEY, listPrices, parseLive } from "../market/live";
 import { d1Db, parseJson, readSnapshotsStmt } from "../market/store";
 import type { Ctx, RouteDef } from "./context";
 
@@ -34,8 +35,8 @@ interface OpenRow {
 async function page(c: Ctx): Promise<Response> {
   const rank = planRank(c.user ? effectivePlan(c.user.plan, c.user.plan_expires_at) : "free");
   const db = d1Db(c.env.DB);
-  const [[snap], people, open] = await Promise.all([
-    db.read([readSnapshotsStmt([AI_KEY])]),
+  const [[snaps], people, open] = await Promise.all([
+    db.read([readSnapshotsStmt([AI_KEY, LIVE_KEY])]),
     all<PersonRow>(
       c.env,
       `SELECT * FROM (
@@ -51,16 +52,19 @@ async function page(c: Ctx): Promise<Response> {
     ),
     all<OpenRow>(c.env, "SELECT analyst_id, symbol, direction, status, issued_at FROM live_signals WHERE analyst_id IS NOT NULL AND status IN ('pending', 'active', 't1_hit') AND held = 0 AND published = 1 ORDER BY issued_at DESC LIMIT 200"),
   ]);
-  const ai = parseJson<AiSnapshot | null>(snap?.[0]?.json, null);
+  const row = (k: string) => snaps?.find((r) => r.key === k)?.json;
+  const ai = parseJson<AiSnapshot | null>(row(AI_KEY), null);
+  const px = listPrices(parseLive(row(LIVE_KEY)), ai?.date ?? "", Date.now());
   return json({
     ai: ai && {
       date: ai.date,
       scanned: ai.scanned,
       hold: HOLD,
+      prices: { state: px.state, asOf: px.asOf },
       costPct: COST * 100,
       tiers: ai.tiers.map((t) => {
         const access = rank >= planRank(t.id);
-        return { id: t.id, access, count: t.rows.length, record: t.record, rows: access ? t.rows : [] };
+        return { id: t.id, access, count: t.rows.length, record: t.record, rows: access ? t.rows.map((r) => ({ ...r, ...px.price(r) })) : [] };
       }),
     },
     people: people.map((p) => ({

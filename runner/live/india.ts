@@ -6,6 +6,7 @@ import { INSTRUMENTS } from "../../worker/src/market/instruments.ts";
 import type { CandleRow, QuoteRow, SnapshotRow } from "../../worker/src/market/types.ts";
 import type { VixHistorySnapshot } from "../../worker/src/market/snapshots.ts";
 import { roundTo } from "../../worker/src/engine/util.ts";
+import type { LivePrice } from "../../worker/src/market/live.ts";
 import type { FivePaisa, FpScrip, FpTick } from "./fivepaisa.ts";
 import { parseNetDate } from "./fivepaisa.ts";
 
@@ -410,6 +411,23 @@ export class IndiaBook {
       const bar = this.intradayBars.get(key);
       return bar && due(bar.symbol) ? [bar] : [];
     });
+  }
+
+  /** Every tracked price for the live row, with today's bar and the two newest 15-minute bars. */
+  livePrices(nowMs: number): Record<string, LivePrice> {
+    const out: Record<string, LivePrice> = {};
+    const bucket = Math.floor(nowMs / 900_000) * 900;
+    for (const [sym, q] of this.quotes) {
+      const at = Date.parse(q.asOf);
+      if (q.source !== "5paisa" || !(nowMs - at <= MAX_LIVE_QUOTE_AGE_MS)) continue;
+      const day = this.bars.get(sym);
+      const b = [bucket - 900, bucket].flatMap((t) => {
+        const x = this.intradayBars.get(`${sym}|${t}`);
+        return x ? [[x.t, x.o, x.h, x.l, x.c, x.v] as [number, number, number, number, number, number]] : [];
+      });
+      out[sym] = { p: q.price, c: q.changePct, a: Math.floor(at / 1000), pc: q.prevClose, ...(day ? { d: [day.o, day.h, day.l, day.v] as [number, number, number, number] } : {}), ...(b.length ? { b } : {}) };
+    }
+    return out;
   }
 
   acknowledgeIntradayCandles(sent: CandleRow[]): void {

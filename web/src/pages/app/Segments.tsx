@@ -8,7 +8,7 @@ import { instruments } from "../../engine/universe";
 import type { Instrument, LiveStatus, Regime } from "../../engine/types";
 import { isTrade } from "../../engine/types";
 import { useAllTicks, useStatuses, type Tick } from "../../engine/live";
-import { fmtPrice, fmtSignedPct } from "../../engine/format";
+import { fmtPrice, fmtSignedPct, arrow, upDown } from "../../engine/format";
 import { useDataset } from "../../engine/universe";
 import { useData } from "../../components/DataProvider";
 import { ShareButton } from "../../components/share";
@@ -42,7 +42,7 @@ export default function Segments() {
   const [view, setView] = useState<View>("heatmap");
   const ticks = useAllTicks();
   const statuses = useStatuses();
-  const more = useApi("market:segments", marketApi.segments, { refreshMs: 15_000 });
+  const more = useApi("market:segments", marketApi.segments, { refreshMs: 5_000 });
   const pick = (id: SegmentId) => setParams(id === "stocks" ? {} : { segment: id }, { replace: true });
 
   const calls = seg.id === "stocks" || seg.id === "fno";
@@ -172,7 +172,7 @@ function FnoTable({ list, ticks, fno }: { list: Instrument[]; ticks: Record<stri
                     </Link>
                   </td>
                   <td className="r">{fmtPrice(inst, ticks[inst.symbol]?.price ?? inst.price)}</td>
-                  <td className={`r ${chg >= 0 ? "c-long" : "c-short"}`}>{fmtSignedPct(chg)}</td>
+                  <td className={`r ${upDown(chg)}`}>{fmtSignedPct(chg)}</td>
                   <td className="r">{r?.future ? fmtPrice(inst, r.future.price) : "—"}</td>
                   <td>{r?.buildUp ?? "—"}</td>
                   <td className="r">{val(r?.pcr ?? null, 2)}</td>
@@ -231,8 +231,8 @@ function Heatmap({ list, ticks, statuses, fno }: { list: Instrument[]; ticks: Re
             <Link to={`/app/i/${inst.symbol}`} className="tile" style={{ background: heatBg(chg) }}>
               <span className="tile__top">
                 <b className="mono">{inst.symbol}</b>
-                <span className={`mono tile__chg ${chg >= 0 ? "c-long" : "c-short"}`}>
-                  {chg >= 0 ? "▲" : "▼"} {fmtSignedPct(chg)}
+                <span className={`mono tile__chg ${upDown(chg)}`}>
+                  {arrow(chg)} {fmtSignedPct(chg)}
                 </span>
               </span>
               <span className="tile__name">{inst.name}</span>
@@ -260,7 +260,8 @@ function StockTable({ list, ticks, statuses }: { list: Instrument[]; ticks: Reco
     return [...list].sort((a, b) => {
       const va = val(a);
       const vb = val(b);
-      const c = typeof va === "string" ? va.localeCompare(vb as string) : (va as number) - (vb as number);
+      const n = (v: number | string) => (Number.isFinite(v) ? (v as number) : 0);
+      const c = typeof va === "string" ? va.localeCompare(vb as string) : n(va) - n(vb);
       return c * sort.dir;
     });
   }, [list, sort, ticks, statuses]);
@@ -301,8 +302,8 @@ function StockTable({ list, ticks, statuses }: { list: Instrument[]; ticks: Reco
                     </Link>
                   </td>
                   <td className="r">{fmtPrice(inst, px)}</td>
-                  <td className={`r ${chg >= 0 ? "c-long" : "c-short"}`}>
-                    {chg >= 0 ? "▲" : "▼"} {fmtSignedPct(chg)}
+                  <td className={`r ${upDown(chg)}`}>
+                    {arrow(chg)} {fmtSignedPct(chg)}
                   </td>
                   <td>
                     <SignalBadge inst={inst} status={st} />

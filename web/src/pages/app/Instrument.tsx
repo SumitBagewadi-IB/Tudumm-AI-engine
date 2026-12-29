@@ -11,7 +11,7 @@ import type { Instrument as Inst, LayerId, TradeSignal } from "../../engine/type
 import { isTrade } from "../../engine/types";
 import { useLiveStatus, useTick } from "../../engine/live";
 import { trackingStore, toggleIn, useProfile, useStore, watchlistStore, type Persona } from "../../engine/profile";
-import { fmtMoney, fmtPrice, fmtR, fmtSignedPct, MINUS } from "../../engine/format";
+import { fmtMoney, fmtPrice, fmtR, fmtSignedPct, MINUS, arrow, upDown } from "../../engine/format";
 import { layerTone } from "../../engine/evidence";
 import { useDataset } from "../../engine/universe";
 import { useData } from "../../components/DataProvider";
@@ -100,11 +100,15 @@ function InstrumentView({ inst }: { inst: Inst }) {
         </div>
         <div className="ihead__px">
           <LivePrice inst={inst} className="ihead__live" />
-          {inst.live && <SourceLine source={inst.source} asOf={t.at ? new Date(t.at).toISOString() : inst.asOf} extra={inst.freshness === "realtime" && !inst.stale ? "live" : undefined} />}
-          <p className={`ihead__chg mono ${chg >= 0 ? "c-long" : "c-short"}`}>
-            <span aria-hidden="true">{chg >= 0 ? "▲" : "▼"}</span> {chg >= 0 ? "+" : MINUS}
-            {fmtPrice(inst, Math.abs(chg), { currency: false })} ({fmtSignedPct((chg / inst.prevClose) * 100)})
-            <span className="t3"> vs prev close {fmtPrice(inst, inst.prevClose, { currency: false })}</span>
+          {inst.live && Number.isFinite(t.price) && <SourceLine source={inst.source} asOf={t.at ? new Date(t.at).toISOString() : inst.asOf} extra={inst.freshness === "realtime" && !inst.stale ? "live" : undefined} />}
+          <p className={`ihead__chg mono ${upDown(chg)}`}>
+            {Number.isFinite(chg) && (
+              <>
+                <span aria-hidden="true">{arrow(chg)}</span> {chg >= 0 ? "+" : MINUS}
+                {fmtPrice(inst, Math.abs(chg), { currency: false })} ({fmtSignedPct((chg / inst.prevClose) * 100)}){" "}
+              </>
+            )}
+            <span className="t3">{Number.isFinite(chg) ? "vs prev close" : "Prev close"} {fmtPrice(inst, inst.prevClose, { currency: false })}</span>
           </p>
         </div>
         <div className="ihead__act">

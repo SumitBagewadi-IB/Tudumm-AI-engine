@@ -1,11 +1,13 @@
 // Commodity and currency futures, shown on Segments and, when picked there, on Signals.
 import type { FuturePrices } from "../api/market";
-import { fmtNum, fmtSignedPct } from "../engine/format";
+import { fmtNum, fmtSignedPct, arrow, upDown, UPDATING } from "../engine/format";
 import { fmtAsOf } from "./badges";
 import { ShareButton } from "./share";
 import { futureItem } from "./shareItems";
 
 export function heatBg(chg: number): string {
+  // no current price: no colour, or the tile would keep the last one
+  if (!Number.isFinite(chg)) return "rgba(255, 255, 255, 0.04)";
   const a = Math.min(1, Math.abs(chg) / 2.2);
   return chg >= 0 ? `rgba(61, 214, 140, ${0.06 + a * 0.42})` : `rgba(255, 92, 77, ${0.06 + a * 0.42})`;
 }
@@ -33,7 +35,8 @@ export function Futures({ kind, prices, loading, failed, retry }: { kind: "commo
       </div>
     );
   }
-  const status = prices.live ? "Real-time" : prices.open ? "Prices delayed" : "Market closed";
+  const old = prices.open && !prices.live; // never an old price while the market is open
+  const status = prices.live ? "Real-time" : old ? "Updating" : "Market closed";
   return (
     <section className="hmap" aria-label={`${where} futures`}>
       <header className="hmap__head">
@@ -41,19 +44,19 @@ export function Futures({ kind, prices, loading, failed, retry }: { kind: "commo
         <span className={`segstat segstat--${prices.live ? "live" : prices.open ? "late" : "off"}`}>
           <i aria-hidden="true" />
           {status}
-          {!prices.live && prices.asOf ? ` · updated ${fmtAsOf(prices.asOf)}` : ""}
+          {!prices.open && prices.asOf ? ` · updated ${fmtAsOf(prices.asOf)}` : ""}
         </span>
       </header>
       <div className="hmap__tiles">
         {prices.items.map((x) => {
-          const chg = x.changePct;
+          const chg = old ? null : x.changePct;
           return (
             <div key={x.symbol} className="tile tile--still" style={{ background: heatBg(chg ?? 0) }}>
               <span className="tile__top">
                 <b className="mono">{x.symbol}</b>
                 {chg !== null && (
-                  <span className={`mono tile__chg ${chg >= 0 ? "c-long" : "c-short"}`}>
-                    {chg >= 0 ? "▲" : "▼"} {fmtSignedPct(chg)}
+                  <span className={`mono tile__chg ${upDown(chg)}`}>
+                    {arrow(chg)} {fmtSignedPct(chg)}
                   </span>
                 )}
               </span>
@@ -61,8 +64,7 @@ export function Futures({ kind, prices, loading, failed, retry }: { kind: "commo
                 {x.name} · {day(x.expiry)}
               </span>
               <span className="tile__px mono">
-                {x.quote ?? "₹"}
-                {fmtNum(x.price, x.decimals)} <small>{x.unit}</small>
+                {old ? UPDATING : `${x.quote ?? "₹"}${fmtNum(x.price, x.decimals)}`} <small>{x.unit}</small>
               </span>
               {x.trend && (
                 <span className={`vtag vtag--${x.trend.dir}`}>
@@ -73,18 +75,18 @@ export function Futures({ kind, prices, loading, failed, retry }: { kind: "commo
               <dl className="tile__facts">
                 <div>
                   <dt>Day high</dt>
-                  <dd className="mono">{val(x.dayHigh, x.decimals)}</dd>
+                  <dd className="mono">{old ? "—" : val(x.dayHigh, x.decimals)}</dd>
                 </div>
                 <div>
                   <dt>Day low</dt>
-                  <dd className="mono">{val(x.dayLow, x.decimals)}</dd>
+                  <dd className="mono">{old ? "—" : val(x.dayLow, x.decimals)}</dd>
                 </div>
                 <div>
                   <dt>Last trade</dt>
                   <dd className="mono">{fmtAsOf(x.asOf)}</dd>
                 </div>
               </dl>
-              <ShareButton icon item={() => futureItem(x, kind)} />
+              {!old && <ShareButton icon item={() => futureItem(x, kind)} />}
             </div>
           );
         })}

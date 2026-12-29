@@ -160,7 +160,7 @@ export function engineTag({ small = false } = {}) {
  */
 export function freshBadge(snap) {
   if (!snap || !snap.live) return null;
-  const when = snap.hasPrice ? snap.asOfText : "no price yet";
+  const when = snap.hasPrice ? snap.asOfText : "updating";
   return h(
     "span",
     { class: "fresh-wrap" },

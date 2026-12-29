@@ -4,7 +4,7 @@ import { Bookmark, BookmarkCheck } from "lucide-react";
 import type { Instrument, LiveStatus, TradeSignal } from "../engine/types";
 import { isTrade } from "../engine/types";
 import { rAt } from "../engine/universe";
-import { fmtAgo, fmtR, fmtSignedPct } from "../engine/format";
+import { fmtAgo, fmtR, fmtSignedPct, upDown } from "../engine/format";
 import { issuedAtMs, useLiveStatus, useNow, useTick } from "../engine/live";
 import { FreshnessBadge } from "./badges";
 import { CheckStrip, VerdictTag } from "./Readiness";
@@ -166,7 +166,7 @@ function TradeBody({
       <div className="sc__live">
         <LivePrice inst={inst} showChange />
         {filled ? (
-          <span className={`sc__ur mono ${r >= 0 ? "c-long" : "c-short"}`} title="Unrealized move in R (multiples of initial risk)">
+          <span className={`sc__ur mono ${upDown(r)}`} title="Unrealized move in R (multiples of initial risk)">
             {fmtR(r)} <span className="t3">open</span>
           </span>
         ) : (

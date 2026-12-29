@@ -4,6 +4,9 @@
 //
 // Orders are NOT placed from here, ever. Kite orders go through relay/kite-relay.mjs after the owner
 // confirms them in /admin/broker.
+import { cacheGet } from "../lib/net.ts";
+import { LIVE_KEY, type LiveSnapshot } from "../../worker/src/market/live.ts";
+import { listScrips, nearFutures, WATCH_FILE, WatchBook } from "./watch.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -23,7 +26,8 @@ import type { IngestBody, IngestResult } from "./push.ts";
 const ROOT = resolve(import.meta.dirname, "../..");
 const IN_SYMBOLS = IN_DEFS.map((i) => i.symbol);
 /** The index, the first instruments and India VIX update every few seconds; the rest about every 75 s, so
- *  a full session stays inside the database's daily write allowance. */
+ *  a full session stays inside the database's daily write allowance. Users see the live row, which carries
+ *  all of them every few seconds; these stored rows back it up and hold the close. */
 const isCore = (s: string) => CORE.has(s) || s === VIX;
 const WIDE_QUOTES_MS = 75_000;
 const WIDE_BARS_MS = 600_000;
@@ -148,6 +152,10 @@ export async function main(argv: string[]): Promise<number> {
   let derivativesBook: IndiaDerivativesBook | null = null;
   let derivativeCatalogRows: ScripRow[] = [];
   let derivativesOn = false; // subscribed on the current feed
+  const watch = new WatchBook();
+  let watchKey = "";
+  let equityRows: ScripRow[] = [];
+  let futureRows: ScripRow[] = [];
   const ist = {
     loginDay: "",
     historyDays: 0, // 0 until the first full backfill succeeds
@@ -197,6 +205,7 @@ export async function main(argv: string[]): Promise<number> {
       try {
         const catalog = await loadScripCatalog(fp, join(ROOT, "runner", ".cache"), ["nse_fo"], now);
         derivativeCatalogRows = catalog.rows;
+        futureRows = catalog.rows.filter((r) => r.scripType === "XX");
         derivativesBook = null;
         log("india", `5paisa index derivatives catalog loaded (${catalog.rows.length} contracts); waiting for fresh index spots to select near-ATM subscriptions`);
       } catch (e) {
@@ -204,6 +213,13 @@ export async function main(argv: string[]): Promise<number> {
         derivativesBook = null;
         warn("india", `5paisa index derivatives feed disabled: ${e instanceof Error ? e.message : "catalog unavailable"}`);
       }
+      try {
+        equityRows = (await loadScripCatalog(fp, join(ROOT, "runner", ".cache"), ["nse_eq"], now)).rows;
+      } catch (e) {
+        warn("india", `list stocks have no live prices: ${e instanceof Error ? e.message : "catalog unavailable"}`);
+      }
+      watchKey = "";
+      setWatch(now);
       book.bars.clear(); // yesterday's forming bars are final in D1 already
       // the day only counts as set up once the scrips are known; until then the clock keeps retrying
       ist.loginDay = istParts(now).ymd;
@@ -272,6 +288,19 @@ export async function main(argv: string[]): Promise<number> {
     }
   };
 
+  /** Follow the stocks on the newest nightly lists. Cheap when nothing changed, so the clock calls it too. */
+  const setWatch = (now: number) => {
+    const symbols = cacheGet<string[]>(WATCH_FILE) ?? [];
+    const key = `${istYmd(now)}|${symbols.join()}`;
+    if (key === watchKey || (!equityRows.length && !futureRows.length)) return;
+    watchKey = key;
+    const stocks = listScrips(equityRows, symbols, new Set(book.bySymbol.keys()));
+    const futures = nearFutures(futureRows, now);
+    const scrips = watch.set(stocks, futures);
+    feed?.setWatch(scrips);
+    log("india", `also following ${stocks.size} list stocks and ${futures.size} stock futures`);
+  };
+
   const startFeed = () => {
     if (!fp || feed || !book.bySymbol.size) return;
     const cashCodes = new Set([...book.bySymbol.values()].map((s) => s.code));
@@ -282,6 +311,7 @@ export async function main(argv: string[]): Promise<number> {
         if (ticks.some((t) => cashCodes.has(Number(t.Token)))) ist.lastMsgAt = at;
         for (const t of ticks) book.apply(t, at);
         derivativesBook?.apply(ticks, at);
+        watch.apply(ticks, at);
         startDerivatives();
       },
       onOpenInterest: (rows) => derivativesBook?.applyOpenInterest(rows, Date.now()),
@@ -291,6 +321,7 @@ export async function main(argv: string[]): Promise<number> {
         (s === "open" ? log : warn)("india", `feed ${s}: ${detail}`);
       },
     });
+    feed.setWatch(watch.scrips);
     feed.start();
   };
   const startDerivatives = () => {
@@ -358,7 +389,7 @@ export async function main(argv: string[]): Promise<number> {
     ist.busy = true;
     let quotes: QuoteRow[] = [];
     try {
-      const alive = ist.feedOpen && now - ist.lastMsgAt < 45_000;
+      const alive = ist.feedOpen && now - ist.lastMsgAt < 30_000;
       const heartbeat = alive && now - ist.lastHeartbeat > 60_000;
       const wide = alive && now - ist.lastWide > WIDE_QUOTES_MS;
       const iso = new Date(now).toISOString();
@@ -369,6 +400,12 @@ export async function main(argv: string[]): Promise<number> {
       const barDue = (s: string) => wideBars || isCore(s);
       const intradayCandles = barsDue ? book.pendingIntradayCandles(barDue) : []; // forming bars: once a minute (daily write quota)
       const candles = [...(barsDue ? [...book.bars.values()].filter((c) => barDue(c.symbol)) : []), ...intradayCandles];
+      // One row with every current price: this is what users see, so it goes out with every push.
+      if (nseSessionOpen(now)) {
+        const w = watch.take(now, alive ? 90_000 : 30_000);
+        const q = { ...w.q, ...book.livePrices(now) };
+        if (Object.keys(q).length) snapshots.push({ key: LIVE_KEY, json: { at: iso, q, f: w.f } satisfies LiveSnapshot, asOf: iso, source: "5paisa" });
+      }
       if (!quotes.length && !candles.length && !snapshots.length) return;
       const r = await send({ job: "live-india", quotes, candles, snapshots, lifecycle: true });
       if (r) book.acknowledgeIntradayCandles(intradayCandles);
@@ -387,19 +424,26 @@ export async function main(argv: string[]): Promise<number> {
   };
 
   /** REST fallback for scrips the websocket hasn't ticked recently (also covers indices if the feed omits them). */
+  let restBusy = false;
   const indiaRest = async () => {
     if (!fp || !fp.accessToken || !nseSessionOpen(Date.now())) return;
-    const quiet = book.quiet(Date.now(), 20_000);
-    if (!quiet.length) return;
+    if (restBusy) return;
+    const quiet = book.quiet(Date.now(), 15_000);
+    const others = watch.quiet(Date.now(), 45_000);
+    if (!quiet.length && !others.length) return;
+    restBusy = true;
     try {
-      const ticks = await fp.marketFeed(quiet.map((s) => book.bySymbol.get(s)).filter((x): x is NonNullable<typeof x> => !!x));
+      const ticks = await fp.marketFeed([...quiet.map((s) => book.bySymbol.get(s)).filter((x): x is NonNullable<typeof x> => !!x), ...others]);
       for (const t of ticks) book.apply(t, Date.now());
+      watch.apply(ticks, Date.now());
       ist.restFails = ticks.length ? 0 : ist.restFails + 1;
       startDerivatives();
     } catch (e) {
       ist.restFails++;
       warn("india", `REST fallback: ${e instanceof Error ? e.message : "failed"}`);
-      await indiaHealth(false, `REST fallback failed; feed ${ist.feedOpen ? "open" : "down"}`);
+      if (!ist.feedOpen) await indiaHealth(false, "REST fallback failed; feed down");
+    } finally {
+      restBusy = false;
     }
   };
 
@@ -453,6 +497,7 @@ export async function main(argv: string[]): Promise<number> {
       ist.loginDay = "";
       return;
     }
+    setWatch(now);
     if (inWindow) startFeed();
     else if (feed) {
       stopFeed();
@@ -528,7 +573,7 @@ export async function main(argv: string[]): Promise<number> {
     timers.push(setInterval(indiaTick, 20_000));
     timers.push(setInterval(indiaPush, cfg.pushMsIn));
     timers.push(setInterval(indiaRest, 10_000));
-    timers.push(setInterval(segmentsPoll, 15_000));
+    timers.push(setInterval(segmentsPoll, 10_000));
     void segmentsPoll(true); // show the last prices after a start outside market hours too
   }
   log("live", `running (India). Ctrl-C to stop.`);

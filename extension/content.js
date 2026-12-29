@@ -398,7 +398,7 @@
         // Say where the price comes from and how fresh it is, and that engine v0 is uncalibrated.
         var fresh = el("b", "lv2" + (s.stale ? " stale" : ""), str(s.freshnessText || "LIVE", 40));
         if (s.freshnessHelp) fresh.title = str(s.freshnessHelp, 400);
-        var when = el("span", "when", s.hasPrice ? str(s.asOfText || "", 24) + (s.stale ? " · stale" : "") : "no price yet");
+        var when = el("span", "when", s.hasPrice ? str(s.asOfText || "", 24) + (s.stale ? " · stale" : "") : "updating");
         add(f, fresh, when);
         add(f, el("span", null, "Beta · not investment advice"));
         return f;
@@ -417,7 +417,7 @@
       }
       if (!state.expanded) return;
       var w = root.querySelector(".ft .when");
-      if (w && snap.live) w.textContent = snap.hasPrice ? str(snap.asOfText || "", 24) + (snap.stale ? " · stale" : "") : "no price yet";
+      if (w && snap.live) w.textContent = snap.hasPrice ? str(snap.asOfText || "", 24) + (snap.stale ? " · stale" : "") : "updating";
       var p = root.querySelector(".lv .p");
       if (p && p.textContent !== snap.priceText) {
         p.textContent = str(snap.priceText, 30);

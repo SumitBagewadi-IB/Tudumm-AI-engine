@@ -1,6 +1,6 @@
-// Market data source: the universe from the Tudumm API with a 60 s cache.
-// There is no fallback data set: when the API can't be reached (and there's no
-// real data younger than 5 minutes to show, marked stale), the result is an
+// Market data source: the universe from the Tudumm API with a 5 s cache.
+// There is no fallback data set: when the API can't be reached for 30 seconds,
+// or it has no current prices, the result is an
 // explicit "offline" state and the surfaces say "Can't reach Tudumm — retrying".
 //
 // Pure ES module (fetch, storage and time are injected), so the same code runs
@@ -14,11 +14,11 @@
 
 import { apiOrigin } from "./engine.js";
 
-export const UNIVERSE_TTL_MS = 60_000;
-/** A live universe that can't be refreshed is still shown (marked stale) for this long. */
-export const STALE_LIVE_MAX_MS = 5 * 60_000;
+export const UNIVERSE_TTL_MS = 5_000;
+/** A live universe that can't be refreshed is still shown for this long, then every price is hidden. */
+export const STALE_LIVE_MAX_MS = 30_000;
 /** After a failed fetch, don't hammer the API: serve the fallback for this long. */
-export const FAIL_BACKOFF_MS = 20_000;
+export const FAIL_BACKOFF_MS = 8_000;
 /** Offline: retry after 15 s, backing off to 60 s. */
 export const OFFLINE_RETRY_MS = [15_000, 30_000, 60_000];
 const MAX_BYTES = 3 * 1024 * 1024;
@@ -50,7 +50,7 @@ export function reasonText(code, origin) {
     case "empty":
       return `${host} returned no instruments.`;
     case "too-few":
-      return `Only a few instruments have live prices at ${host} right now.`;
+      return "Prices are updating. They show again as soon as they're current.";
     case "bad-data":
       return `The live data from ${host} didn't look right, so it isn't shown.`;
     case "too-big":
@@ -226,8 +226,9 @@ export function createUniverseSource({ fetchImpl = globalThis.fetch, getSettings
       if (fresh) return fresh;
     }
     const reason = failReason || "network";
-    // Real data from a few minutes ago is still shown, clearly marked stale.
-    if (cached && age < STALE_LIVE_MAX_MS) return { ...cached, stale: true, reason, reasonText: reasonText(reason, origin) };
+    // One missed refresh keeps the last prices for a few seconds. When Tudumm itself
+    // says it has no current prices, nothing old is shown at all.
+    if (cached && reason !== "too-few" && age < STALE_LIVE_MAX_MS) return { ...cached, stale: true, reason, reasonText: reasonText(reason, origin) };
     return offline(reason, origin);
   }
 

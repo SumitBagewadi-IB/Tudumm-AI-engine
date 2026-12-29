@@ -107,7 +107,7 @@ export const FRESHNESS_TEXT = {
 };
 export const FRESHNESS_SHORT = { realtime: "LIVE", "delayed-15m": "15M", eod: "CLOSE" };
 export const FRESHNESS_HELP = {
-  realtime: "The latest price from Tudumm's live feed. Refreshed here every minute.",
+  realtime: "The latest price from Tudumm's live feed. Refreshed here every few seconds.",
   "delayed-15m": "Quotes are delayed by about 15 minutes.",
   eod: "End-of-day data, published after the session closes.",
 };
@@ -364,6 +364,16 @@ export function createEngine(universe, options = {}) {
       if (!inst) continue;
       if (fin(fresh.prevClose) != null) inst.prevClose = fresh.prevClose;
       if (fin(fresh.changePct) != null) inst.changePct = fresh.changePct;
+      if (!(fin(fresh.price) && fresh.price > 0)) {
+        // Tudumm has no current price: take the old one off the screen.
+        const q = liveQ.get(fresh.symbol);
+        if (q.price != null) n++;
+        q.price = null;
+        q.prev = null;
+        inst.price = null;
+        inst.stale = !!fresh.stale;
+        continue;
+      }
       const at = Date.parse(fresh.asOf);
       if (Number.isFinite(at)) {
         if (setQuote(fresh.symbol, { price: fresh.price, at, source: fresh.source || null })) n++;
@@ -501,7 +511,7 @@ export function createEngine(universe, options = {}) {
     const prevPrice = q.prev ?? price;
     const g = geometry(inst.signal);
     const pc = fin(inst.prevClose) && inst.prevClose > 0 ? inst.prevClose : null;
-    const changePct = price != null && pc ? (price - pc) / pc : fin(inst.changePct) != null ? inst.changePct / 100 : null;
+    const changePct = price != null && pc ? (price - pc) / pc : price != null && fin(inst.changePct) != null ? inst.changePct / 100 : null;
     return {
       symbol,
       tick: q.tick,
@@ -596,7 +606,7 @@ export function createEngine(universe, options = {}) {
       regime: sig.regime,
       issuedText: issuedText(symbol, t, at),
       price: q.price,
-      priceText: formatPrice(inst, q.price),
+      priceText: q.price == null ? "Updating…" : formatPrice(inst, q.price),
       tickDir: q.dir,
       changePct: q.changePct,
       changeText: formatPct(q.changePct),

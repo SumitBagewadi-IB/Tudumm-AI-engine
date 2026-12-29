@@ -8,11 +8,12 @@ import { d1Db, healthStmts, pruneCandles, stmt, upsertCandles, upsertQuotes, ups
 import { readFlag, runCycle } from "./service";
 import { dispatchOutbox, dispatchPrices } from "./outbox";
 import { marketUnavailable } from "./http";
+import { LIVE_KEY, type LiveSnapshot } from "./live";
 
 const TFS = new Set<CandleTf>(["15m", "1H", "4H", "1D", "1W"]);
 const SRC = new Set<string>(SOURCES.map((s) => s.id));
 const AUX = new Set(["INDIAVIX"]);
-const KEY_RE = /^(deriv|fund|eod):[A-Z]{2,16}$|^ctx:IN$|^opps:stocks$|^ai:analysts$|^seg:(commodity|currency)$|^meta:runner:[a-z-]{2,20}$/;
+const KEY_RE = /^(deriv|fund|eod):[A-Z]{2,16}$|^ctx:IN$|^opps:stocks$|^ai:analysts$|^live:prices$|^seg:(commodity|currency)$|^meta:runner:[a-z-]{2,20}$/;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 const fin = (x: unknown, pos = false) => typeof x === "number" && Number.isFinite(x) && (!pos || x > 0);
 const finOrNull = (x: unknown) => x === null || x === undefined || fin(x);
@@ -88,6 +89,14 @@ export async function handleIngest(request: Request, env: Env, _ctx: ExecutionCo
   } catch (e) {
     return json({ error: "bad_request", detail: e instanceof Invalid ? e.message : "invalid body" }, {}, 400);
   }
+  // The live row carries every tracked instrument's price: open calls and price alerts follow it too.
+  const live = snaps.find((s) => s.key === LIVE_KEY)?.json as LiveSnapshot | undefined;
+  const fresh: Record<string, { price: number; prevClose: number | null; asOf: string }> = {};
+  for (const [s, x] of Object.entries(live?.q ?? {})) {
+    if (BY_SYMBOL.has(s) && fin(x?.p, true) && fin(x.a, true)) fresh[s] = { price: x.p, prevClose: x.pc ?? null, asOf: new Date(x.a * 1000).toISOString() };
+  }
+  for (const x of quotes) if (BY_SYMBOL.has(x.symbol)) fresh[x.symbol] = { price: x.price, prevClose: x.prevClose, asOf: x.asOf };
+  const alertPrices = Object.fromEntries(Object.entries(fresh).map(([s, x]) => [s, x.price]));
   const db = d1Db(env.DB);
   const pairs = [...new Map(candles.map((c) => [`${c.symbol}|${c.tf}`, { symbol: c.symbol, tf: c.tf }])).values()];
   try {
@@ -112,9 +121,9 @@ export async function handleIngest(request: Request, env: Env, _ctx: ExecutionCo
     try {
       const [open] = await db.read([stmt(`SELECT symbol FROM live_signals WHERE status IN ('pending', 'active', 't1_hit')`)]);
       const openSyms = new Set((open ?? []).map((r) => String(r.symbol)));
-      const touched = [...quotes.map((q) => q.symbol), ...candles.map((c) => c.symbol)].some((s) => openSyms.has(s));
+      const touched = [...Object.keys(fresh), ...candles.map((c) => c.symbol)].some((s) => openSyms.has(s));
       if (!touched) {
-        await dispatchPrices(env, db, Object.fromEntries(quotes.filter((q) => BY_SYMBOL.has(q.symbol)).map((q) => [q.symbol, q.price])), false);
+        await dispatchPrices(env, db, alertPrices, false);
         return json({ ok: true, wrote: { candles: candles.length, quotes: quotes.length, snapshots: snaps.length, health: health.length }, engine: null });
       }
     } catch (e) {
@@ -124,10 +133,10 @@ export async function handleIngest(request: Request, env: Env, _ctx: ExecutionCo
   if (runEngine.length || lifecycle) {
     try {
       const requireApproval = await readFlag(db, "require_signal_approval", false);
-      const memQuotes = Object.fromEntries(quotes.map((q) => [q.symbol, { price: q.price, prevClose: q.prevClose, asOf: q.asOf }]));
+      const memQuotes = { ...Object.fromEntries(quotes.map((q) => [q.symbol, { price: q.price, prevClose: q.prevClose, asOf: q.asOf }])), ...fresh };
       engine = await runCycle(db, { now, runBy: "ingest", evaluate: runEngine, memQuotes, requireApproval });
       await dispatchOutbox(env, db);
-      await dispatchPrices(env, db, Object.fromEntries(quotes.filter((q) => BY_SYMBOL.has(q.symbol)).map((q) => [q.symbol, q.price])), false);
+      await dispatchPrices(env, db, alertPrices, false);
     } catch (e) {
       return marketUnavailable(e, "ingest lifecycle processing failed");
     }

@@ -13,7 +13,7 @@ import { useSession } from "../../api/session";
 import { PERSONA_BY_ID, useProfile, useStore, watchlistStore } from "../../engine/profile";
 import { getInstrument, useDataset } from "../../engine/universe";
 import { useTick } from "../../engine/live";
-import { fmtPrice, fmtSignedPct } from "../../engine/format";
+import { fmtPrice, fmtSignedPct, arrow, upDown } from "../../engine/format";
 
 const NAV: { to: string; label: string; short?: string; icon: typeof Activity; end: boolean }[] = [
   { to: "/app", label: "Signals", icon: Activity, end: true },
@@ -191,8 +191,8 @@ function WatchItem({ symbol }: { symbol: string }) {
       <NavLink to={`/app/i/${symbol}`} className="witem" title={`${inst.name} · ${fmtPrice(inst, t.price)}`}>
         <span className="witem__sym mono">{symbol}</span>
         <span className="witem__px mono">{fmtPrice(inst, t.price, { currency: false })}</span>
-        <span className={`witem__chg mono ${chg >= 0 ? "c-long" : "c-short"}`}>
-          {chg >= 0 ? "▲" : "▼"} {fmtSignedPct(chg)}
+        <span className={`witem__chg mono ${upDown(chg)}`}>
+          {arrow(chg)} {fmtSignedPct(chg)}
         </span>
       </NavLink>
     </li>

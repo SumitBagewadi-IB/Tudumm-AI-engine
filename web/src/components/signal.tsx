@@ -1,6 +1,6 @@
 import type { Direction, Instrument, LayerScores, LiveStatus, TradeSignal } from "../engine/types";
 import { LAYER_LABEL, LAYER_ORDER, LAYER_SHORT, agreement, entryMid, rAt } from "../engine/universe";
-import { fmtPrice, fmtSignedPct, fmtLevel, MINUS } from "../engine/format";
+import { fmtPrice, fmtSignedPct, fmtLevel, MINUS, arrow, upDown } from "../engine/format";
 import { useTick } from "../engine/live";
 import { useReducedMotion } from "./hooks";
 
@@ -50,8 +50,8 @@ export function LivePrice({
         {fmtPrice(inst, t.price)}
       </span>
       {showChange && (
-        <span className={`lp__chg mono ${chg >= 0 ? "c-long" : "c-short"}`}>
-          <span aria-hidden="true">{chg >= 0 ? "▲" : "▼"}</span> {fmtSignedPct(chg)}
+        <span className={`lp__chg mono ${upDown(chg)}`}>
+          <span aria-hidden="true">{arrow(chg)}</span> {fmtSignedPct(chg)}
         </span>
       )}
     </span>
@@ -149,9 +149,10 @@ export function TradeMap({
   const zLo = Math.min(zA, zB);
   const zHi = Math.max(zA, zB);
   const rNow = rAt(s, px);
+  const known = Number.isFinite(rNow);
   const xs = { sl: x(-1), zl: x(zLo), zh: x(zHi), e: x(0), t1: x(s.rr1), t2: x(s.rr2), now: x(rNow) };
   const t1 = status === "t1_hit";
-  const aria = `Trade map. Stop ${fmtLevel(inst, s.stop)} at minus 1R. Entry ${fmtLevel(inst, s.entryLow)} to ${fmtLevel(inst, s.entryHigh)}. Target 1 ${fmtLevel(inst, s.target1)} at ${s.rr1}R. Target 2 ${fmtLevel(inst, s.target2)} at ${s.rr2}R. Price now ${fmtPrice(inst, px)}, ${rNow.toFixed(2)}R.`;
+  const aria = `Trade map. Stop ${fmtLevel(inst, s.stop)} at minus 1R. Entry ${fmtLevel(inst, s.entryLow)} to ${fmtLevel(inst, s.entryHigh)}. Target 1 ${fmtLevel(inst, s.target1)} at ${s.rr1}R. Target 2 ${fmtLevel(inst, s.target2)} at ${s.rr2}R. ${known ? `Price now ${fmtPrice(inst, px)}, ${rNow.toFixed(2)}R.` : "The current price is updating."}`;
   const lab = (pos: number, cls: string, text: string, anchor?: string) => (
     <span className={`tm__lab ${cls}`} style={{ left: `${pos}%`, ["--x" as string]: pos }} data-anchor={anchor}>
       {text}
@@ -174,9 +175,11 @@ export function TradeMap({
         {t1 && <span className="tm__tick tm__tick--be" style={{ left: `${xs.e}%` }} title="Stop trailed to breakeven" />}
         <span className="tm__tick tm__tick--t tm__tick--t1" style={{ left: `${xs.t1}%` }} data-anchor="t1" />
         <span className="tm__tick tm__tick--t" style={{ left: `${xs.t2}%` }} data-anchor="t2" />
-        <span className="tm__needle" style={{ left: `${xs.now}%` }} data-anchor="needle">
-          <b />
-        </span>
+        {known && (
+          <span className="tm__needle" style={{ left: `${xs.now}%` }} data-anchor="needle">
+            <b />
+          </span>
+        )}
       </div>
       <div className="tm__labels tm__labels--n mono">
         {lab(xs.sl, "is-sl", t1 ? "SL→BE" : "SL")}
