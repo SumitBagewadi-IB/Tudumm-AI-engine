@@ -28,3 +28,12 @@ export function nseSession(at: number = Date.now()): SessionInfo {
     hours: NSE_HOURS,
   };
 }
+
+/** The trading day whose close is the newest one there is: today once the market has shut, else the one before. */
+export function lastCloseDay(at: number): string {
+  const d = new Date(at + 19_800_000);
+  const shut = () => d.getUTCDay() === 0 || d.getUTCDay() === 6 || NSE_HOLIDAYS.has(d.toISOString().slice(0, 10));
+  if (shut() || d.getUTCHours() * 60 + d.getUTCMinutes() < 930) do d.setUTCDate(d.getUTCDate() - 1);
+  while (shut());
+  return d.toISOString().slice(0, 10);
+}

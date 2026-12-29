@@ -72,6 +72,9 @@ export class WatchBook {
     return this.scrips;
   }
 
+  get futureCodes(): Map<number, { symbol: string; expiry: string }> {
+    return this.futures;
+  }
   /** The followed stocks (not futures) by feed code. */
   get stockCodes(): Map<number, string> {
     return this.stocks;

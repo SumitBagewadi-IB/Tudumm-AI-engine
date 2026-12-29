@@ -1,5 +1,6 @@
 // Public market API (/api/v1/market/*, all GET) + POST /api/internal/ingest. Return null when unmatched.
 import { segmentsView } from "./segments";
+import { sharesView } from "./opps";
 import type { Env } from "../env";
 import { json } from "../lib/edge";
 import { resolveSymbol, SOURCES } from "./instruments";
@@ -61,7 +62,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
   if (path === "/api/internal/ingest") return handleIngest(request, env, ctx);
   if (!path.startsWith("/api/v1/market/")) return null;
   const route = path.slice("/api/v1/market/".length);
-  const known = ["universe", "segments", "candles", "depth", "derivatives", "fundamentals", "context", "ledger", "ledger/head", "sources", "health", "signal"];
+  const known = ["universe", "segments", "shares", "candles", "depth", "derivatives", "fundamentals", "context", "ledger", "ledger/head", "sources", "health", "signal"];
   if (!known.includes(route)) return null;
   if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, { Allow: "GET" }, 405);
   const db: MarketDb = d1Db(env.DB);
@@ -73,6 +74,8 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
         return cached(request, ctx, 3, () => buildUniverse(db, Date.now(), true));
       case "segments":
         return cached(request, ctx, 4, () => segmentsView(db));
+      case "shares":
+        return cached(request, ctx, 300, () => sharesView(db)); // changes once a day
       case "sources":
         return cached(request, ctx, 60, async () => {
           const h = await engineHealth(env);

@@ -199,6 +199,7 @@ export async function buildUniverse(db: MarketDb, now = Date.now(), reuse = fals
       assetClass: i.assetClass,
       currency: i.currency,
       decimals: i.decimals,
+      sector: i.sector,
       price: qr ? Number(qr.price) : null,
       prevClose: qr && qr.prev_close !== null ? Number(qr.prev_close) : null,
       aliases: i.aliases,

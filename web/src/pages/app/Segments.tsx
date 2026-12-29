@@ -13,9 +13,9 @@ import { useDataset } from "../../engine/universe";
 import { useData } from "../../components/DataProvider";
 import { ShareButton } from "../../components/share";
 import { instrumentItem } from "../../components/shareItems";
-import { Futures, day, heatBg, val } from "../../components/Futures";
+import { Futures, day, fnoAsOf, heatBg, val } from "../../components/Futures";
 import { VerdictTag } from "../../components/Readiness";
-import { FreshnessBadge, LiveUnavailable, fmtAsOf } from "../../components/badges";
+import { FreshnessBadge, LiveUnavailable } from "../../components/badges";
 import { useApi } from "../../api/useApi";
 import { marketApi, type FnoRow } from "../../api/market";
 
@@ -107,7 +107,6 @@ export default function Segments() {
   );
 }
 
-const fnoAsOf = (r: FnoRow) => (r.freshness !== "realtime" ? `${day(r.asOf.slice(0, 10))} close` : r.restAsOf ? `${fmtAsOf(r.asOf)}, rest ${day(r.restAsOf.slice(0, 10))} close` : fmtAsOf(r.asOf));
 
 function FnoFacts({ inst, row }: { inst: Instrument; row: FnoRow | undefined }) {
   if (!row || row.expired) return <span className="tile__name">Waiting for the next F&O update</span>;
