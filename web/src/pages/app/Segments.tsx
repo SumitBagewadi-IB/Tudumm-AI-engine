@@ -11,6 +11,8 @@ import { useAllTicks, useStatuses, type Tick } from "../../engine/live";
 import { fmtNum, fmtPrice, fmtSignedPct } from "../../engine/format";
 import { useDataset } from "../../engine/universe";
 import { useData } from "../../components/DataProvider";
+import { ShareButton } from "../../components/share";
+import { futureItem, instrumentItem } from "../../components/shareItems";
 import { VerdictTag } from "../../components/Readiness";
 import { FreshnessBadge, LiveUnavailable, fmtAsOf } from "../../components/badges";
 import { useApi } from "../../api/useApi";
@@ -191,6 +193,7 @@ function Futures({ kind, prices, loading, failed, retry }: { kind: "commodity" |
                   <dd className="mono">{fmtAsOf(x.asOf)}</dd>
                 </div>
               </dl>
+              <ShareButton icon item={() => futureItem(x, kind)} />
             </div>
           );
         })}
@@ -309,8 +312,10 @@ function Heatmap({ list, ticks, statuses, fno }: { list: Instrument[]; ticks: Re
         {list.map((inst) => {
           const chg = chgOf(inst, ticks);
           const t = ticks[inst.symbol];
+          const row = fno?.find((x) => x.symbol === inst.symbol);
           return (
-            <Link key={inst.symbol} to={`/app/i/${inst.symbol}`} className="tile" style={{ background: heatBg(chg) }}>
+            <div key={inst.symbol} className="tilebox">
+            <Link to={`/app/i/${inst.symbol}`} className="tile" style={{ background: heatBg(chg) }}>
               <span className="tile__top">
                 <b className="mono">{inst.symbol}</b>
                 <span className={`mono tile__chg ${chg >= 0 ? "c-long" : "c-short"}`}>
@@ -321,9 +326,11 @@ function Heatmap({ list, ticks, statuses, fno }: { list: Instrument[]; ticks: Re
               <span className="tile__px mono">
                 {fmtPrice(inst, t?.price ?? inst.price)} <FreshnessBadge inst={inst} compact />
               </span>
-              {fno && <FnoFacts inst={inst} row={fno.find((x) => x.symbol === inst.symbol)} />}
+              {fno && <FnoFacts inst={inst} row={row} />}
               <SignalBadge inst={inst} status={statuses[inst.symbol]} />
             </Link>
+            <ShareButton icon item={() => instrumentItem(inst, t, statuses[inst.symbol], fno ? "fno" : "stocks", row)} />
+            </div>
           );
         })}
       </div>

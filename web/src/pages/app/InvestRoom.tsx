@@ -4,6 +4,8 @@ import { Bookmark, BookmarkCheck, Plus } from "lucide-react";
 import { roomsApi, useInvestRoom, type Holding, type Idea } from "../../api/rooms";
 import { errorText } from "../../api/client";
 import { openSignIn, useSession } from "../../api/session";
+import { ShareButton } from "../../components/share";
+import { ideaItem } from "../../components/shareItems";
 import { useDocumentTitle } from "../../components/hooks";
 import { oldPrice, RoomError, StancePill, Tabs, Updates } from "../../components/rooms";
 import { PlanNudge } from "../../components/plans";
@@ -219,6 +221,7 @@ function IdeaCard({ i, access, open, onSave, onOwn }: { i: Idea; access: boolean
             <Plus size={14} aria-hidden="true" /> I own this
           </button>
         )}
+        <ShareButton item={() => ideaItem(i, move)} />
       </footer>
     </article>
   );

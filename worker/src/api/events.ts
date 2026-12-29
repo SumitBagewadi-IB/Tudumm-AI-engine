@@ -34,6 +34,8 @@ export const EVENT_NAMES = new Set([
   "support_submit",
   "sizer_use",
   "filter_change",
+  "share",
+  "share_open",
 ]);
 
 const MAX_BATCH = 25;

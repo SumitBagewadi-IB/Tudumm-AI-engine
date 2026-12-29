@@ -1,9 +1,11 @@
 // The nightly scan: every NSE share, six tests, and what passing them has been worth so far.
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Check, Minus } from "lucide-react";
 import { EXTRAS, useOpps, type OppRow, type OppsReady } from "../../api/opps";
 import { PlanNudge } from "../../components/plans";
+import { ShareButton } from "../../components/share";
+import { oppItem } from "../../components/shareItems";
 import { EmptyState } from "../../components/ui";
 import { useDocumentTitle } from "../../components/hooks";
 import { isCovered } from "../../engine/universe";
@@ -59,12 +61,14 @@ function Ready({ o }: { o: OppsReady }) {
   const [tab, setTab] = useState<Tab>("all");
   const [sort, setSort] = useState<Sort>("traded");
   const [n, setN] = useState(PAGE);
+  const shared = useSearchParams()[0].get("stock");
   const rows = useMemo(() => {
     const list = o.rows.filter((r) => (tab === "new" ? r.days === 1 : tab === "fno" ? r.fut : true));
     if (sort === "momentum") list.sort((a, b) => b.momentumPct - a.momentumPct);
     if (sort === "calm") list.sort((a, b) => a.atrPct - b.atrPct);
-    return list;
-  }, [o, tab, sort]);
+    // a stock someone shared comes first
+    return shared ? [...list.filter((r) => r.symbol === shared), ...list.filter((r) => r.symbol !== shared)] : list;
+  }, [o, tab, sort, shared]);
   const tabs: [Tab, string, number][] = [
     ["all", "All", o.funnel.listed],
     ["new", "New today", o.rows.filter((r) => r.days === 1).length],
@@ -96,7 +100,7 @@ function Ready({ o }: { o: OppsReady }) {
       {rows.length ? (
         <div className="opps__grid">
           {rows.slice(0, n).map((r) => (
-            <Card key={r.symbol} r={r} foDate={o.foDate} />
+            <Card key={r.symbol} r={r} date={o.date} foDate={o.foDate} />
           ))}
         </div>
       ) : (
@@ -169,7 +173,7 @@ function Record({ o }: { o: OppsReady }) {
   );
 }
 
-function Card({ r, foDate }: { r: OppRow; foDate: string | null }) {
+function Card({ r, date, foDate }: { r: OppRow; date: string; foDate: string | null }) {
   const good = EXTRAS.filter((e) => r.extra[e.id]).length;
   return (
     <article className="panel ocard" aria-label={r.symbol}>
@@ -192,6 +196,7 @@ function Card({ r, foDate }: { r: OppRow; foDate: string | null }) {
       <p className="ocard__tags">
         <span className={`chip ${r.days === 1 ? "chip--brand" : ""}`}>{r.days === 1 ? "New today" : `On the list ${r.days} days`}</span>
         {r.fut && <span className="chip">F&O</span>}
+        <ShareButton icon className="shareicon--in" item={() => oppItem(r, date, isCovered(r.symbol))} />
       </p>
       <dl>
         <div>

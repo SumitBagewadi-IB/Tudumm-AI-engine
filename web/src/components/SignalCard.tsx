@@ -11,6 +11,8 @@ import { CheckStrip, VerdictTag } from "./Readiness";
 import { verdict } from "../engine/readiness";
 import { trackingStore, toggleIn, useStore } from "../engine/profile";
 import { DirectionPill, LevelsRow, LivePrice, StatusPill, TradeMap, distanceToZone } from "./signal";
+import { ShareButton } from "./share";
+import { instrumentItem } from "./shareItems";
 import { useCountUp, useReducedMotion } from "./hooks";
 
 const REGIME_LABEL: Record<string, string> = {
@@ -192,6 +194,7 @@ function TradeBody({
             {tracked ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
             {tracked ? "Tracking" : "Track"}
           </button>
+          <ShareButton className="sc__track sc__share" item={() => instrumentItem(inst, t, status, "signals")} />
         </footer>
       )}
     </>

@@ -7,6 +7,7 @@ import { Onboarding } from "../../components/Onboarding";
 import { SessionChip, Toaster } from "../../components/ui";
 import { DataBanner, Disclaimer, EngineTag, LegalLinks, OfflineBanner } from "../../components/badges";
 import { AnnouncementBar, AuthControl } from "../../components/AccountChrome";
+import { SharedBanner, ShareSheet } from "../../components/share";
 import { PlanChip, PlanIntent, UpgradeDialog } from "../../components/plans";
 import { useSession } from "../../api/session";
 import { PERSONA_BY_ID, useProfile, useStore, watchlistStore } from "../../engine/profile";
@@ -118,6 +119,7 @@ export function AppShell() {
         </div>
 
         <main className="page" id="main">
+          <SharedBanner />
           <Outlet context={{ openSearch: () => setCmdOpen(true), openSetup: () => setSetup(true) }} />
         </main>
 
@@ -151,6 +153,7 @@ export function AppShell() {
       {showOnboarding && <Onboarding initialStep={!setup && profile.onboarded && consentDue ? 2 : fromPersona ? 1 : 0} onDone={() => setSetup(false)} />}
       <PlanIntent />
       <UpgradeDialog />
+      <ShareSheet />
       <Toaster />
     </div>
   );
