@@ -31,7 +31,7 @@ export async function previewFor(db: MarketDb, url: URL): Promise<Preview | null
   const inst = BY_SYMBOL.get(key);
   if (!inst) return null;
   const [q, s] = await db.read([
-    stmt("SELECT price, as_of FROM quotes WHERE symbol = ?", inst.symbol),
+    stmt("SELECT price, as_of FROM quotes_now WHERE symbol = ?", inst.symbol),
     stmt("SELECT direction, entry_low, entry_high, stop FROM live_signals WHERE symbol = ? AND status IN ('pending', 'active', 't1_hit') AND held = 0 AND published = 1 LIMIT 1", inst.symbol),
   ]);
   const quote = q?.[0];

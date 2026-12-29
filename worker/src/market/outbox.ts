@@ -65,7 +65,7 @@ export async function dispatchPrices(env: Env, db: MarketDb, fresh: Record<strin
   }
   const [wm] = await db.read([stmt(`SELECT json FROM snapshots WHERE key = 'meta:prices_hook'`)]);
   const since = parseJson<{ at?: string }>(wm?.[0]?.json, {}).at ?? "1970-01-01T00:00:00.000Z";
-  const [rows] = await db.read([stmt(`SELECT q.symbol, q.price, q.updated_at FROM quotes q JOIN instruments i ON i.symbol = q.symbol WHERE q.updated_at > ?`, since)]);
+  const [rows] = await db.read([stmt(`SELECT q.symbol, q.price, q.updated_at FROM quotes_now q JOIN instruments i ON i.symbol = q.symbol WHERE q.updated_at > ?`, since)]);
   const prices: Record<string, number> = { ...fresh };
   let maxAt = since;
   for (const r of rows ?? []) {

@@ -25,12 +25,15 @@ import type { IngestBody, IngestResult } from "./push.ts";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const IN_SYMBOLS = IN_DEFS.map((i) => i.symbol);
-/** The index, the first instruments and India VIX update every few seconds; the rest about every 75 s, so
- *  a full session stays inside the database's daily write allowance. Users see the live row, which carries
- *  all of them every few seconds; these stored rows back it up and hold the close. */
 const isCore = (s: string) => CORE.has(s) || s === VIX;
-const WIDE_QUOTES_MS = 75_000;
-const WIDE_BARS_MS = 600_000;
+/** Every price goes out every few seconds in one row (LIVE_KEY), and that is what users, call tracking and
+ *  alerts read. Copying it into the per-instrument tables costs a write per instrument, so that happens only
+ *  this often in the session, and right after the close: a full day then uses about a quarter of the
+ *  database's free daily allowance. */
+const STORE_MS = 300_000;
+const STORE_DAY_BARS_MS = 1_800_000;
+/** Outside the session (pre-open, last ticks after the close) nothing else carries the price. */
+const STORE_CLOSED_MS = 60_000;
 /** Public subscription key shipped in 5paisa's official py5paisa SDK (const.py JWT_HEADERS). */
 const SDK_SUBSCRIPTION_KEY = "c89fab8d895a426d9e00db380b433027";
 
@@ -135,18 +138,28 @@ export async function main(argv: string[]): Promise<number> {
 
   const timers: ReturnType<typeof setInterval>[] = [];
   let feed: FpFeed | null = null;
-  const shutdown = (code: number) => {
+  let flush: () => Promise<unknown> = async () => undefined;
+  let stopping = false;
+  const shutdown = async (code: number) => {
+    if (stopping) return;
+    stopping = true;
     for (const t of timers) clearInterval(t);
     feed?.stop();
+    // candles since the last stored copy exist only here
+    await Promise.race([flush().catch(() => undefined), new Promise((r) => setTimeout(r, 4_000))]);
     log("live", "stopped");
     process.exit(code);
   };
-  process.on("SIGINT", () => shutdown(0));
-  process.on("SIGTERM", () => shutdown(0));
+  process.on("SIGINT", () => void shutdown(0));
+  process.on("SIGTERM", () => void shutdown(0));
 
   /* ---------- India ---------- */
   const fp = cfg.fp ? new FivePaisa(cfg.fp) : null;
   const book = new IndiaBook();
+  flush = async () => {
+    const candles = book.pendingIntradayCandles();
+    if (candles.length) await send({ job: "live-india", candles });
+  };
   let segContracts: SegmentContract[] = [];
   const seg = { day: "", nextLoadAt: 0, fails: 0, busy: false };
   let derivativesBook: IndiaDerivativesBook | null = null;
@@ -172,11 +185,10 @@ export async function main(argv: string[]): Promise<number> {
     loggedInAt: 0,
     lastMsgAt: 0,
     feedOpen: false,
-    lastHeartbeat: 0,
     lastDerivatives: 0,
-    lastBars: 0,
-    lastWide: 0,
-    lastWideBars: 0,
+    lastDayBars: 0,
+    lastStore: 0,
+    storedInSession: false,
     lastHealth: 0,
     healthOk: null as boolean | null,
     busy: false,
@@ -380,8 +392,8 @@ export async function main(argv: string[]): Promise<number> {
     if (was) log("india", "feed stopped");
   };
 
-  /** Session push: changed quotes every tick, all quotes as a heartbeat each minute (only while the
-   *  stream is demonstrably alive), today's forming bars each minute; always step open calls. */
+  /** Session push: the row with every price each time; the stored copies of quotes and bars every few minutes
+   *  (quotes only while the stream is demonstrably alive). Always step open calls. */
   const indiaPush = async () => {
     if (!fp || ist.busy || !book.bySymbol.size) return;
     const now = Date.now();
@@ -392,18 +404,16 @@ export async function main(argv: string[]): Promise<number> {
     let quotes: QuoteRow[] = [];
     try {
       const alive = ist.feedOpen && now - ist.lastMsgAt < 30_000;
-      const heartbeat = alive && now - ist.lastHeartbeat > 60_000;
-      const wide = alive && now - ist.lastWide > WIDE_QUOTES_MS;
+      const open = nseSessionOpen(now);
+      // the first push after the close stores the closing prices at once
+      const due = now - ist.lastStore > (open ? STORE_MS : STORE_CLOSED_MS) || (!open && ist.storedInSession);
+      const dayDue = due && (!open || now - ist.lastDayBars > STORE_DAY_BARS_MS);
       const iso = new Date(now).toISOString();
-      quotes = book.takeQuotes(heartbeat, iso, isCore);
-      if (wide || !nseSessionOpen(now)) quotes.push(...book.takeQuotes(wide, iso, (s) => !isCore(s)));
-      const barsDue = now - ist.lastBars > 60_000 && book.bars.size > 0;
-      const wideBars = barsDue && (now - ist.lastWideBars > WIDE_BARS_MS || !nseSessionOpen(now));
-      const barDue = (s: string) => wideBars || isCore(s);
-      const intradayCandles = barsDue ? book.pendingIntradayCandles(barDue) : []; // forming bars: once a minute (daily write quota)
-      const candles = [...(barsDue ? [...book.bars.values()].filter((c) => barDue(c.symbol)) : []), ...intradayCandles];
+      quotes = due ? book.takeQuotes(alive, iso, STORE_MS + 120_000) : [];
+      const intradayCandles = due ? book.pendingIntradayCandles() : [];
+      const candles = [...(dayDue ? book.bars.values() : []), ...intradayCandles];
       // One row with every current price: this is what users see, so it goes out with every push.
-      if (nseSessionOpen(now)) {
+      if (open) {
         const w = watch.take(now, alive ? 90_000 : 30_000);
         const q = { ...w.q, ...book.livePrices(now) };
         if (Object.keys(q).length) snapshots.push({ key: LIVE_KEY, json: { at: iso, q, f: w.f } satisfies LiveSnapshot, asOf: iso, source: "5paisa" });
@@ -411,10 +421,11 @@ export async function main(argv: string[]): Promise<number> {
       if (!quotes.length && !candles.length && !snapshots.length) return;
       const r = await send({ job: "live-india", quotes, candles, snapshots, lifecycle: true });
       if (r) book.acknowledgeIntradayCandles(intradayCandles);
-      if (heartbeat) ist.lastHeartbeat = now;
-      if (wide) ist.lastWide = now;
-      if (barsDue) ist.lastBars = now;
-      if (wideBars) ist.lastWideBars = now;
+      if (due) {
+        ist.lastStore = now;
+        ist.storedInSession = open;
+      }
+      if (dayDue) ist.lastDayBars = now;
       reportEngine("india", r);
       await indiaHealth(true, null);
     } catch (e) {

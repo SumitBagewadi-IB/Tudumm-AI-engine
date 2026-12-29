@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EMPTY_UNIVERSE, setDataset } from "../engine/universe";
 import { LiveStore, setActiveLive } from "../engine/live";
-import { nseSession } from "../engine/sessions";
+import { nseSession, pace } from "../engine/sessions";
 import type { Instrument, Universe } from "../engine/types";
 import { marketApi, normalizeUniverse, type UnavailableInstrument } from "../api/market";
 import { ApiError } from "../api/client";
@@ -10,7 +10,8 @@ import { toast } from "./ui";
 
 /**
  * Live market data for the whole app: GET /api/v1/market/universe, polled every 5 s while the tab is visible
- * (60 s hidden). There is no fallback dataset: until the API answers (or while it can't), `phase` is "loading" / "unavailable" and the UI says so.
+ * in
+ * market hours, once a minute when the market is shut, and every 5 minutes in a hidden tab (coming back refreshes at once). There is no fallback dataset: until the API answers (or while it can't), `phase` is "loading" / "unavailable" and the UI says so.
  */
 export interface DataState {
   phase: "loading" | "ready" | "unavailable";
@@ -42,10 +43,11 @@ export function useData(): DataState {
 
 /** Fast while the tab is visible (live quotes and call status change every few seconds), slow in the background. */
 const POLL_VISIBLE_MS = 5_000;
-const POLL_HIDDEN_MS = 60_000;
+const POLL_HIDDEN_MS = 300_000;
+const RETRY_MAX_MS = 60_000;
 /** Nothing on screen may be older than this in market hours, even if this browser stops hearing from us. */
 const SHOW_MAX_MS = 45_000;
-const pollMs = () => (typeof document !== "undefined" && document.visibilityState === "hidden" ? POLL_HIDDEN_MS : POLL_VISIBLE_MS);
+const pollMs = () => (typeof document !== "undefined" && document.visibilityState === "hidden" ? POLL_HIDDEN_MS : pace(POLL_VISIBLE_MS));
 
 async function fetchUniverse() {
   const ctrl = new AbortController();
@@ -147,7 +149,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         const retryAfter = err instanceof ApiError ? err.retryAfter : null;
         const wait = retryAfter !== null
           ? Math.max(5_000 * 2 ** Math.min(failures - 1, 4), retryAfter * 1000)
-          : Math.min(POLL_HIDDEN_MS, 5_000 * 2 ** Math.min(failures - 1, 4));
+          : Math.min(RETRY_MAX_MS, 5_000 * 2 ** Math.min(failures - 1, 4));
         retryNotBefore.current = Date.now() + wait;
         const next = schedule(wait) ?? null;
         const detail = err instanceof ApiError && typeof err.data.detail === "string"

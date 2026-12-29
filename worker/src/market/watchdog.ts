@@ -119,7 +119,7 @@ export async function runWatchdog(env: Env, db: MarketDb, nowMs: number): Promis
   const key = "meta:watchdog:india";
   const [qRows, stRows, kiteRows] = await db.read([
     stmt(
-      `SELECT MAX(as_of) AS india_as_of FROM quotes WHERE source = '5paisa' AND symbol IN (SELECT value FROM json_each(?))`,
+      `SELECT MAX(as_of) AS india_as_of FROM quotes_now WHERE source = '5paisa' AND symbol IN (SELECT value FROM json_each(?))`,
       JSON.stringify(IN_SYMBOLS),
     ),
     stmt(`SELECT json FROM snapshots WHERE key = ?`, key),

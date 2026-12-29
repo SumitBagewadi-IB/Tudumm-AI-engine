@@ -149,11 +149,11 @@ export async function buildUniverse(db: MarketDb, now = Date.now(), reuse = fals
   ]);
   const row = parseLive(liveRows?.[0]?.json);
   const live = isCurrent(row, now) ? row : null;
-  // without the live row the stored quotes are the prices, so they must be read each time
+  // without a current live row the stored prices are what is shown, so they must be read each time
   let base = reuse && live && slow && Math.abs(now - slow.at) < SLOW_MS ? slow : null;
   if (!base) {
     const [q0, s0, e0] = await db.read([
-      stmt(`SELECT symbol, price, prev_close, change_pct, as_of, source FROM quotes`),
+      stmt(`SELECT symbol, price, prev_close, change_pct, as_of, source FROM quotes_now`),
       stmt(`SELECT symbol, evaluated_at, view FROM engine_state`),
       stmt(`SELECT symbol, enabled FROM instruments`),
     ]);

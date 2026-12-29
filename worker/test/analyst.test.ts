@@ -9,7 +9,7 @@ const { runCycle, holdSignal, invalidateSignalRow } = await import("../src/marke
 const { verifyChain } = await import("../src/engine/ledger.ts");
 const { buildUniverse, ledgerOut } = await import("../src/market/universe.ts");
 const { BY_SYMBOL } = await import("../src/market/instruments.ts");
-const { upsertCandles, upsertQuotes, stmt } = await import("../src/market/store.ts");
+const { upsertCandles, upsertQuotes, upsertSnapshots, stmt } = await import("../src/market/store.ts");
 type AnalystCall = import("../src/market/analyst.ts").AnalystCall;
 type InstrumentDef = import("../src/market/types.ts").InstrumentDef;
 
@@ -78,6 +78,31 @@ test("prices printed before the call never fill, stop or hit a target on it", as
   const [led] = await db.read([stmt("SELECT * FROM live_ledger ORDER BY seq")]);
   assert.deepEqual(led!.map((e) => e.type), ["issue", "close"]);
   assert.equal((await verifyChain(led!.map(ledgerOut) as never)).ok, true);
+});
+
+const liveRow = (when: Date, q: { p: number; h: number; l: number }) =>
+  upsertSnapshots([{ key: "live:prices", json: { at: when.toISOString(), q: { RELIANCE: { p: q.p, c: 1, pc: 995, a: when.getTime() / 1000, d: [1000, q.h, q.l, 5] } } }, asOf: when.toISOString(), source: "5paisa" }], when.toISOString());
+
+test("the live row alone drives a call: price, day range and closing", async () => {
+  const db = await setup(); // the stored quote stays at 06:00; only the live row moves after it
+  await db.write(liveRow(at(6, 4), { p: 1007, h: 1045, l: 970 }));
+  await pub(db, {}, at(6, 4));
+  assert.equal((await sig(db)).status, "active");
+  await db.write(liveRow(at(6, 6), { p: 1010, h: 1061, l: 970 }));
+  await runCycle(db, { now: at(6, 6), runBy: "ingest", evaluate: [] });
+  assert.equal((await sig(db)).outcome, "target", "a high between two pushes counts without a stored bar");
+});
+
+test("quotes_now takes whichever price traded last", async () => {
+  const db = await setup();
+  const get = async () => (await db.read([stmt("SELECT price, prev_close, change_pct, day_high, day_low, as_of, source, updated_at FROM quotes_now WHERE symbol = 'RELIANCE'")]))[0]![0]!;
+  assert.equal((await get()).price, 1005, "no live row yet");
+  await db.write(liveRow(at(5, 59), { p: 990, h: 995, l: 985 }));
+  assert.equal((await get()).price, 1005, "an older live row never wins");
+  await db.write(liveRow(at(6, 1), { p: 1012, h: 1046, l: 969 }));
+  assert.deepEqual({ ...(await get()) }, { price: 1012, prev_close: 995, change_pct: 1, day_high: 1046, day_low: 969, as_of: at(6, 1).toISOString(), source: "5paisa", updated_at: at(6, 1).toISOString() });
+  await db.write(quote(1020, at(10), 1050, 969));
+  assert.equal((await get()).price, 1020, "the stored close wins once it is newer");
 });
 
 test("bar anchor: before the open, mid-session without a range, and after the close", () => {

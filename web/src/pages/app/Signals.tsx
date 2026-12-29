@@ -14,6 +14,7 @@ import { track } from "../../api/events";
 import type { Instrument, LiveStatus, Style } from "../../engine/types";
 import { isTrade } from "../../engine/types";
 import { issuedAtMs, useNow, useStatuses, useTick } from "../../engine/live";
+import { segmentPace } from "../../engine/sessions";
 import { trackingStore, toggleIn, useProfile, useStore, watchlistStore } from "../../engine/profile";
 import { closeness, verdict, type Tone } from "../../engine/readiness";
 import { CallAlertBell, useCallAlert } from "../../components/callAlerts";
@@ -47,7 +48,7 @@ export function Signals() {
   const [styles, setStyles] = useState<Style[]>([]);
   const [seg, setSeg] = useState<Seg>("all");
   const pricesOnly = seg === "commodity" || seg === "currency";
-  const more = useApi(seg === "all" || seg === "stocks" ? null : "market:segments", marketApi.segments, { refreshMs: 5_000 });
+  const more = useApi(seg === "all" || seg === "stocks" ? null : "market:segments", marketApi.segments, { refreshMs: 5_000, pace: segmentPace });
   const [dir, setDir] = useState<DirF>("all");
   const [status, setStatus] = useState<StatusF>("all");
   const [sort, setSort] = useState<Sort>("confidence");

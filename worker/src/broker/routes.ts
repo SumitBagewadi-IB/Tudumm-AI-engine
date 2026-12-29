@@ -457,7 +457,7 @@ async function kiteCallback(c: Ctx): Promise<Response> {
 async function serverPrice(env: Env, t: OrderTicket): Promise<number | null> {
   if (t.order_type !== "MARKET" && t.order_type !== "SL-M") return null;
   if (t.exchange !== "NSE") return null;
-  const q = await first<{ price: number; as_of: string; source: string }>(env, "SELECT price, as_of, source FROM quotes WHERE symbol = ?", t.tradingsymbol);
+  const q = await first<{ price: number; as_of: string; source: string }>(env, "SELECT price, as_of, source FROM quotes_now WHERE symbol = ?", t.tradingsymbol);
   const ageMs = q ? Date.now() - Date.parse(q.as_of) : NaN;
   const price = q ? Number(q.price) : NaN;
   if (q?.source === "5paisa" && ageMs >= 0 && ageMs < 120_000 && Number.isFinite(price) && price > 0) return price;
@@ -473,7 +473,7 @@ async function guardFreshData(env: Env, t: OrderTicket): Promise<void> {
   if (t.signalId) symbol = (await first<{ symbol: string }>(env, "SELECT symbol FROM live_signals WHERE id = ?", t.signalId))?.symbol ?? null;
   if (!symbol && (t.exchange === "NSE" || t.exchange === "BSE") && BY_SYMBOL.get(t.tradingsymbol)?.market === "IN") symbol = t.tradingsymbol;
   if (!symbol || BY_SYMBOL.get(symbol)?.market !== "IN") return;
-  const q = await first<{ as_of: string; source: string }>(env, "SELECT as_of, source FROM quotes WHERE symbol = ?", symbol);
+  const q = await first<{ as_of: string; source: string }>(env, "SELECT as_of, source FROM quotes_now WHERE symbol = ?", symbol);
   const p = indiaQuoteProblem(q, Date.now());
   if (p) {
     throw new HttpError(409, "data_stale", {

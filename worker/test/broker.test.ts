@@ -987,7 +987,7 @@ describe("util.ts scalar helpers", () => {
 
 /* ======================= routes.ts on a D1 shim ======================= */
 
-const MIGRATIONS = ["0001_core.sql", "0002_market.sql", "0003_broker.sql"].map((f) => readFileSync(join(HERE, "..", "migrations", f), "utf8"));
+const MIGRATIONS = ["0001_core.sql", "0002_market.sql", "0003_broker.sql", "0011_quotes_now.sql"].map((f) => readFileSync(join(HERE, "..", "migrations", f), "utf8"));
 
 /** Minimal D1 (prepare/bind/first/all/run/batch) over node:sqlite with the real migrations. */
 function makeD1() {
@@ -1295,6 +1295,13 @@ describe("routes.ts: order state machine (D1 shim)", () => {
       liveQuote(db, "INFY", 1500, 1000); // fresh 5paisa
       const ok = await createOrder(env, limitBody());
       assert.equal(ok.status, 201);
+      // the stored copy is minutes old in every session: the live row is what counts
+      liveQuote(db, "INFY", 1500, 10 * 60_000);
+      const row = (sec: number) => db.raw.prepare("INSERT OR REPLACE INTO snapshots (key, json, as_of, source, updated_at) VALUES ('live:prices', ?, '', '5paisa', '')").run(JSON.stringify({ q: { INFY: { p: 1501, c: 0, a: Date.now() / 1000 - sec } } }));
+      row(5);
+      assert.equal((await createOrder(env, limitBody())).status, 201);
+      row(9 * 60); // the feed stopped
+      assert.equal((await createOrder(env, limitBody())).body.error, "data_stale");
       // the data goes stale between create and confirm -> the confirm is refused too
       liveQuote(db, "INFY", 1500, 10 * 60_000);
       const f = await confirmOrder(env, ok.body.intent.id, ok.body.confirmToken);
