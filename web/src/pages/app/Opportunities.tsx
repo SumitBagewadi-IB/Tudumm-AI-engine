@@ -1,8 +1,8 @@
-// The nightly scan: every NSE share, six tests, and what passing them has been worth so far.
+// The nightly scan: every NSE share, and the ones that passed all six tests.
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Check, Minus } from "lucide-react";
-import { EXTRAS, pricesNote, useOpps, type ListPrices, type OppRow, type OppsReady } from "../../api/opps";
+import { EXTRAS, useOpps, type ListPrices, type OppRow, type OppsReady } from "../../api/opps";
 import { PlanNudge } from "../../components/plans";
 import { ShareButton } from "../../components/share";
 import { oppItem } from "../../components/shareItems";
@@ -15,7 +15,6 @@ type Tab = "all" | "new" | "fno";
 type Sort = "traded" | "momentum" | "calm";
 const PAGE = 24;
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const int = (n: number) => n.toLocaleString("en-IN");
 
 export default function Opportunities() {
   useDocumentTitle("Opportunities · Tudumm");
@@ -26,19 +25,8 @@ export default function Opportunities() {
       <header className="phead">
         <div>
           <p className="eyebrow phead__eyebrow">Opportunities</p>
-          <h1 className="phead__title serif">
-            {o?.available ? (
-              <>
-                {o.funnel.listed} stocks <em>passed every test.</em>
-              </>
-            ) : (
-              <>
-                The nightly <em>scan.</em>
-              </>
-            )}
-          </h1>
+          <h1 className="sr-only">Opportunities</h1>
         </div>
-        <p className="phead__note">{o?.available ? `From every NSE share, after the close on ${fmtDate(o.date)}. ${pricesNote(o.prices, o.date)}. This is a list to research. It isn't a call to buy.` : "Every NSE share, tested after each close."}</p>
       </header>
       {o?.available ? (
         <Ready o={o} />
@@ -76,8 +64,6 @@ function Ready({ o }: { o: OppsReady }) {
   ];
   return (
     <>
-      <Funnel o={o} />
-      <Record o={o} />
       {o.access && (
         <div className="opps__bar">
           <nav className="segtabs" aria-label="Show">
@@ -119,57 +105,6 @@ function Ready({ o }: { o: OppsReady }) {
         </PlanNudge>
       )}
     </>
-  );
-}
-
-function Funnel({ o }: { o: OppsReady }) {
-  const steps: [number, string, string][] = [
-    [o.scanned, "NSE shares", "every company in the main series"],
-    [o.funnel.liquid, "easy to trade", "₹5 crore or more a day, with normal price swings"],
-    [o.funnel.uptrend, "in an uptrend", "above a rising 50-day average"],
-    [o.funnel.momentum, "strongest", "top 30% over six months"],
-    [o.funnel.nearHigh, "near their high", "within 10% of the 52-week high"],
-    [o.funnel.listed, "not overcrowded", "under 70% of volume on rising days"],
-  ];
-  return (
-    <ol className="panel funnel" aria-label="How the list was made">
-      {steps.map(([n, label, sub], i) => (
-        <li key={label} className={i === steps.length - 1 ? "is-last" : ""}>
-          <b className="mono">{int(n)}</b>
-          <span>{label}</span>
-          <small>{sub}</small>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function Record({ o }: { o: OppsReady }) {
-  const r = o.record;
-  if (!r) return null;
-  const ahead = r.avgPct - r.marketPct;
-  return (
-    <section className="panel orec" aria-label="How these tests have done">
-      <div className="orec__nums">
-        <div>
-          <span className="t3">Average listed stock</span>
-          <b className={`mono ${r.avgPct >= 0 ? "c-long" : "c-short"}`}>{fmtSignedPct(r.avgPct)}</b>
-        </div>
-        <div>
-          <span className="t3">Average stock, same days</span>
-          <b className={`mono ${r.marketPct >= 0 ? "c-long" : "c-short"}`}>{fmtSignedPct(r.marketPct)}</b>
-        </div>
-        <div>
-          <span className="t3">Ended higher</span>
-          <b className="mono">{r.winPct}%</b>
-        </div>
-      </div>
-      <p className="t2">
-        {ahead > 0 ? "These tests have picked better-than-average stocks" : "These tests haven't beaten the average stock lately"}
-        {r.winPct < 50 ? ", but more than half still ended lower." : "."} Worked out from past prices between {fmtDate(r.from)} and {fmtDate(r.to)}: bought at the next open, sold after {o.hold} trading days or at the exit level, less{" "}
-        {o.costPct.toFixed(2)}% costs. Nobody traded these, and the future can differ.
-      </p>
-    </section>
   );
 }
 

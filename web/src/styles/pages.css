@@ -783,17 +783,6 @@
 .opps__bar .segtabs { margin: 0; }
 .opps__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 12px; align-items: start; }
 .opps__more { justify-self: center; }
-.funnel { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.funnel li { display: grid; align-content: start; gap: 3px; padding: 14px 16px; font-size: 13.5px; }
-.funnel li + li { border-left: 1px solid var(--line); }
-.funnel b { font-size: 22px; font-weight: 500; }
-.funnel small { color: var(--text-3); font-size: 12px; line-height: 1.4; }
-.funnel .is-last b { color: var(--brand); }
-.orec { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 24px; padding: 16px; }
-.orec__nums { display: flex; gap: 24px; }
-.orec__nums div { display: grid; gap: 3px; font-size: 12px; }
-.orec__nums b { font-size: 20px; font-weight: 500; }
-.orec p { font-size: 13px; line-height: 1.55; }
 .ocard { display: grid; gap: 12px; padding: 16px; }
 .ocard header { display: flex; justify-content: space-between; gap: 12px; }
 .ocard header > div { min-width: 0; }
@@ -846,20 +835,6 @@ a.ocard__sym:hover { color: var(--brand); }
 .howto b { color: var(--text); }
 .sitrows__more { width: 100%; min-height: 44px; border-top: 1px solid var(--line); color: var(--brand); font-size: 13px; }
 .sitrows__more:hover { background: var(--surface-2); }
-@media (max-width: 1000px) {
-  .funnel { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .funnel li:nth-child(4) { border-left: 0; }
-  .funnel li:nth-child(n + 4) { border-top: 1px solid var(--line); }
-  .orec { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-}
-@media (max-width: 640px) {
-  .funnel { grid-template-columns: minmax(0, 1fr); }
-  .funnel li { grid-template-columns: 64px minmax(0, 1fr); column-gap: 12px; align-items: baseline; padding: 9px 16px; }
-  .funnel small { grid-column: 2; }
-  .funnel b { font-size: 17px; }
-  .funnel li + li { border-left: 0; border-top: 1px solid var(--line); }
-  .orec__nums { justify-content: space-between; gap: 12px; }
-}
 
 /* ---------- analysts ---------- */
 .ans { display: grid; gap: 32px; min-width: 0; }
