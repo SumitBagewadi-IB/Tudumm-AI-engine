@@ -93,6 +93,13 @@ test("the live row alone drives a call: price, day range and closing", async () 
   assert.equal((await sig(db)).outcome, "target", "a high between two pushes counts without a stored bar");
 });
 
+test("in the session a price the feed hasn't confirmed for a minute is marked old", async () => {
+  const db = await setup();
+  await db.write(liveRow(at(6, 1), { p: 1012, h: 1046, l: 970 }));
+  const stale = async (sec: number) => (await buildUniverse(db, at(6, 1).getTime() + sec * 1000)).instruments.find((x) => x.symbol === "RELIANCE")!.stale;
+  assert.deepEqual([await stale(5), await stale(59), await stale(65)], [false, false, true]);
+});
+
 test("quotes_now takes whichever price traded last", async () => {
   const db = await setup();
   const get = async () => (await db.read([stmt("SELECT price, prev_close, change_pct, day_high, day_low, as_of, source, updated_at FROM quotes_now WHERE symbol = 'RELIANCE'")]))[0]![0]!;
