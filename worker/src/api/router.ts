@@ -33,6 +33,7 @@ import type { Ctx, RouteDef } from "./context";
 import { eventRoutes } from "./events";
 import { extRoutes } from "./ext";
 import { meRoutes } from "./me";
+import { connectRoutes } from "../broker/connect";
 import { nightlyRoutes } from "./nightly";
 import { oppRoutes } from "./opps";
 import { supportRoutes } from "./support";
@@ -71,6 +72,7 @@ const ROUTES: Compiled[] = [
   ...extRoutes,
   ...oppRoutes,
   ...nightlyRoutes,
+  ...connectRoutes,
   ...analystPageRoutes,
   ...roomRoutes, // trade room + invest room
   ...adminAuthRoutes,

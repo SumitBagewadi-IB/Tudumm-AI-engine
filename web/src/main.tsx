@@ -20,6 +20,7 @@ import "./styles/rooms.css";
 import "./styles/plans.css";
 import "./styles/demo.css";
 import "./styles/mood.css";
+import "./styles/portfolio.css";
 import { App } from "./App";
 import { clearReloads, CrashGuard } from "./components/CrashGuard";
 

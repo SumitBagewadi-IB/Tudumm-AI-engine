@@ -43,6 +43,9 @@ export const EVENT_NAMES = new Set([
   "search_open",
   "visit",
   "nightly_join",
+  "portfolio_add",
+  "broker_connect",
+  "broker_wish",
 ]);
 
 const MAX_BATCH = 25;

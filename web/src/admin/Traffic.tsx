@@ -5,7 +5,7 @@ import { useApi } from "./hooks";
 import { Async, Section } from "./ui";
 
 interface Row { source: string; campaign: string | null; visitors: number; started: number; nightly: number; accounts: number; trials: number; payers: number; paise: number }
-interface TrafficData { days: number; sources: Row[]; nightly: { open: boolean; confirmed: number; unconfirmed: number; seats: number; lastSent: string | null } }
+interface TrafficData { days: number; sources: Row[]; brokers: { broker: string; wishes: number; links: number }[]; nightly: { open: boolean; confirmed: number; unconfirmed: number; seats: number; lastSent: string | null } }
 const NAMES: Record<string, string> = { direct: "Typed or unknown", "shared-link": "Shared Tudumm link", google: "Google", whatsapp: "WhatsApp", "ai-assistant": "AI assistants", unknown: "Before tracking began", "nightly-email": "Nightly email", x: "X" };
 
 export function Traffic({ days }: { days: number }) {
@@ -50,6 +50,7 @@ export function Traffic({ days }: { days: number }) {
                 </table>
               </div>
             )}
+            {d.brokers.length > 0 && <p className="t2">Brokers people want: {d.brokers.map((b) => `${b.broker} ${int(b.wishes)} waiting, ${int(b.links)} connected`).join("; ")}.</p>}
             <p className="t3">
               Nightly email is {d.nightly.open ? "on" : "off"}: {int(d.nightly.confirmed)} confirmed, {int(d.nightly.unconfirmed)} not confirmed, {d.nightly.seats} places a day.{d.nightly.lastSent ? ` Last sent ${d.nightly.lastSent}.` : ""} To track a link, add ?utm_source=name&utm_campaign=name to it.
             </p>

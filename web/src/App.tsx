@@ -15,6 +15,7 @@ const Analysts = lazy(() => import("./pages/app/Analysts"));
 const Segments = lazy(() => import("./pages/app/Segments"));
 const TradeRoom = lazy(() => import("./pages/app/TradeRoom"));
 const InvestRoom = lazy(() => import("./pages/app/InvestRoom"));
+const Portfolio = lazy(() => import("./pages/app/Portfolio"));
 const Proof = lazy(() => import("./pages/app/Proof"));
 const Plans = lazy(() => import("./pages/app/Plans"));
 const Profile = lazy(() => import("./pages/app/Profile"));
@@ -77,6 +78,7 @@ export function App() {
           <Route path="markets" element={<Navigate to="/app/segments" replace />} />
           <Route path="trade" element={<TradeRoom />} />
           <Route path="invest" element={<InvestRoom />} />
+          <Route path="portfolio" element={<Portfolio />} />
           <Route path="proof" element={<Proof />} />
           <Route path="plans" element={<Plans />} />
           <Route path="profile" element={<Profile />} />

@@ -51,3 +51,11 @@ test("every public page has its own words, and private pages have none", async (
   assert.ok(!xml.includes("/admin"));
   assert.match(await robots("https://tudumm.in").text(), /Sitemap: https:\/\/tudumm\.in\/sitemap\.xml/);
 });
+
+test("every page and instrument has its picture (scripts/make-previews.mjs)", async () => {
+  const { existsSync } = await import("node:fs");
+  const { PAGES } = await import("../src/lib/pages.ts");
+  const { INSTRUMENTS } = await import("../src/market/instruments.ts");
+  const names = [...Object.values(PAGES).map((p) => p.image), ...INSTRUMENTS.map((i) => `i/${i.symbol}`)];
+  assert.deepEqual(names.filter((n) => !existsSync(new URL(`../../web/public/og/${n}.png`, import.meta.url))), []);
+});

@@ -114,7 +114,7 @@ async function exportMe(c: Ctx): Promise<Response> {
   await enforce(c.env, `export:${user.id}`, 5, 86_400);
   const uid = user.id;
   const q = (sql: string, limit = 1000) => c.env.DB.prepare(`${sql} LIMIT ${limit}`).bind(uid);
-  const [profile, consents, sessions, watchlist, tracked, alerts, notifications, events, tickets, messages, requests, payments, follows, saves, holdings, trials, interest, cameFrom, nightly] = await c.env.DB.batch([
+  const [profile, consents, sessions, watchlist, tracked, alerts, notifications, events, tickets, messages, requests, payments, follows, saves, holdings, trials, interest, cameFrom, nightly, brokerLinks, brokerWishes] = await c.env.DB.batch([
     q("SELECT persona, markets, capital, currency, risk_pct, onboarded, updated_at FROM profiles WHERE user_id = ?", 1),
     q("SELECT kind, version, accepted_at, withdrawn_at FROM consents WHERE user_id = ? ORDER BY accepted_at"),
     q("SELECT id, kind, user_agent, created_at, last_used_at, expires_at, revoked_at FROM sessions WHERE user_id = ? ORDER BY created_at"),
@@ -137,6 +137,8 @@ async function exportMe(c: Ctx): Promise<Response> {
     q("SELECT plan, source, created_at, notified_at FROM plan_interest WHERE user_id = ? ORDER BY created_at"),
     q("SELECT source, campaign, created_at FROM user_sources WHERE user_id = ?", 1),
     q("SELECT email, consent_at, consent_text, confirmed_at, last_list, source FROM nightly_subscribers WHERE email = (SELECT email FROM users WHERE id = ?)", 1),
+    q("SELECT broker, account, created_at, expires_at FROM broker_links WHERE user_id = ?"),
+    q("SELECT broker, created_at FROM broker_wishes WHERE user_id = ?"),
   ]);
   const now = nowIso();
   await c.env.DB.prepare("INSERT INTO data_requests (id, user_id, kind, status, created_at, completed_at) VALUES (?, ?, 'export', 'completed', ?, ?)")
@@ -167,6 +169,8 @@ async function exportMe(c: Ctx): Promise<Response> {
     planRequests: rows(interest),
     cameFrom: rows(cameFrom)[0] ?? null,
     nightlyEmail: rows(nightly)[0] ?? null,
+    connectedBrokers: rows(brokerLinks),
+    brokerRequests: rows(brokerWishes),
   };
   return new Response(JSON.stringify(doc, null, 2), {
     headers: {
@@ -187,6 +191,9 @@ async function deleteMe(c: Ctx): Promise<Response> {
   await db.batch([
     db.prepare("DELETE FROM nightly_subscribers WHERE email = (SELECT email FROM users WHERE id = ?)").bind(uid),
     db.prepare("DELETE FROM user_sources WHERE user_id = ?").bind(uid),
+    db.prepare("DELETE FROM broker_links WHERE user_id = ?").bind(uid),
+    db.prepare("DELETE FROM broker_link_states WHERE user_id = ?").bind(uid),
+    db.prepare("DELETE FROM broker_wishes WHERE user_id = ?").bind(uid),
     db.prepare("UPDATE users SET status = 'deleted', email = ?, email_verified = 0, display_name = NULL, marketing_opt_in = 0, country = NULL WHERE id = ?").bind(tomb, uid),
     db.prepare("DELETE FROM profiles WHERE user_id = ?").bind(uid),
     db.prepare("DELETE FROM watchlist WHERE user_id = ?").bind(uid),

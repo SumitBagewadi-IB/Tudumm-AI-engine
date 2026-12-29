@@ -19,7 +19,7 @@ import { fnoAsOf } from "./Futures";
 import { track } from "../api/events";
 
 const PAGES: [string, string][] = [
-  ["Momentum", "/app"], ["Opportunities", "/app/opportunities"], ["Analysts", "/app/analysts"], ["Trade room", "/app/trade"], ["Invest room", "/app/invest"], ["Segments", "/app/segments"],
+  ["Momentum", "/app"], ["Portfolio", "/app/portfolio"], ["Opportunities", "/app/opportunities"], ["Analysts", "/app/analysts"], ["Trade room", "/app/trade"], ["Invest room", "/app/invest"], ["Segments", "/app/segments"],
   ["Proof", "/app/proof"], ["Plans", "/app/plans"], ["Profile", "/app/profile"], ["Account", "/app/account"], ["Support", "/app/support"],
 ];
 const TRY: [string, string][] = [

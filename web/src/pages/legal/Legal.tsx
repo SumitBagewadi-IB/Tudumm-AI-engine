@@ -332,6 +332,11 @@ function privacySections(): Section[] {
               <b>Support tickets:</b> what you wrote to us and our replies.
             </li>
             <li>
+              <b>Connected brokers:</b> if you connect one, the broker's name, part of your account number and an encrypted pass that lets us read your
+              holdings until the broker ends it, usually within a day. You sign in on the broker's own page, so we never get your password. We show your
+              holdings to you and don't store them, and we can't place orders. Holdings you add from a file stay in your browser.
+            </li>
+            <li>
               <b>Where you came from:</b> the site or link that first brought you here, for example Google or WhatsApp, saved once with your account.
             </li>
             <li>
@@ -458,6 +463,9 @@ function privacySections(): Section[] {
           <li>
             <b>Dodo Payments</b>: takes the payment if you buy a plan. You give your payment and contact details to Dodo on its
             own page. We send it your plan and an account id, and it tells us whether the payment went through. We never see your card number.
+          </li>
+          <li>
+            <b>Your broker</b>: only if you connect it. We ask it for your holdings when you open your portfolio.
           </li>
           <li>Market data providers never receive your personal data; Tudumm fetches public data on its own.</li>
         </ul>
