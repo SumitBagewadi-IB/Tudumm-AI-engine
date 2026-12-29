@@ -142,6 +142,17 @@ export function buildModel(x: ModelInput): Model {
   return m;
 }
 
+/** The newest bar with a live price in it. A price from after the bar's end opens the next one, but only in market hours. */
+export function withPrice(bars: Bar[], price: number, atSec: number, tfSec: number): Bar[] {
+  const last = bars[bars.length - 1];
+  if (!last || !(price > 0) || atSec < last.t) return bars;
+  if (atSec < last.t + tfSec) return [...bars.slice(0, -1), { ...last, h: Math.max(last.h, price), l: Math.min(last.l, price), c: price }];
+  const minute = Math.floor(((atSec + 19_800) % 86_400) / 60); // Indian time
+  if (tfSec < 86_400 && (minute < 555 || minute >= 930)) return bars; // the closing price is not a new bar
+  const t = last.t + Math.floor((atSec - last.t) / tfSec) * tfSec;
+  return [...bars, { t, o: price, h: price, l: price, c: price, v: 0 }];
+}
+
 /* ---------------- one bar in plain words ---------------- */
 /** What stands out about a bar, judged only from the bars before it. `open` means it is still forming. */
 export function explainBar(bars: Bar[], i: number, unit: string, open = false): string {

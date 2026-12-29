@@ -128,3 +128,13 @@ test("fast enough to follow every price: all tools on 400 bars", () => {
   const ms = (performance.now() - t) / 20;
   assert.ok(ms < 30, `${ms.toFixed(1)} ms`);
 });
+
+test("a live price moves the last bar, opens the next one, and adds nothing after the close", () => {
+  const at = (h: number, m: number) => Date.UTC(2026, 11, 29, h, m) / 1000 - 19_800;
+  const bar = { t: at(15, 0), o: 10, h: 11, l: 9, c: 10, v: 5 };
+  assert.deepEqual(M.withPrice([bar], 12, at(15, 7), 900), [{ ...bar, h: 12, c: 12 }]);
+  assert.deepEqual(M.withPrice([bar], 12, at(15, 16), 900)[1], { t: at(15, 15), o: 12, h: 12, l: 12, c: 12, v: 0 });
+  for (const t of [at(15, 30), at(15, 59), at(20, 0), at(33, 8)]) assert.deepEqual(M.withPrice([bar], 12, t, 900), [bar]);
+  assert.deepEqual(M.withPrice([bar], NaN, at(15, 7), 900), [bar]);
+  assert.equal(M.withPrice([{ ...bar, t: at(0, 0) }], 12, at(15, 59), 86_400).length, 1);
+});

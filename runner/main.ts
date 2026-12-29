@@ -80,6 +80,20 @@ function makeCtx(a: Args): Ctx {
   return ctx;
 }
 
+/** A scan due while the Mac slept starts the moment it wakes, often before the network is back: wait for it. */
+export async function online(url: string, tries = 90, gapMs = 10_000): Promise<boolean> {
+  for (let i = 0; i < tries; i++) {
+    try {
+      await fetch(new URL("/api/v1/health", url), { signal: AbortSignal.timeout(8000) });
+      return true;
+    } catch {
+      if (!i) console.log("  waiting for the internet");
+      if (i < tries - 1) await new Promise((r) => setTimeout(r, gapMs));
+    }
+  }
+  return false;
+}
+
 export async function main(argv: string[]): Promise<number> {
   let a: Args;
   try {
@@ -100,6 +114,10 @@ export async function main(argv: string[]): Promise<number> {
     await fn(ctx);
     console.log(`  done in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   };
+  if (a.ingestUrl && !(await online(a.ingestUrl))) {
+    console.error("✖ no internet for 15 minutes; the next scheduled run will try again");
+    return 1;
+  }
   if (a.job === "nse-eod") await run("nse-eod", nseEod);
   await run("opps-scan", opportunities);
   return 0;
