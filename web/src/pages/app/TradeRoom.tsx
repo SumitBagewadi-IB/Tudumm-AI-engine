@@ -119,7 +119,7 @@ function CallCard({ c, access, busy, onFollow }: { c: RoomCall; access: boolean;
             {c.analyst ? `${c.analyst.name}${c.analyst.regNo ? ` · ${c.analyst.regNo}` : ""}` : "Tudumm engine"} · {fmtAgo((now - Date.parse(c.issuedAt)) / 60_000)}
           </p>
         </div>
-        <button type="button" className={`btn btn--sm ${c.followedAt ? "btn--on" : ""}`} aria-pressed={!!c.followedAt} disabled={busy} title={access || c.followedAt ? undefined : "Part of Pro and Elite"} onClick={onFollow}>
+        <button type="button" className={`btn btn--sm ${c.followedAt ? "btn--on" : ""}`} aria-pressed={!!c.followedAt} disabled={busy} title={access || c.followedAt ? undefined : "Part of Intermediate and Pro"} onClick={onFollow}>
           {c.followedAt ? <BellOff size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
           {c.followedAt ? "Following" : "Follow"}
         </button>
@@ -142,7 +142,7 @@ function CallCard({ c, access, busy, onFollow }: { c: RoomCall; access: boolean;
         {status === "pending" ? "Waiting for the entry price." : `${left} of ${c.expiryBars} bars left before it expires (${c.timeframe} bars).`}
       </p>
       <Updates items={c.updates} title="Analyst notes" />
-      {!access && c.updateCount > 0 && <p className="t3">{c.updateCount === 1 ? "1 analyst note" : `${c.updateCount} analyst notes`} with Pro</p>}
+      {!access && c.updateCount > 0 && <p className="t3">{c.updateCount === 1 ? "1 analyst note" : `${c.updateCount} analyst notes`} with Intermediate</p>}
       {c.analyst?.disclosure && <p className="t3 room__disc">{c.analyst.disclosure}</p>}
       <footer className="room__cf">
         <Link className="u-link" to={`/app/i/${c.symbol}`}>

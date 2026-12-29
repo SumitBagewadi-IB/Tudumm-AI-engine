@@ -4,6 +4,7 @@ import type { MarketDb } from "./store";
 import { parseJson, readSnapshotsStmt } from "./store";
 
 export const OPPS_KEY = "opps:stocks";
+export const AI_KEY = "ai:analysts";
 /** How the rule is measured: bought at the next open, sold after HOLD sessions or at the stop, less COST. */
 export const HOLD = 10;
 export const STOP_ATR = 3;
@@ -67,7 +68,28 @@ export interface OppSnapshot {
   rows: OppRow[];
 }
 
-/** `full` = Pro or better. Everyone sees the counts, the rule's record and the first few stocks. */
+/** The AI Analysts are the scan's own steps, each stricter than the last and named after a plan. */
+export type AiTier = "free" | "pro" | "elite";
+export const AI_TIERS: readonly AiTier[] = ["free", "pro", "elite"];
+export interface AiRow {
+  symbol: string;
+  name: string;
+  price: number;
+  changePct: number;
+}
+export interface AiList {
+  id: AiTier;
+  /** Most traded first. */
+  rows: AiRow[];
+  record: OppRecord | null;
+}
+export interface AiSnapshot {
+  date: string;
+  scanned: number;
+  tiers: AiList[];
+}
+
+/** `full` = the Pro plan. Everyone sees the counts, the rule's record and the first few stocks. */
 export async function oppsView(db: MarketDb, full: boolean) {
   const [rows] = await db.read([readSnapshotsStmt([OPPS_KEY])]);
   const s = parseJson<OppSnapshot | null>(rows?.[0]?.json, null);

@@ -477,7 +477,7 @@ async function guardFreshData(env: Env, t: OrderTicket): Promise<void> {
   const p = indiaQuoteProblem(q, Date.now());
   if (p) {
     throw new HttpError(409, "data_stale", {
-      message: `Not sent: Tudumm's live data for ${symbol} isn't current (${p.reason}), so the call may already have moved. Restore the live feed, or trade directly in Kite.`,
+      message: `Not sent: Tudumm's live data for ${symbol} isn't current (${p.reason}), so the call may already have moved. Try again in a few minutes, or trade directly in Kite.`,
       symbol,
       ageSec: p.ageSec === null ? null : Math.round(p.ageSec),
     });

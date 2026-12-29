@@ -48,7 +48,7 @@ function fakeServer() {
       return res({ status: "approved", token: TOKEN, tokenType: "Bearer", sessionId: "11111111-2222-3333-4444-555555555555", expiresAt: "2027-05-01T00:00:00.000Z" });
     }
     if (!authed) return res({ error: "unauthorized" }, 401);
-    if (p === "/api/v1/me") return res({ user: { email: "trader@example.com", displayName: null }, plan: { id: "free", name: "Free" }, counts: { watchlist: state.watchlist.length } });
+    if (p === "/api/v1/me") return res({ user: { email: "trader@example.com", displayName: null }, plan: { id: "free", name: "Basic" }, counts: { watchlist: state.watchlist.length } });
     if (p === "/api/v1/tracked") return res({ items: [{ symbol: "RELIANCE", signalId: null }] });
     if (p === "/api/v1/watchlist" && (init.method || "GET") === "GET") return res({ symbols: state.watchlist });
     if (p === "/api/v1/watchlist" && init.method === "PUT") {

@@ -158,18 +158,18 @@ export function scoreChain(
   atrV: number | null,
   decimals: number,
 ): LayerResult {
-  if (!chain && !futures) return { score: null, note: "No option-chain or futures snapshot yet." };
+  if (!chain && !futures) return { score: null, note: "No futures and options data yet." };
   let sc = 0;
   const parts: string[] = [];
   if (futures) {
     sc += buildUpScore(futures.class, d);
-    parts.push(`futures ${BUILDUP_LABEL[futures.class].toLowerCase()} (price ${pct(futures.priceChangePct)}, OI ${pct(futures.oiChangePct)})`);
+    parts.push(`futures: ${BUILDUP_LABEL[futures.class].toLowerCase()} (price ${pct(futures.priceChangePct)}, open positions ${pct(futures.oiChangePct)})`);
   }
   if (chain) {
     if (chain.pcr !== null) {
       // NSE convention: option WRITERS dominate, so a high put/call OI means put writing = support.
       sc += clamp((chain.pcr - 1) * 50, -25, 25) * d;
-      parts.push(`PCR ${chain.pcr.toFixed(2)}`);
+      parts.push(`put/call ratio ${chain.pcr.toFixed(2)}`);
     }
     if (chain.callDOI !== null && chain.putDOI !== null) {
       const tot = Math.abs(chain.callDOI) + Math.abs(chain.putDOI);
@@ -198,7 +198,7 @@ export function scoreChain(
 
 /* ---------------- fundamentals ---------------- */
 export function scoreFundamentals(f: FundamentalsInput | null | undefined, d: 1 | -1): LayerResult {
-  if (!f) return { score: null, note: "No fundamentals snapshot yet." };
+  if (!f) return { score: null, note: "No company figures yet." };
   let raw = 0;
   const parts: string[] = [];
   if (f.kind === "index") {
@@ -210,7 +210,7 @@ export function scoreFundamentals(f: FundamentalsInput | null | undefined, d: 1 
     const nm = f.netMarginPct ?? null;
     const eg = f.epsGrowthPct ?? null;
     const pe = f.pe ?? null;
-    if (g === null && nm === null && pe === null) return { score: null, note: "SEC filings lack the revenue/income tags we read." };
+    if (g === null && nm === null && pe === null) return { score: null, note: "The filings don't have the figures we read." };
     if (g !== null) {
       raw += g > 20 ? 30 : g > 8 ? 15 : g > 0 ? 5 : -20;
       parts.push(`revenue ${pct(g)} TTM`);
@@ -233,7 +233,7 @@ export function scoreFundamentals(f: FundamentalsInput | null | undefined, d: 1 
 
 /* ---------------- context & sentiment ---------------- */
 export function scoreContext(c: ContextInput | null | undefined, d: 1 | -1): LayerResult {
-  if (!c) return { score: null, note: "No free sentiment or macro input for this instrument yet." };
+  if (!c) return { score: null, note: "No market-mood data yet." };
   let rawLong = 0;
   const parts: string[] = [];
   let have = false;
@@ -256,7 +256,7 @@ export function scoreContext(c: ContextInput | null | undefined, d: 1 | -1): Lay
     rawLong += up ? 15 : dn ? -15 : 0;
     parts.push(`${c.benchmark.symbol} ${up ? "in an uptrend" : dn ? "in a downtrend" : "mixed"} (${c.benchmark.aboveEma200 ? "above" : "below"} its 200-EMA)`);
   }
-  if (!have) return { score: null, note: "No free sentiment or macro input for this instrument yet." };
+  if (!have) return { score: null, note: "No market-mood data yet." };
   return { score: Math.round(clamp(rawLong * d, -100, 100)), note: cap(parts.join("; ")) + "." };
 }
 

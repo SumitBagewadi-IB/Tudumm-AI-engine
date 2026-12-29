@@ -143,7 +143,7 @@ export const MARKET_IDS: MarketId[] = MARKETS.map((m) => m.id);
 /** Fixed, honest "not applicable" reasons per layer (used when the source simply doesn't exist). */
 export function naReasons(i: InstrumentDef): Partial<Record<"price" | "flow" | "derivatives" | "fundamentals" | "context", string>> {
   const r: Partial<Record<"price" | "flow" | "derivatives" | "fundamentals" | "context", string>> = {};
-  if (i.assetClass === "equity") r.fundamentals = "No free licensed source for Indian company fundamentals yet.";
+  if (i.assetClass === "equity") r.fundamentals = "Tudumm doesn't have company financials yet, so this check is left out.";
   return r;
 }
 

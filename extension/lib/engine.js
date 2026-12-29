@@ -101,30 +101,24 @@ export function apiOrigin(webUrl) {
 // ------------------------------------------------- Freshness & honesty --
 
 export const FRESHNESS_TEXT = {
-  realtime: "REAL-TIME",
+  realtime: "LIVE PRICE",
   "delayed-15m": "DELAYED 15M",
-  eod: "END OF DAY",
+  eod: "LAST CLOSE",
 };
-export const FRESHNESS_SHORT = { realtime: "RT", "delayed-15m": "15M", eod: "EOD" };
+export const FRESHNESS_SHORT = { realtime: "LIVE", "delayed-15m": "15M", eod: "CLOSE" };
 export const FRESHNESS_HELP = {
   realtime: "The latest price from Tudumm's live feed. Refreshed here every minute.",
   "delayed-15m": "Quotes are delayed by about 15 minutes.",
   eod: "End-of-day data, published after the session closes.",
 };
-const SOURCE_TEXT = {
-  "nse-archives": "NSE",
-  "5paisa": "5PAISA",
-};
-export const ENGINE_TAG = "ENGINE V0 · UNCALIBRATED";
+export const ENGINE_TAG = "SCORE, NOT A CHANCE";
 export const ENGINE_HELP =
-  "New calls are published by a research analyst. A call that names no analyst came from engine v0: fixed rules over price, flow, derivatives, fundamentals and context. Its confidence is a rule score that hasn't been calibrated against outcomes yet, so 70% doesn't mean 7 in 10 calls work out. Read it as a ranking.";
+  "New calls are published by a research analyst. A call that names no analyst came from Tudumm's fixed rules. Confidence is a score for comparing calls: 70% doesn't mean 7 in 10 calls work out.";
 
-/** "REAL-TIME · 5PAISA", or null when the API didn't say. */
+/** "LIVE PRICE", or null when the API didn't say. */
 export function freshnessText(inst) {
   if (!inst || !inst.freshness) return null;
-  const f = FRESHNESS_TEXT[inst.freshness] || String(inst.freshness).toUpperCase().slice(0, 16);
-  const src = SOURCE_TEXT[inst.source] || (inst.source ? String(inst.source).toUpperCase().slice(0, 16) : "");
-  return src ? `${f} · ${src}` : f;
+  return FRESHNESS_TEXT[inst.freshness] || String(inst.freshness).toUpperCase().slice(0, 16);
 }
 
 /** "as of 14:32" today, "as of 7 Nov" otherwise. */

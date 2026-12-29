@@ -114,8 +114,8 @@ function Ready({ o }: { o: OppsReady }) {
         </button>
       )}
       {o.locked > 0 && (
-        <PlanNudge plan="pro" from="opportunities">
-          {o.locked} more stocks passed. Pro shows all {o.funnel.listed}, which are new today and which trade in futures and options.
+        <PlanNudge plan="elite" from="opportunities">
+          {o.locked} more stocks passed. The Pro plan shows all {o.funnel.listed}, which are new today and which trade in futures and options.
         </PlanNudge>
       )}
     </>

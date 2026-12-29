@@ -46,7 +46,7 @@ export function indiaQuoteProblem(quote: { as_of: string; source: string } | nul
   if (!nseSessionOpen(nowMs)) return null;
   if (!quote) return { ageSec: null, reason: "no live quote" };
   const ageSec = Math.max(0, (nowMs - Date.parse(quote.as_of)) / 1000);
-  if (quote.source !== "5paisa") return { ageSec, reason: `the latest price is from ${quote.source}, not the live feed` };
+  if (quote.source !== "5paisa") return { ageSec, reason: "the latest one is a day-end price, not a live one" };
   if (ageSec > INDIA_STALE_SEC) return { ageSec, reason: `the live price is ${Math.round(ageSec / 60)} min old` };
   return null;
 }

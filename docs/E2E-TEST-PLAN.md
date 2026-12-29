@@ -58,7 +58,7 @@ Automated with Playwright in `e2e/`.
   - Consent withdraw.
   - Analytics opt-out (the events endpoint receives nothing afterwards).
   - Delete account: type DELETE, signed out, and signing in again creates a fresh account.
-- Plans: a new account can start the 7-day Pro trial once. With payments closed, Elite shows "Tell me when Elite opens" and remembers the request. The 6th alert on Free opens the upgrade dialog. With payments open, the button leads to the hosted payment page.
+- Plans: a new account can start the 7-day Intermediate trial once. With payments closed, Pro shows "Tell me when Pro opens" and remembers the request. The 6th alert on Basic opens the upgrade dialog. With payments open, the button leads to the hosted payment page.
 
 ## 4. Extension
 - Load unpacked in Chrome (CDP).

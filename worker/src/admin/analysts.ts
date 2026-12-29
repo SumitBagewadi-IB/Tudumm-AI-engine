@@ -17,11 +17,21 @@ interface AnalystRow {
   key_created_at: string;
   created_at: string;
   last_login_at: string | null;
+  bio: string | null;
+  focus: string | null;
+  listed: number;
 }
 
-const COLS = "id, name, reg_no, status, key_created_at, created_at, last_login_at";
+const COLS = "id, name, reg_no, status, key_created_at, created_at, last_login_at, bio, focus, listed";
 const nameOf = (x: unknown) => v.str(x, "name", { min: 2, max: 80 });
 const regOf = (x: unknown) => v.optStr(x, "regNo", { min: 3, max: 40, pattern: /^[A-Za-z0-9 /._-]+$/ }) ?? null;
+
+const bioOf = (x: unknown) => v.optStr(x, "bio", { min: 10, max: 400 }) ?? null;
+const focusOf = (x: unknown) => v.optStr(x, "focus", { min: 3, max: 80 }) ?? null;
+const listedOf = (x: unknown) => {
+  if (typeof x !== "boolean") throw v.invalid("listed", "must be true or false");
+  return x ? 1 : 0;
+};
 
 async function load(c: Ctx): Promise<AnalystRow> {
   const row = await first<AnalystRow>(c.env, `SELECT ${COLS} FROM analysts WHERE id = ?`, v.uuid(param(c, "id")));
@@ -50,6 +60,9 @@ async function list(c: Ctx): Promise<Response> {
       keyCreatedAt: r.key_created_at,
       createdAt: r.created_at,
       lastLoginAt: r.last_login_at,
+      bio: r.bio,
+      focus: r.focus,
+      listed: !!r.listed,
       calls: r.calls,
       open: r.open,
       closed: r.closed,
@@ -81,10 +94,13 @@ async function update(c: Ctx): Promise<Response> {
   const name = body.name === undefined ? row.name : nameOf(body.name);
   const regNo = body.regNo === undefined ? row.reg_no : regOf(body.regNo);
   const status = body.status === undefined ? row.status : v.oneOf(body.status, "status", ["active", "disabled"] as const);
+  const bio = body.bio === undefined ? row.bio : bioOf(body.bio);
+  const focus = body.focus === undefined ? row.focus : focusOf(body.focus);
+  const listed = body.listed === undefined ? row.listed : listedOf(body.listed);
   await c.env.DB.batch([
-    c.env.DB.prepare("UPDATE analysts SET name = ?, reg_no = ?, status = ? WHERE id = ?").bind(name, regNo, status, row.id),
+    c.env.DB.prepare("UPDATE analysts SET name = ?, reg_no = ?, status = ?, bio = ?, focus = ?, listed = ? WHERE id = ?").bind(name, regNo, status, bio, focus, listed, row.id),
     ...(status === "disabled" ? [endSessions(c, row.id)] : []),
-    auditStmt(c.env, a.actor, "analyst.update", "analyst", row.id, { name, regNo, status, previous: { name: row.name, regNo: row.reg_no, status: row.status } }),
+    auditStmt(c.env, a.actor, "analyst.update", "analyst", row.id, { name, regNo, status, bio, focus, listed: !!listed, previous: { name: row.name, regNo: row.reg_no, status: row.status } }),
   ]);
   return json({ ok: true });
 }

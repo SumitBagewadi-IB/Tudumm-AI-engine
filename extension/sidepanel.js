@@ -239,7 +239,7 @@ function ledgerPanel() {
   return h(
     "section",
     { class: "ledger", "aria-label": "Track record" },
-    h("span", { class: "eyebrow" }, "Live ledger · v2"),
+    h("span", { class: "eyebrow" }, "Track record"),
     h("h3", {}, "Every call on the record."),
     h(
       "dl",
@@ -249,8 +249,8 @@ function ledgerPanel() {
       kpi("Expectancy", judged ? formatR(st.expectancy) : "—"),
     ),
     st.tooFew ? h("p", { class: "ledger-head", style: { margin: 0 } }, `${st.count} closed call${st.count === 1 ? "" : "s"} — too few to judge. Win rate and expectancy show from 30.`) : null,
-    h("p", { class: "ledger-head", style: { margin: 0 } }, `Hash-chained (SHA-256) · ${st.entries} entries for Indian markets · chain head ${st.head ? st.head.slice(0, 12) : "—"}…`),
-    UI.button("Verify the chain in the terminal", { small: true, icon: "↗", onClick: () => P.openTerminal(null, "/app/proof") }),
+    h("p", { class: "ledger-head", style: { margin: 0 } }, `${st.entries} records. Any later change to a call would show.`),
+    UI.button("Check the record on Tudumm", { small: true, icon: "↗", onClick: () => P.openTerminal(null, "/app/proof") }),
   );
 }
 

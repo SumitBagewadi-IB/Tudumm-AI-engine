@@ -385,10 +385,10 @@ test("plan notices: ending, ended and open, each told once", async () => {
   await billing.planNotices(s.env);
   await billing.planNotices(s.env);
   assert.equal(titles().length, 1);
-  assert.match(titles()[0], /^Your Pro trial ends on/);
+  assert.match(titles()[0], /^Your Intermediate trial ends on/);
   s.set("pro", "billing", -DAY);
   await billing.planNotices(s.env);
-  assert.deepEqual(titles().filter((t) => /ended/.test(t)), ["Your Pro has ended"]);
+  assert.deepEqual(titles().filter((t) => /ended/.test(t)), ["Your Intermediate has ended"]);
   assert.equal((await s.run("POST", "/api/v1/billing/interest", { plan: "elite", source: "plans" })).json.interest[0], "elite");
   await s.run("POST", "/api/v1/billing/interest", { plan: "elite" });
   await billing.planNotices(s.env);
@@ -396,7 +396,7 @@ test("plan notices: ending, ended and open, each told once", async () => {
   Object.assign(s.env, { RAZORPAY_KEY_ID: "a", RAZORPAY_KEY_SECRET: "b", RAZORPAY_WEBHOOK_SECRET: "c" });
   await billing.planNotices(s.env);
   await billing.planNotices(s.env);
-  assert.equal(titles().filter((t) => t === "Elite is open").length, 1);
+  assert.equal(titles().filter((t) => t === "Pro is open").length, 1);
 });
 
 test("downloading every call needs Elite and can't run formulas", async () => {

@@ -163,14 +163,14 @@ How alerts fire (`src/api/hooks.ts`, called by the engine cron):
 |---|---|---|
 | `GET /api/v1/billing` | opt | Closed: `{ enabled:false, reason, providers:[], current }`. Open: `{ enabled:true, providers, plans, current }`. |
 | `POST /api/v1/billing/checkout` | user | `{ plan:"pro"\|"elite", provider:"dodo"\|"razorpay"\|"stripe" }` → `{ provider, url, plan }`, a hosted payment page. `503 billing_unavailable` while closed; `409 plan_already_active` for a lower plan than the current one, or one with no end date. |
-| `POST /api/v1/billing/trial` | user | `{}` → `201 { ok, plan:"pro", expiresAt }`. 7 days of Pro, once per account, no card. `409 trial_unavailable`. Flag `pro_trial`. |
+| `POST /api/v1/billing/trial` | user | `{}` → `201 { ok, plan:"pro", expiresAt }`. 7 days of Intermediate, once per account, no card. `409 trial_unavailable`. Flag `pro_trial`. |
 | `POST /api/v1/billing/interest` | user | `{ plan, source? }`: "tell me when it opens". They're notified once when payments open. |
-| `GET /api/v1/calls/export` | user | Elite. CSV of every published call with its layer scores. 20 a day. |
+| `GET /api/v1/calls/export` | user | Pro. CSV of every published call with its layer scores. 20 a day. |
 | `POST /api/v1/billing/webhook/dodo` | signature | Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`, 5-minute tolerance). Handles `payment.succeeded`; a full `refund.succeeded` or `dispute.lost` takes back the 30 days. |
 | `POST /api/v1/billing/webhook/razorpay` | signature | `X-Razorpay-Signature` = HMAC-SHA256(webhook secret, raw body). Handles `payment_link.paid`, `order.paid` and `payment.captured`. |
 | `POST /api/v1/billing/webhook/stripe` | signature | `Stripe-Signature` (`t`, `v1`, 5-minute tolerance). Handles `checkout.session.completed`. |
 
-Prices and limits live in `src/lib/plans.ts`: Free ₹0 (5 alerts), Pro ₹199 (100), Elite ₹1,999 (500). One payment buys 30 days and never renews by itself.
+Prices and limits live in `src/lib/plans.ts`: Basic ₹0 (id `free`, 5 alerts), Intermediate ₹199 (id `pro`, 100), Pro ₹1,999 (id `elite`, 500). One payment buys 30 days and never renews by itself.
 
 - **Checkout needs keys and the `payments_open` flag.** The flag is off by default; turn it on in Admin, Content, after the payment provider has approved the business and the domain. Webhooks work either way.
 - **Only the webhook changes a plan.** The same plan gets 30 days added to what's left. On a switch, the unused paid value carries over as days of the new plan. A payment below the price, or not in INR, gives no plan and is logged as `billing.amount_mismatch`.
@@ -242,7 +242,7 @@ The owner adds analysts in `/admin/analysts` and gives each one an access key (s
 
 ### Trade room and invest room
 
-`/app/trade` (Pro and Elite) lets users follow open calls, read analyst notes and see results of the calls they followed. `/app/invest` (Elite) has long-term ideas and a private list of the user's own holdings. Everyone else gets a preview; `ROOM_PLANS` in `rooms/shared.ts` sets who gets what. Requires migration `0006_rooms.sql`; **apply it before deploying**.
+`/app/trade` (Intermediate and Pro) lets users follow open calls, read analyst notes and see results of the calls they followed. `/app/invest` (Pro) has long-term ideas and a private list of the user's own holdings. Everyone else gets a preview; `ROOM_PLANS` in `rooms/shared.ts` sets who gets what. Requires migration `0006_rooms.sql`; **apply it before deploying**.
 
 | Route | Auth | Notes |
 |---|---|---|

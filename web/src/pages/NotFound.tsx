@@ -11,7 +11,7 @@ export function NotFound({ inApp = false }: { inApp?: boolean }) {
       <h1 className="nf__title serif">
         Nothing to reveal <em>here.</em>
       </h1>
-      <p className="t2">The page you asked for doesn’t exist in this prototype.</p>
+      <p className="t2">The page you asked for doesn’t exist. The link may be old or mistyped.</p>
       <div className="nf__act">
         <Link to="/app" className="btn btn--primary">
           Open the terminal

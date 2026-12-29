@@ -8,7 +8,7 @@ import { instruments, STYLE_LABEL, getInstrument, riskPerUnit, useDataset } from
 import { useData } from "../../components/DataProvider";
 import { FreshnessBadge, LiveUnavailable, NAState, fmtAsOf } from "../../components/badges";
 import { LivePrice } from "../../components/signal";
-import { isIndian, marketApi } from "../../api/market";
+import { isIndian, marketApi, type FnoRow } from "../../api/market";
 import { useApi } from "../../api/useApi";
 import { track } from "../../api/events";
 import type { Instrument, LiveStatus, Style } from "../../engine/types";
@@ -18,6 +18,7 @@ import { trackingStore, toggleIn, useProfile, useStore, watchlistStore } from ".
 import { closeness, verdict, type Tone } from "../../engine/readiness";
 import { CallAlertBell, useCallAlert } from "../../components/callAlerts";
 import { CheckStrip, HowItDecides, VerdictTag } from "../../components/Readiness";
+import { day, Futures } from "../../components/Futures";
 import { OppsStrip } from "../../components/opps";
 import { SetupCard } from "../../components/SetupCard";
 import { fmtMoney, fmtPrice, fmtR, fmtSignedPct } from "../../engine/format";
@@ -25,6 +26,14 @@ import { fmtMoney, fmtPrice, fmtR, fmtSignedPct } from "../../engine/format";
 type Sort = "confidence" | "newest" | "rr";
 type DirF = "all" | "LONG" | "SHORT";
 type StatusF = "all" | "active" | "pending" | "t1_hit";
+type Seg = "all" | "stocks" | "fno" | "commodity" | "currency";
+const SEGS: [Seg, string][] = [
+  ["all", "All"],
+  ["stocks", "Stocks"],
+  ["fno", "Futures & Options"],
+  ["commodity", "Commodity"],
+  ["currency", "Currency"],
+];
 
 const STYLES: Style[] = ["intraday", "swing", "positional", "investing"];
 
@@ -36,6 +45,9 @@ export function Signals() {
   const { openSetup } = useOutletContext<{ openSetup: () => void }>();
   // No style is filtered out by default: a filter picked from the profile used to hide open calls.
   const [styles, setStyles] = useState<Style[]>([]);
+  const [seg, setSeg] = useState<Seg>("all");
+  const pricesOnly = seg === "commodity" || seg === "currency";
+  const more = useApi(seg === "all" || seg === "stocks" ? null : "market:segments", marketApi.segments, { refreshMs: 15_000 });
   const [dir, setDir] = useState<DirF>("all");
   const [status, setStatus] = useState<StatusF>("all");
   const [sort, setSort] = useState<Sort>("confidence");
@@ -50,14 +62,15 @@ export function Signals() {
       return;
     }
     const t = window.setTimeout(
-      () => track("filter_change", { styles: styles.join(","), dir, status, sort, showSit, live: true }),
+      () => track("filter_change", { segment: seg, styles: styles.join(","), dir, status, sort, showSit, live: true }),
       800,
     );
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [styles, dir, status, sort, showSit]);
+  }, [seg, styles, dir, status, sort, showSit]);
 
   const resetFilters = () => {
+    setSeg("all");
     setStyles([]);
     setDir("all");
     setStatus("all");
@@ -65,6 +78,7 @@ export function Signals() {
     setShowSit(true);
   };
   const isDefault =
+    seg === "all" &&
     dir === "all" &&
     status === "all" &&
     sort === "confidence" &&
@@ -73,6 +87,7 @@ export function Signals() {
 
   const list = useMemo(() => {
     const out = instruments.filter((inst) => {
+      if (seg === "stocks" && inst.assetClass === "index") return false;
       const st = statuses[inst.symbol];
       const s = inst.signal;
       if (st === "sit_out" || !isTrade(s)) return showSit && status === "all";
@@ -95,7 +110,7 @@ export function Signals() {
     });
     return out;
     // ds: re-run when a live poll swaps the dataset
-  }, [styles, dir, status, sort, showSit, statuses, ds]);
+  }, [seg, styles, dir, status, sort, showSit, statuses, ds]);
 
   const toggleStyle = (s: Style) => setStyles((l) => (l.includes(s) ? l.filter((x) => x !== s) : [...l, s]));
   const live_ = instruments.filter((i) => ["active", "pending", "t1_hit"].includes(statuses[i.symbol])).length;
@@ -164,14 +179,24 @@ export function Signals() {
             <span className="filters__lab eyebrow">Style</span>
             <div className="filters__chips">
               {STYLES.map((s) => (
-                <button key={s} type="button" className="fchip" aria-pressed={styles.includes(s)} onClick={() => toggleStyle(s)}>
+                <button key={s} type="button" className="fchip" aria-pressed={styles.includes(s)} disabled={pricesOnly} onClick={() => toggleStyle(s)}>
                   {STYLE_LABEL[s]}
                 </button>
               ))}
               {styles.length === 0 && <span className="filters__hint">All styles</span>}
             </div>
           </div>
-          <div className="filters__row filters__row--tools">
+          <div className="filters__row">
+            <span className="filters__lab eyebrow">Segment</span>
+            <div className="filters__chips">
+              {SEGS.map(([id, label]) => (
+                <button key={id} type="button" className="fchip" aria-pressed={seg === id} onClick={() => setSeg(id)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="filters__row filters__row--tools" hidden={pricesOnly}>
             <label className="filters__sel">
               <span className="eyebrow">Direction</span>
               <select className="select" value={dir} onChange={(e) => setDir(e.target.value as DirF)}>
@@ -207,10 +232,12 @@ export function Signals() {
         </div>
 
         <p className="feed__count mono" aria-live="polite">
-          {list.length} of {instruments.length} instruments
+          {pricesOnly ? `${more.data?.[seg].items.length ?? 0} futures · prices only, no calls yet` : `${list.length} of ${instruments.length} instruments`}
         </p>
 
-        {list.length === 0 ? (
+        {pricesOnly ? (
+          <Futures kind={seg} prices={more.data?.[seg]} loading={more.loading} failed={!!more.error && !more.data} retry={more.reload} />
+        ) : list.length === 0 ? (
           <EmptyState
             title="Nothing matches these filters."
             action={
@@ -222,7 +249,7 @@ export function Signals() {
             Calls only appear when a clear setup forms, so narrow filters can come up empty.
           </EmptyState>
         ) : (
-          <FeedSections list={list} statuses={statuses} filtered={live_ > 0 && !isDefault} onReset={resetFilters} />
+          <FeedSections list={list} statuses={statuses} filtered={live_ > 0 && !isDefault} onReset={resetFilters} fno={seg === "fno" ? more.data?.fno : undefined} />
         )}
       </div>
 
@@ -243,7 +270,7 @@ function isSitOut(inst: Instrument, statuses: Record<string, LiveStatus>): boole
   return statuses[inst.symbol] === "sit_out" || !isTrade(inst.signal);
 }
 
-function FeedSections({ list, statuses, filtered, onReset }: { list: Instrument[]; statuses: Record<string, LiveStatus>; filtered: boolean; onReset: () => void }) {
+function FeedSections({ list, statuses, filtered, onReset, fno }: { list: Instrument[]; statuses: Record<string, LiveStatus>; filtered: boolean; onReset: () => void; fno?: FnoRow[] }) {
   const calls = list.filter((i) => !isSitOut(i, statuses));
   const sits = list.filter((i) => isSitOut(i, statuses));
   return (
@@ -266,9 +293,16 @@ function FeedSections({ list, statuses, filtered, onReset }: { list: Instrument[
           </p>
         )
       )}
-      {sits.length > 0 && <Watched list={sits} />}
+      {sits.length > 0 && <Watched list={sits} fno={fno} />}
     </>
   );
+}
+
+/** With Futures & Options picked, each row also says what futures and options traders are doing. */
+function FnoLine({ inst, row }: { inst: Instrument; row: FnoRow | undefined }) {
+  if (!row || row.expired) return null;
+  const parts = [row.future && `${day(row.future.expiry)} future ${fmtPrice(inst, row.future.price)}`, row.buildUp, row.pcr !== null && `put/call ${row.pcr.toFixed(2)}`, row.lotSize && `lot ${row.lotSize}`].filter(Boolean);
+  return parts.length ? <span className="t3 sitrow__fno">{parts.join(" · ")}</span> : null;
 }
 
 const GROUPS: { tone: Tone; label: string }[] = [
@@ -280,7 +314,7 @@ const GROUPS: { tone: Tone; label: string }[] = [
 const FIRST = 12;
 
 /** Everything without a call, in plain words, closest to a call first. */
-function Watched({ list }: { list: Instrument[] }) {
+function Watched({ list, fno }: { list: Instrument[]; fno?: FnoRow[] }) {
   const [tone, setTone] = useState<Tone | null>(null);
   const [all, setAll] = useState(false);
   const toneOf = (i: Instrument): Tone => verdict(i.signal)?.tone ?? "wait";
@@ -323,6 +357,7 @@ function Watched({ list }: { list: Instrument[] }) {
               <span className="sitrow__why">
                 <VerdictTag s={inst.signal} />
                 <span className="t2">{verdict(inst.signal)?.why}</span>
+                <FnoLine inst={inst} row={fno?.find((r) => r.symbol === inst.symbol)} />
                 <CheckStrip s={inst.signal} />
               </span>
               <span className="sitrow__fresh">
@@ -379,7 +414,7 @@ function WatchPill({ symbol }: { symbol: string }) {
 }
 
 /* ---------- right rail ---------- */
-/** One switch for every instrument on the watchlist (Pro). */
+/** One switch for every instrument on the watchlist (Intermediate). */
 function CallAlerts() {
   const list = useStore(watchlistStore);
   const a = useCallAlert("*", "signals-rail");
@@ -388,7 +423,7 @@ function CallAlerts() {
     <section className="panel rpanel">
       <header className="panel__head">
         <span className="eyebrow">New-call alerts</span>
-        <span className="chip chip--brand">Pro</span>
+        <span className="chip chip--brand">Intermediate</span>
       </header>
       <div className="panel__body cadence">
         <Switch checked={a.on} onChange={() => void a.toggle()}>

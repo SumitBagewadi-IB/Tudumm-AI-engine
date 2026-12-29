@@ -4,6 +4,8 @@ export interface VolumeProfile {
   poc: number;
   vah: number;
   val: number;
+  low: number;
+  width: number;
   bins: number[];
 }
 
@@ -89,6 +91,8 @@ export function volumeProfile(bars: Bar[], bins = 36): VolumeProfile | null {
     poc: low + (pocIndex + 0.5) * width,
     val: low + left * width,
     vah: low + (right + 1) * width,
+    low,
+    width,
     bins: volumes,
   };
 }

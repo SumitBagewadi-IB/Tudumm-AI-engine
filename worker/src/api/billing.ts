@@ -50,7 +50,7 @@ async function getBilling(c: Ctx): Promise<Response> {
   });
 }
 
-/* ---------------- free Pro trial, and "tell me when it opens" ---------------- */
+/* ---------------- free Intermediate trial, and "tell me when it opens" ---------------- */
 
 /** What this person can still do about plans; shown everywhere the app offers an upgrade. */
 export async function planOffer(env: Env, user: UserRow): Promise<{ trial: { available: boolean; active: boolean; days: number }; interest: string[] }> {
@@ -126,7 +126,7 @@ export async function planNotices(env: Env): Promise<number> {
       return {
         user: e.id,
         title: e.over ? `Your ${what} has ended` : `Your ${what} ends on ${dayOf(e.ends)}`,
-        body: e.over ? `You're on Free now. ${kept} ${next(e.plan)}` : `Nothing is charged automatically. ${next(e.plan)} ${kept}`,
+        body: e.over ? `You're on Basic now. ${kept} ${next(e.plan)}` : `Nothing is charged automatically. ${next(e.plan)} ${kept}`,
         link: `/app/plans?plan=${e.plan}`,
         dedupe: `plan-${e.over ? "ended" : "ending"}:${e.ends}`,
       };
@@ -145,7 +145,7 @@ export async function planNotices(env: Env): Promise<number> {
   return sent;
 }
 
-/* ---------------- download every call (Elite) ---------------- */
+/* ---------------- download every call (Pro) ---------------- */
 
 const csvCell = (x: unknown) => {
   const s = x === null || x === undefined ? "" : String(x);
@@ -157,7 +157,7 @@ const CALL_COLS = ["id", "symbol", "direction", "timeframe", "strategy", "publis
 
 async function exportCalls(c: Ctx): Promise<Response> {
   const user = requireUser(c);
-  if (effectivePlan(user.plan, user.plan_expires_at) !== "elite") throw new HttpError(403, "plan_required", { plan: "elite", message: "Downloading every call is part of Elite." });
+  if (effectivePlan(user.plan, user.plan_expires_at) !== "elite") throw new HttpError(403, "plan_required", { plan: "elite", message: "Downloading every call is part of Pro." });
   await enforce(c.env, `calls-export:${user.id}`, 20, 86_400);
   const layer = (k: string) => `json_extract(layers, '$.${k}') AS ${k}`;
   const rows = await all<Record<string, unknown>>(
@@ -270,7 +270,7 @@ async function checkout(c: Ctx): Promise<Response> {
 }
 
 /** Time left that moves to the new plan: all of it on the same plan, or its paid value when switching
- *  (15 paid days of Pro are worth 1.5 days of Elite), so nobody pays twice for the same days. */
+ *  (15 paid days of Intermediate are worth 1.5 days of Pro), so nobody pays twice for the same days. */
 export function carriedOver(u: { plan: string; plan_source: string; plan_expires_at: string | null } | null, to: PlanId, now = Date.now()): number {
   if (!u || !u.plan_expires_at) return 0;
   const left = Math.max(0, Date.parse(u.plan_expires_at) - now);

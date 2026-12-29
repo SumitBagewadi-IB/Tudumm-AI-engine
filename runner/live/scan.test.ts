@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AllRow, MarketDay } from "../lib/scan.ts";
 
-const { scanMarket } = await import("../lib/scan.ts");
+const { scanMarket: scanBoth } = await import("../lib/scan.ts");
 const { foPositions } = await import("../jobs/scan.ts");
 
 /** 520 made-up shares over `n` sessions: the first 40 climb steadily, the rest drift down. */
@@ -21,6 +21,8 @@ function market(n: number, tweak?: (sym: number, day: number, close: number) => 
     return { date, rows };
   });
 }
+
+const scanMarket = (...a: Parameters<typeof scanBoth>) => scanBoth(...a).opps;
 
 test("scan: lists the climbing shares only, with a stop below the price", () => {
   const s = scanMarket(market(300), new Map([["S1", { buildUp: "Buyers adding", oiChangePct: 3, pcr: 1, lot: 50 }]]), 9, "2025-10-27");
@@ -60,4 +62,17 @@ test("scan: futures positions read the nearest expiry and all open positions", (
     row({ FinInstrmTp: "STO", OptnTp: "PE", OpnIntrst: "300" }),
   ]);
   assert.deepEqual(m.get("ABC"), { buildUp: "Buyers adding", oiChangePct: 10, pcr: 0.75, lot: 25 });
+});
+
+test("scan: each AI Analyst is a stricter version of the one before", () => {
+  const { opps, ai } = scanBoth(market(300), new Map(), 0, null);
+  const [basic, mid, pro] = ai.tiers.map((t) => new Set(t.rows.map((r) => r.symbol))) as [Set<string>, Set<string>, Set<string>];
+  assert.deepEqual(ai.tiers.map((t) => t.id), ["free", "pro", "elite"]);
+  assert.ok([...pro].every((x) => mid.has(x)) && [...mid].every((x) => basic.has(x)));
+  assert.deepEqual([...pro], opps.rows.map((r) => r.symbol));
+  assert.equal(basic.size, opps.funnel.uptrend);
+  assert.equal(mid.size, opps.funnel.momentum);
+  assert.deepEqual(ai.tiers[2]!.record, opps.record);
+  // what the free list shows must not give away which stocks are on the paid ones
+  assert.deepEqual(Object.keys(ai.tiers[0]!.rows[0]!).sort(), ["changePct", "name", "price", "symbol"]);
 });

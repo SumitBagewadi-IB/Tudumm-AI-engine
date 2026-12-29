@@ -164,7 +164,7 @@ export function AdminLayout() {
           </main>
           <footer className="adm-foot">
             <p className="t3">
-              Every admin mutation is written to the append-only audit log. Admin data is held in memory only and never stored in this browser.
+              Every change made here is kept in the audit log and can't be edited. Nothing from this console is stored in this browser.
             </p>
           </footer>
         </div>

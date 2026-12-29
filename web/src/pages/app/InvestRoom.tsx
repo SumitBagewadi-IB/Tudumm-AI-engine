@@ -181,7 +181,7 @@ function IdeaCard({ i, access, open, onSave, onOwn }: { i: Idea; access: boolean
         </p>
       )}
       {i.locked ? (
-        <p className="t3">The analyst's view, reasoning{i.updateCount ? `, ${i.updateCount} ${i.updateCount === 1 ? "update" : "updates"}` : ""} and risks come with Elite.</p>
+        <p className="t3">The analyst's view, reasoning{i.updateCount ? `, ${i.updateCount} ${i.updateCount === 1 ? "update" : "updates"}` : ""} and risks come with Pro.</p>
       ) : (
         <>
           <p className={`room__text ${more ? "" : "room__text--clip"}`}>{i.thesis}</p>
@@ -351,7 +351,7 @@ function Holdings({ data, ideas, access, act, setAct, run }: { data: Holding[]; 
           Some prices haven't updated recently, so those values are out of date. The date is shown under each old price.
         </p>
       )}
-      {held.length > 0 ? <section className="panel">{table(held, "Price now")}</section> : <EmptyState title="No holdings yet.">{access ? "Add what you own to see how it's doing. Tudumm doesn't connect to your broker or place orders." : "Adding holdings comes with Elite."}</EmptyState>}
+      {held.length > 0 ? <section className="panel">{table(held, "Price now")}</section> : <EmptyState title="No holdings yet.">{access ? "Add what you own to see how it's doing. Tudumm doesn't connect to your broker or place orders." : "Adding holdings comes with Pro."}</EmptyState>}
       {sold.length > 0 && (
         <section className="panel">
           <div className="panel__head">

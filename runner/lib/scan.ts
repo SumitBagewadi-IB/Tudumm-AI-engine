@@ -1,6 +1,6 @@
 // The opportunity scan itself: pure, no network. Every number on day i uses prices up to day i only.
-import type { OppFut, OppRecord, OppRow, OppSnapshot } from "../../worker/src/market/opps.ts";
-import { COST, HOLD, STOP_ATR } from "../../worker/src/market/opps.ts";
+import type { AiSnapshot, AiTier, OppFut, OppRecord, OppRow, OppSnapshot } from "../../worker/src/market/opps.ts";
+import { AI_TIERS, COST, HOLD, STOP_ATR } from "../../worker/src/market/opps.ts";
 import { adjustSplits, roundTo } from "../../worker/src/engine/util.ts";
 
 /** symbol, open, high, low, close, previous close, volume, traded value ₹, trades, [name, ISIN] */
@@ -113,9 +113,16 @@ function outcome(x: Cand, i: number): number | null {
   return last / entry - 1 - COST;
 }
 
+/** What each AI Analyst lists. Each is a stricter version of the one before. */
+const TIER: Record<AiTier, (x: Cand) => boolean> = {
+  free: (x) => x.uptrend,
+  pro: (x) => x.uptrend && x.strong,
+  elite: (x) => x.pass,
+};
+
 const avg = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
 
-export function scanMarket(days: MarketDay[], fo: Map<string, OppFut>, contracts: number, foDate: string | null): OppSnapshot {
+export function scanMarket(days: MarketDay[], fo: Map<string, OppFut>, contracts: number, foDate: string | null): { opps: OppSnapshot; ai: AiSnapshot } {
   const N = days.length;
   const i = N - 1;
   if (N < WARM + HOLD + 30) throw new Error(`opportunity scan: only ${N} trading days of prices, ${WARM + HOLD + 30} needed`);
@@ -129,23 +136,24 @@ export function scanMarket(days: MarketDay[], fo: Map<string, OppFut>, contracts
 
   const from = Math.max(WARM, i - HOLD - RECORD_SESSIONS + 1);
   const listed = new Map<number, Set<string>>();
-  const ruleDays: number[] = [];
-  const marketDays: number[] = [];
-  let picks = 0;
-  let wins = 0;
+  const past = Object.fromEntries(AI_TIERS.map((t) => [t, { rule: [] as number[], market: [] as number[], picks: 0, wins: 0 }])) as Record<AiTier, { rule: number[]; market: number[]; picks: number; wins: number }>;
   let now: ReturnType<typeof judge> | null = null;
   for (let k = from; k <= i; k++) {
     const j = judge(series, k);
     listed.set(k, new Set(j.liquid.filter((x) => x.pass).map((x) => x.s.symbol)));
     if (k === i) now = j;
     if (k + HOLD > i) continue;
-    const all = j.liquid.map((x) => ({ pass: x.pass, r: outcome(x, k) })).filter((x): x is { pass: boolean; r: number } => x.r !== null);
-    const mine = all.filter((x) => x.pass).map((x) => x.r);
-    if (!mine.length) continue;
-    picks += mine.length;
-    wins += mine.filter((r) => r > 0).length;
-    ruleDays.push(avg(mine));
-    marketDays.push(avg(all.map((x) => x.r)));
+    const all = j.liquid.map((x) => ({ x, r: outcome(x, k) })).filter((x): x is { x: Cand; r: number } => x.r !== null);
+    const market = avg(all.map((a) => a.r));
+    for (const t of AI_TIERS) {
+      const mine = all.filter((a) => TIER[t](a.x)).map((a) => a.r);
+      if (!mine.length) continue;
+      const p = past[t];
+      p.picks += mine.length;
+      p.wins += mine.filter((r) => r > 0).length;
+      p.rule.push(avg(mine));
+      p.market.push(market);
+    }
   }
   const { liquid, breadth } = now as ReturnType<typeof judge>;
   const month = [...liquid].map((x) => x.month).sort((a, b) => a - b)[liquid.length >> 1] ?? 0;
@@ -155,14 +163,15 @@ export function scanMarket(days: MarketDay[], fo: Map<string, OppFut>, contracts
     for (let k = i; k >= from && listed.get(k)?.has(sym); k--) n++;
     return n;
   };
-  const rows: OppRow[] = liquid
+  const traded = [...liquid].sort((a, b) => (b.s.v20[i] as number) - (a.s.v20[i] as number));
+  const base = (x: Cand) => ({ symbol: x.s.symbol, name: info.get(x.s.symbol)?.name ?? x.s.symbol, price: roundTo(x.s.c[i] as number, 2), changePct: pct((x.s.c[i] as number) / (x.s.c[i - 1] as number) - 1, 2) });
+  const rows: OppRow[] = traded
     .filter((x) => x.pass)
-    .sort((a, b) => (b.s.v20[i] as number) - (a.s.v20[i] as number))
     .map((x) => {
       const c = x.s.c[i] as number;
       const day = c / (x.s.c[i - 1] as number) - 1;
       return {
-        symbol: x.s.symbol, name: info.get(x.s.symbol)?.name ?? x.s.symbol, price: roundTo(c, 2), changePct: pct(day, 2),
+        ...base(x),
         momentumPct: pct(x.mom, 0), offHighPct: pct(Math.max(0, x.offHigh)), upVolPct: pct(x.up, 0), atrPct: pct(x.atrPct), valueCr: roundTo((x.s.v20[i] as number) / 1e7, 0),
         stop: roundTo(c - STOP_ATR * (x.s.atr[i] as number), 2), days: streak(x.s.symbol),
         extra: { market: breadth > 0.5, month: x.month > month, calm: x.gap < 0.1, room: x.ext < 3, risk: STOP_ATR * x.atrPct <= 0.1, spike: Math.abs(day) < 0.05 },
@@ -171,11 +180,16 @@ export function scanMarket(days: MarketDay[], fo: Map<string, OppFut>, contracts
     });
   const up = liquid.filter((x) => x.uptrend);
   const strong = up.filter((x) => x.strong);
-  const record: OppRecord | null = ruleDays.length >= 30
-    ? { from: (days[from] as MarketDay).date, to: (days[i - HOLD] as MarketDay).date, sessions: ruleDays.length, picks, winPct: pct(wins / picks, 0), avgPct: pct(avg(ruleDays), 2), marketPct: pct(avg(marketDays), 2) }
-    : null;
-  return {
-    date: today.date, scanned: stocks.size, breadthPct: pct(breadth, 0), contracts, foDate, record, rows,
+  const record = (t: AiTier): OppRecord | null => {
+    const p = past[t];
+    return p.rule.length >= 30
+      ? { from: (days[from] as MarketDay).date, to: (days[i - HOLD] as MarketDay).date, sessions: p.rule.length, picks: p.picks, winPct: pct(p.wins / p.picks, 0), avgPct: pct(avg(p.rule), 2), marketPct: pct(avg(p.market), 2) }
+      : null;
+  };
+  const ai: AiSnapshot = { date: today.date, scanned: stocks.size, tiers: AI_TIERS.map((id) => ({ id, record: record(id), rows: traded.filter(TIER[id]).map(base) })) };
+  const opps: OppSnapshot = {
+    date: today.date, scanned: stocks.size, breadthPct: pct(breadth, 0), contracts, foDate, record: record("elite"), rows,
     funnel: { liquid: liquid.length, uptrend: up.length, momentum: strong.length, nearHigh: strong.filter((x) => x.offHigh < 0.1).length, listed: rows.length },
   };
+  return { opps, ai };
 }

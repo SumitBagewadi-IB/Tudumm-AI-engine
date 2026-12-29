@@ -965,6 +965,19 @@ describe("admin", () => {
     assert.match(pubSig.json.signal.analyst.disclosure, /no position/);
 
     const other = await admin.post("/api/admin/analysts", { name: "Second Analyst" });
+    // the public Analysts page: people who have published, plus anyone the owner lists
+    const seen = async () => (await new Client(A, { ip: freshIp() }).get("/api/v1/analysts")).json;
+    let pub = await seen();
+    assert.equal(pub.ai, null, "no scan has run here yet");
+    assert.deepEqual(pub.people.map((x) => x.name), ["Asha Rao"]);
+    assert.deepEqual(pub.people[0].open, [{ symbol: "RELIANCE", direction: "LONG", status: "active" }]);
+    assert.ok(!/key|login|hash/i.test(JSON.stringify(Object.keys(pub.people[0]))));
+    assert.equal((await admin.patch(`/api/admin/analysts/${other.json.id}`, { listed: "yes" })).status, 400);
+    assert.equal((await admin.patch(`/api/admin/analysts/${other.json.id}`, { listed: true, focus: "Bank stocks", bio: "Fifteen years covering lenders." })).status, 200);
+    pub = await seen();
+    assert.deepEqual(pub.people.map((x) => [x.name, x.focus, x.calls]), [["Asha Rao", null, 1], ["Second Analyst", "Bank stocks", 0]]);
+    assert.equal((await admin.patch(`/api/admin/analysts/${other.json.id}`, { listed: false })).status, 200);
+    assert.equal((await seen()).people.length, 1);
     const an2 = new Client(A, { ip: freshIp() });
     await an2.post("/api/analyst/login", { key: other.json.key });
     assert.equal((await an2.post(`/api/analyst/signals/${p.json.id}/close`, { reason: "not mine" })).status, 404);
@@ -981,6 +994,8 @@ describe("admin", () => {
     assert.equal((await admin.patch(`/api/admin/analysts/${made.json.id}`, { status: "disabled" })).status, 200);
     assert.equal((await an.get("/api/analyst/me")).status, 401);
     assert.equal((await an.post("/api/analyst/login", { key: rot.json.key })).status, 401);
+    const gone = (await seen()).people[0];
+    assert.deepEqual([gone.name, gone.active, gone.closed, gone.open.length], ["Asha Rao", false, 1, 0], "a past record stays visible");
   });
 
   test("engine routes delegate to market/admin.ts", async () => {

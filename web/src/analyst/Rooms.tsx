@@ -75,7 +75,7 @@ function Posts({ items }: { items: Update[] }) {
 
 export function CallNotes({ q }: { q: Q }) {
   return (
-    <Section title="Notes on open calls" meta="followers with Pro or Elite are notified">
+    <Section title="Notes on open calls" meta="followers with Intermediate or Pro are notified">
       <p className="t3 an-help">Say what changed and what you're watching. A note never moves the recorded stop, targets or result, and it can't be edited once posted.</p>
       <Async q={q} label="Loading open calls">
         {(d) => (d.calls.length ? <div className="an-stack">{d.calls.map((c) => <CallNote key={c.id} c={c} onPosted={q.reload} />)}</div> : <Empty title="No calls are open." />)}
@@ -154,7 +154,7 @@ export function Ideas({ q, me, items }: { q: Q; me: AnalystMe; items: DeskItem[]
   const publish = useMutation(async () => api("/api/analyst/rooms/ideas", { method: "POST", body: { ...f, horizonMonths: Number(f.horizonMonths) } }));
   return (
     <div className="an-comp">
-      <Section title="New long-term idea" meta="shown to Elite users">
+      <Section title="New long-term idea" meta="shown to users on the Pro plan">
         <div className="an-stack">
           <div className="an-levels">
             <Field label="Instrument">

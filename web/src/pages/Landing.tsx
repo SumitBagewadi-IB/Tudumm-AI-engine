@@ -56,6 +56,7 @@ function useLiveLedger() {
     const rs = closes.map((e) => e.r as number);
     const n = rs.length;
     const wins = rs.filter((r) => r > 0).length;
+    const losses = rs.filter((r) => r < 0).length;
     const total = rs.reduce((a, b) => a + b, 0);
     let cum = 0;
     let peak = 0;
@@ -66,7 +67,7 @@ function useLiveLedger() {
     });
     const closed = new Set(closes.map((e) => e.signalId));
     const open = all.filter((e) => e.type === "issue" && !closed.has(e.signalId)).length;
-    return { entries: all.length, n, wins, total, avg: n ? total / n : 0, winRate: n ? wins / n : 0, curve, open, startedAt: all.length ? all[0].at : null };
+    return { entries: all.length, n, wins, losses, total, avg: n ? total / n : 0, winRate: n ? wins / n : 0, curve, open, startedAt: all.length ? all[0].at : null };
   }, [q.data]);
   return { ...stats, loaded: !!q.data, error: !!q.error && !q.data };
 }
@@ -397,8 +398,8 @@ const CALLOUTS: { key: string; anchor: string; side: "l" | "r"; title: string; t
   { key: "direction", anchor: "direction", side: "l", title: "Direction, in words", text: "▲ LONG or ▼ SHORT, never colour alone." },
   { key: "stop", anchor: "stop", side: "l", title: "Stop-loss · −1R", text: "Where the idea is wrong, stated before where it pays." },
   { key: "entry", anchor: "lv-entry", side: "l", title: "Entry zone", text: "A band, not a tick. Pending until price trades inside it." },
-  { key: "why", anchor: "why", side: "l", title: "The why", text: "One or two plain-language lines from the analyst layer." },
-  { key: "confidence", anchor: "confidence", side: "r", title: "Confidence", text: "Estimated probability of reaching T1 before the stop." },
+  { key: "why", anchor: "why", side: "l", title: "The why", text: "One or two plain sentences on the reason for the call." },
+  { key: "confidence", anchor: "confidence", side: "r", title: "Confidence", text: "A 0–100 score for comparing calls. It isn't the chance of a profit." },
   { key: "targets", anchor: "t2", side: "r", title: "Targets · T1 / T2", text: "In R multiples. At T1 the stop moves to breakeven." },
   { key: "confluence", anchor: "confluence", side: "r", title: "Confluence", text: "How many of five layers agree. Hatched = not applicable." },
   { key: "invalidation", anchor: "invalidation", side: "r", title: "Invalidated if", text: "The condition that cancels the call, even before the stop." },
@@ -594,10 +595,10 @@ function ProofSection() {
   const kpis: [string, string, string?][] = [
     ["Closed calls", l.loaded ? String(l.n) : "—"],
     ["Open calls", l.loaded ? String(l.open) : "—"],
-    ["Win rate", l.n ? fmtPct(l.winRate * 100, 1) : "—"],
+    ["Won / lost / flat", l.n ? `${l.wins} / ${l.losses} / ${l.n - l.wins - l.losses}` : "—"],
     ["Avg R / call", l.n ? signedR(l.avg) : "—", l.n ? (l.avg >= 0 ? "c-long" : "c-short") : "t3"],
     ["Total R", l.n ? signedR(l.total, 1) : "—", l.n ? (l.total >= 0 ? "c-long" : "c-short") : "t3"],
-    ["Ledger entries", l.loaded ? String(l.entries) : "—"],
+    ["Records", l.loaded ? String(l.entries) : "—"],
   ];
   return (
     <section className="lsec" id="proof">
@@ -611,8 +612,8 @@ function ProofSection() {
           </div>
           <div>
             <p className="lsec__lede">
-              Every call is hashed onto a chained ledger when it’s issued, and its result is recorded when it closes, wins and losses
-              alike. Change one number and the chain breaks at that row. You can check it in your browser.
+              Every call is locked into a public record when it’s published, and its result is added when it closes, wins and losses alike. If anyone
+              changed a number later, the check would fail at that row. You can run the check yourself.
             </p>
             <span className="chip chip--brand">Live ledger</span>
           </div>
@@ -781,12 +782,21 @@ function ExtensionSection() {
         </div>
         <div className="install">
           <div className="install__head">
-            <h3 className="serif">Install the developer build</h3>
-            <p className="t2">The Chrome Web Store listing doesn’t exist yet. Load the prototype straight from this repo in under a minute.</p>
+            <h3 className="serif">Add it to Chrome</h3>
+            <p className="t2">It isn't in the Chrome Web Store yet, so you add it by hand. It takes about a minute, on a computer.</p>
           </div>
           <ol className="install__steps">
             <li>
               <span className="mono install__n">1</span>
+              <div>
+                <a className="u-link" href="/downloads/tudumm-extension.zip" download onClick={() => track("extension_download", { from: "landing" })}>
+                  Download the extension
+                </a>{" "}
+                and unzip it. Keep the folder: Chrome runs the extension from there.
+              </div>
+            </li>
+            <li>
+              <span className="mono install__n">2</span>
               <div>
                 Open <code className="mono">chrome://extensions</code> in Chrome (paste it into the address bar).
                 <button type="button" className="btn btn--sm install__copy" onClick={() => copy("chrome://extensions")}>
@@ -795,25 +805,15 @@ function ExtensionSection() {
               </div>
             </li>
             <li>
-              <span className="mono install__n">2</span>
-              <div>
-                Switch on <b>Developer mode</b> (top-right toggle).
-              </div>
-            </li>
-            <li>
               <span className="mono install__n">3</span>
               <div>
-                Click <b>Load unpacked</b>.
+                Switch on <b>Developer mode</b>, at the top right.
               </div>
             </li>
             <li>
               <span className="mono install__n">4</span>
               <div>
-                Select the <code className="mono">Tudumm-AI-engine/extension</code> folder. Pin the two-beat icon, then open any supported
-                chart page.
-                <button type="button" className="btn btn--sm install__copy" onClick={() => copy("Tudumm-AI-engine/extension")}>
-                  <Copy size={13} aria-hidden="true" /> Copy path
-                </button>
+                Click <b>Load unpacked</b> and choose the unzipped folder. Then open a chart on any of the sites above.
               </div>
             </li>
           </ol>
@@ -889,7 +889,7 @@ function BrowserMock({ inst }: { inst: Instrument }) {
         </div>
       </div>
       <figcaption className="mono t3">
-        Preview of the chip on a chart site · {bars.length ? `${bars.length} real daily bars${q.data?.source ? ` · ${q.data.source}` : ""}` : q.error ? "chart data unavailable" : "loading bars…"}
+        Preview of the chip on a chart site · {bars.length ? `last ${bars.length} trading days, real prices` : q.error ? "chart data unavailable" : "loading bars…"}
       </figcaption>
     </figure>
   );
@@ -974,7 +974,7 @@ function LandingFooter() {
             <a className="u-link" href="https://www.tradingview.com/" target="_blank" rel="noreferrer">
               TradingView Lightweight Charts™
             </a>
-            . © 2026 Tudumm · beta v0.2
+            . © 2026 Tudumm · beta
           </p>
         </div>
       </div>

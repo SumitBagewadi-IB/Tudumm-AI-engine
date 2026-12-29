@@ -12,7 +12,7 @@ import { marketUnavailable } from "./http";
 const TFS = new Set<CandleTf>(["15m", "1H", "4H", "1D", "1W"]);
 const SRC = new Set<string>(SOURCES.map((s) => s.id));
 const AUX = new Set(["INDIAVIX"]);
-const KEY_RE = /^(deriv|fund|eod):[A-Z]{2,16}$|^ctx:IN$|^opps:stocks$|^seg:(commodity|currency)$|^meta:runner:[a-z-]{2,20}$/;
+const KEY_RE = /^(deriv|fund|eod):[A-Z]{2,16}$|^ctx:IN$|^opps:stocks$|^ai:analysts$|^seg:(commodity|currency)$|^meta:runner:[a-z-]{2,20}$/;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 const fin = (x: unknown, pos = false) => typeof x === "number" && Number.isFinite(x) && (!pos || x > 0);
 const finOrNull = (x: unknown) => x === null || x === undefined || fin(x);

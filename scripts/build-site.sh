@@ -50,4 +50,5 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
             z.write(p, os.path.relpath(p, src))
 PY
 fi
+cp "$ZIP" "$PUB/downloads/tudumm-extension.zip" # the address the site links to, whatever the version
 echo "✓ staged $(find "$PUB" -type f | wc -l | tr -d ' ') files -> $PUB"

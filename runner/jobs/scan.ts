@@ -11,7 +11,7 @@ import { classifyBuildUp } from "../../worker/src/engine/options.ts";
 import { roundTo } from "../../worker/src/engine/util.ts";
 import type { OppFut } from "../../worker/src/market/opps.ts";
 import { BY_SYMBOL } from "../../worker/src/market/instruments.ts";
-import { OPPS_KEY } from "../../worker/src/market/opps.ts";
+import { AI_KEY, OPPS_KEY } from "../../worker/src/market/opps.ts";
 import { ageDays, istToday, prevWeekdays } from "./nse.ts";
 
 const SESSIONS = 345;
@@ -116,12 +116,14 @@ export async function opportunities(ctx: Ctx): Promise<void> {
   const names = await companyNames();
   const today = days[days.length - 1] as MarketDay;
   days[days.length - 1] = { date: today.date, rows: today.rows.map((r): AllRow => [r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], BY_SYMBOL.get(r[0])?.name ?? names.get(r[0]) ?? r[9], r[10]]) };
-  const snap = scanMarket(days, foPositions(fo), fo.length, foDate);
+  const { opps: snap, ai } = scanMarket(days, foPositions(fo), fo.length, foDate);
   const f = snap.funnel;
   console.log(`  ${snap.date}: ${snap.scanned} shares and ${snap.contracts} F&O contracts → liquid ${f.liquid} → uptrend ${f.uptrend} → strong ${f.momentum} → near high ${f.nearHigh} → listed ${f.listed} (${snap.rows.filter((r) => r.fut).length} with futures)`);
   if (snap.record) console.log(`  rule over ${snap.record.sessions} sessions: ${snap.record.picks} picks, ${snap.record.winPct}% up, average ${snap.record.avgPct}% vs ${snap.record.marketPct}% for the average stock`);
   const b = emptyBatch();
   const asOf = `${snap.date}T10:00:00.000Z`;
   b.snapshots.push({ key: OPPS_KEY, json: snap, asOf, source: "nse-archives" });
+  b.snapshots.push({ key: AI_KEY, json: ai, asOf, source: "nse-archives" });
+  for (const t of ai.tiers) if (t.record) console.log(`  AI Analyst ${t.id}: ${t.rows.length} stocks; ${t.record.winPct}% up, average ${t.record.avgPct}% vs ${t.record.marketPct}%`);
   await ctx.commit("opps-scan", b, []);
 }

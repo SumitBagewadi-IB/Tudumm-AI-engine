@@ -10,6 +10,9 @@ interface Analyst {
   regNo: string | null;
   status: "active" | "disabled";
   lastLoginAt: string | null;
+  bio: string | null;
+  focus: string | null;
+  listed: boolean;
   calls: number;
   open: number;
   closed: number;
@@ -33,7 +36,7 @@ export default function Analysts() {
       ? api<{ key?: string }>(`/api/admin/analysts/${a.id}/key`, { method: "POST" })
       : api<{ key?: string }>(`/api/admin/analysts/${a.id}`, { method: "PATCH", body: { status: a.status === "active" ? "disabled" : "active" } }),
   );
-  const patch = useMutation(async (a: Analyst) => api(`/api/admin/analysts/${a.id}`, { method: "PATCH", body: { name: a.name, regNo: a.regNo ?? "" } }));
+  const patch = useMutation(async (a: Analyst) => api(`/api/admin/analysts/${a.id}`, { method: "PATCH", body: { name: a.name, regNo: a.regNo ?? "", focus: a.focus ?? "", bio: a.bio ?? "", listed: a.listed } }));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -119,7 +122,8 @@ export default function Analysts() {
                           </span>
                         </td>
                         <td>
-                          <Pill tone={a.status === "active" ? "ok" : "bad"}>{a.status}</Pill>
+                          <Pill tone={a.status === "active" ? "ok" : "bad"}>{a.status}</Pill>{" "}
+                          {(a.listed || a.calls > 0) && <Pill tone="neutral">on Analysts page</Pill>}
                         </td>
                         <td className="r mono">{int(a.calls)}</td>
                         <td className="r mono">{int(a.open)}</td>
@@ -199,7 +203,23 @@ export default function Analysts() {
               <span>Registration number</span>
               <input className="input mono" value={edit.regNo ?? ""} maxLength={40} onChange={(e) => setEdit({ ...edit, regNo: e.target.value })} />
             </label>
-            <p className="t3">Applies to new calls. Calls already published keep the details they were published with.</p>
+            <label className="field">
+              <span>
+                What they cover <span className="t3">one line, e.g. Bank stocks and index options</span>
+              </span>
+              <input className="input" value={edit.focus ?? ""} maxLength={80} onChange={(e) => setEdit({ ...edit, focus: e.target.value })} />
+            </label>
+            <label className="field">
+              <span>
+                About them <span className="t3">10 to 400 characters; only facts you can back up</span>
+              </span>
+              <textarea className="input" rows={4} value={edit.bio ?? ""} maxLength={400} onChange={(e) => setEdit({ ...edit, bio: e.target.value })} />
+            </label>
+            <label className="adm-inline">
+              <input type="checkbox" checked={edit.listed} onChange={(e) => setEdit({ ...edit, listed: e.target.checked })} />
+              <span>Show on the Analysts page before their first call. After it, they always show.</span>
+            </label>
+            <p className="t3">The name and number apply to new calls. Calls already published keep the details they were published with.</p>
           </>
         )}
       </ConfirmDialog>

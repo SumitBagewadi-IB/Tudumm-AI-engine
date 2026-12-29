@@ -25,7 +25,7 @@ export async function derivativesView(db: MarketDb, i: InstrumentDef) {
   }
   const s = (await snaps(db, [`deriv:${i.symbol}`])).get(`deriv:${i.symbol}`);
   if (!s || !s.json) {
-    return { available: false, kind: i.derivKind, symbol: i.symbol, reason: `No snapshot yet: waiting for the NSE end-of-day runner job.` };
+    return { available: false, kind: i.derivKind, symbol: i.symbol, reason: "No futures and options data yet. It arrives after the close." };
   }
   const c = s.json as ChainSnapshot;
   const ageSec = Math.max(0, Math.round((Date.now() - Date.parse(c.asOf)) / 1000));
@@ -75,7 +75,7 @@ export async function fundamentalsView(db: MarketDb, i: InstrumentDef) {
   const na = (reason: string) => ({ available: false, symbol: i.symbol, kind: "na", reason, metrics: [] as Metric[], asOf: null, source: null });
   if (i.assetClass === "index") {
     const s = (await snaps(db, [`fund:${i.symbol}`])).get(`fund:${i.symbol}`);
-    if (!s || !s.json) return na("No NSE index snapshot yet: waiting for the NSE end-of-day runner job.");
+    if (!s || !s.json) return na("No index figures yet. They arrive after the close.");
     const f = s.json as IndexFundSnapshot;
     const pctl = f.pe !== null && f.peHistory.length >= 60 ? percentileRank(f.peHistory.map((x) => x[1]), f.pe) : null;
     return {
@@ -125,7 +125,7 @@ export async function contextView(db: MarketDb, i: InstrumentDef) {
       items.push({ kind: "macro", label: `${i.benchmark} trend`, value: word, note: `${bt.aboveEma200 ? "Above" : "Below"} its 200-day EMA; 50-day EMA ${bt.ema50Rising ? "rising" : "falling"}.` });
     }
   }
-  if (!items.length) return { available: false, symbol: i.symbol, items, reason: naReasons(i).context ?? "No context data has been ingested for this instrument yet.", asOf: null };
+  if (!items.length) return { available: false, symbol: i.symbol, items, reason: naReasons(i).context ?? "No market-mood data for this one yet.", asOf: null };
   return { available: true, symbol: i.symbol, items, asOf, reason: null };
 }
 
@@ -156,7 +156,7 @@ export async function candlesView(db: MarketDb, i: InstrumentDef, tf: string, li
         ? "15-minute candles require a current 5paisa quote/feed; no alternate source is presented as intraday data."
         : bars.length
           ? "15-minute OHLCV bars are aggregated from received 5paisa ticks; the current bar is still forming."
-          : "No intraday bars yet. 15-minute bars populate from the live 5paisa feed during NSE trading hours; historical intraday backfill is not available.",
+          : "No 15-minute bars yet. They build up during NSE trading hours.",
     };
   }
   const weekly = tf === "1W";

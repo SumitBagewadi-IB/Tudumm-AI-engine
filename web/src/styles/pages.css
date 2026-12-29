@@ -860,3 +860,40 @@ a.ocard__sym:hover { color: var(--brand); }
   .funnel li + li { border-left: 0; border-top: 1px solid var(--line); }
   .orec__nums { justify-content: space-between; gap: 12px; }
 }
+
+/* ---------- analysts ---------- */
+.ans { display: grid; gap: 32px; min-width: 0; }
+.ans .phead { margin-bottom: 0; }
+.ans__sec { display: grid; gap: 14px; min-width: 0; }
+.ans__sec > header { display: grid; gap: 5px; font-size: 13.5px; }
+.ans__sec h2 { display: flex; align-items: center; gap: 9px; font-size: 24px; font-weight: 400; }
+.ans__sec h2 svg { color: var(--brand); }
+.ans__ai { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.ans__people { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px; align-items: start; }
+.ans__fine { font-size: 12.5px; line-height: 1.55; max-width: 95ch; }
+.ancard, .pcard { display: grid; gap: 14px; padding: 18px 16px; font-size: 13.5px; line-height: 1.5; }
+.ancard > header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ancard h3, .pcard h3 { font-size: 17px; font-weight: 600; }
+.ancard__n { font-size: 12.5px; color: var(--text-2); }
+.ancard__n b { font-size: 20px; font-weight: 500; color: var(--brand); }
+.ancard__line { font-size: 19px; line-height: 1.3; }
+.ancard__rec { display: grid; gap: 7px; padding: 12px 0; border-block: 1px solid var(--line); font-size: 13px; }
+.ancard__rec div { display: flex; justify-content: space-between; gap: 12px; }
+.ancard__rec dt { color: var(--text-2); }
+.ancard__list { display: grid; }
+.ancard__list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.ancard__list li + li { border-top: 1px solid var(--line); }
+.ancard__list li > span { display: grid; min-width: 0; }
+.ancard__list li > span:last-child { justify-items: end; flex: none; font-size: 13px; }
+.ancard__list small { font-size: 12px; line-height: 1.35; }
+.ancard__foot { display: flex; flex-wrap: wrap; gap: 8px; }
+.ancard__lock { display: grid; gap: 12px; justify-items: start; }
+.pcard > header { display: flex; align-items: center; gap: 12px; }
+.pcard > header > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pcard__ini { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line-strong); color: var(--brand); font-size: 18px; }
+.pcard__focus { font-weight: 500; }
+.pcard__note { font-size: 12.5px; }
+.pcard__open { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 1000px) {
+  .ans__ai { grid-template-columns: minmax(0, 1fr); }
+}

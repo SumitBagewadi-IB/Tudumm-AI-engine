@@ -21,10 +21,10 @@ export function LiveLayer({ inst, layer }: { inst: Instrument; layer: LayerId })
   return (
     <>
       {score === null ? (
-        <NAState title={s.analyst ? `${s.analyst.name} didn't use this layer` : "Engine v0 skipped this layer"} reason={note ?? "No data for this layer on the free sources Tudumm uses."} />
+        <NAState title={s.analyst ? `${s.analyst.name} didn't use this layer` : "This check was left out"} reason={note ?? "There's no data for this check yet."} />
       ) : (
         <div className="ev-engine">
-          <p className="eyebrow">{s.analyst ? `${s.analyst.name}'s reading` : "Engine v0 reading"}</p>
+          <p className="eyebrow">{s.analyst ? `${s.analyst.name}'s reading` : "What the check found"}</p>
           <p className="ev-engine__txt">{detail ?? "No explanation is available for this layer."}</p>
           {note && <p className="ev__fine">{note}</p>}
         </div>
@@ -73,16 +73,16 @@ function PriceLive({ inst }: { inst: Instrument }) {
   const tf = isTrade(s) ? s.timeframe : (s as { timeframe?: string }).timeframe;
   return (
     <div className="ev__block">
-      <p className="eyebrow">What the engine checks</p>
+      <p className="eyebrow">What this check looks at</p>
       <ul className="ev__bullets">
-        <li>EMA 20 / 50 / 200 stack and the 50-EMA slope, distance from the 50-EMA in ATRs.</li>
-        <li>RSI(14), MACD histogram, Supertrend(10, 3) and a 20-bar Donchian breakout.</li>
+        <li>Whether the 20, 50 and 200-day averages line up, and how far price is from the 50-day one.</li>
+        <li>Momentum (RSI and MACD), Supertrend, and any fresh 20-day high or low.</li>
         <li>
-          Evaluated on completed {tf ?? "daily"} bars. Last price {fmtLevel(inst, t.price)}
+          Checked on finished {tf === "1D" || !tf ? "daily" : tf} candles. Last price {fmtLevel(inst, t.price)}
           {inst.asOf ? ` (as of ${fmtAsOf(inst.asOf, { date: true })})` : ""}.
         </li>
       </ul>
-      <SourceLine source={inst.source} asOf={inst.asOf} extra="chart above uses the same bars" />
+      <SourceLine source={inst.source} asOf={inst.asOf} extra="the chart above uses the same prices" />
     </div>
   );
 }
@@ -121,19 +121,15 @@ function DerivLive({ inst }: { inst: Instrument }) {
     <>
       {coverage && (
         <p className="ev__fine">
-          Live option quotes: {coverage.live}/{coverage.selected} selected contracts ({coverage.listed} listed for expiry); oldest included quote {coverage.oldestQuoteAgeSec.toFixed(1)}s;{" "}
-          {partialCoverage
-            ? `near-spot subset only; selected-contract OI is ${oiAvailable ? "available" : "incomplete"}; full-expiry PCR, max pain, and walls are withheld. Greeks unavailable.`
-            : oiAvailable
-              ? "open interest available; Greeks unavailable."
-              : "open interest coverage incomplete; OI analytics are withheld. Greeks unavailable."}
+          Live quotes for {coverage.live} of {coverage.listed} option contracts.{" "}
+          {partialCoverage ? "Only strikes near the price are live, so the put/call ratio, max pain and walls aren't shown." : oiAvailable ? "" : "Some open positions are missing, so the figures built on them aren't shown."}
         </p>
       )}
-      {ext.stale && <p className="ev__fine c-short">5paisa derivatives feed is stale ({ext.ageSec ?? "?"}s); do not use this snapshot for a new decision.</p>}
-      {ext.futuresMarket && <p className="ev__fine">Nearest future · expiry {ext.futuresMarket.expiry} · LTP {ltp(ext.futuresMarket.price)} · bid {ltp(ext.futuresMarket.bid)} · ask {ltp(ext.futuresMarket.ask)} · OI {ext.futuresMarket.openInterest === null ? "—" : fmtCompact(ext.futuresMarket.openInterest)}</p>}
+      {ext.stale && <p className="ev__fine c-short">These option prices are out of date. Don't base a new decision on them.</p>}
+      {ext.futuresMarket && <p className="ev__fine">Nearest future · expires {ext.futuresMarket.expiry} · last {ltp(ext.futuresMarket.price)} · bid {ltp(ext.futuresMarket.bid)} · ask {ltp(ext.futuresMarket.ask)} · open interest {ext.futuresMarket.openInterest === null ? "—" : fmtCompact(ext.futuresMarket.openInterest)}</p>}
       <dl className="stat-grid stat-grid--4 mono ev__stats">
         <div>
-          <dt>PCR (OI)</dt>
+          <dt>Put/call ratio</dt>
           <dd>{pcr !== null ? pcr.toFixed(2) : "—"}</dd>
         </div>
         <div>
@@ -146,10 +142,10 @@ function DerivLive({ inst }: { inst: Instrument }) {
         </div>
         <div>
           <dt>IV rank</dt>
-          <dd title={n(d.ivRank) === null ? "Needs at least 20 daily snapshots" : undefined}>{n(d.ivRank) !== null ? Math.round(d.ivRank as number) : "building"}</dd>
+          <dd title={n(d.ivRank) === null ? "Needs 20 days of history" : undefined}>{n(d.ivRank) !== null ? Math.round(d.ivRank as number) : "building"}</dd>
         </div>
         <div>
-          <dt>PCR (volume)</dt>
+          <dt>Put/call (volume)</dt>
           <dd>{n(ext.pcrVolume) !== null ? (ext.pcrVolume as number).toFixed(2) : "—"}</dd>
         </div>
         <div>
@@ -166,7 +162,7 @@ function DerivLive({ inst }: { inst: Instrument }) {
         </div>
       </dl>
       {pcr !== null && (
-        <p className="ev__fine">PCR is read from the option writers' side, so a high PCR (heavy put writing) is read as support.</p>
+        <p className="ev__fine">A put/call ratio above 1 means more puts than calls are open. Tudumm reads that as support, because on NSE most puts are sold by traders who expect prices to hold.</p>
       )}
       <Block
         title={
@@ -176,10 +172,10 @@ function DerivLive({ inst }: { inst: Instrument }) {
             {n(d.step) !== null ? ` · strikes every ${fmtLevel(inst, d.step as number)}` : ""}
           </>
         }
-        foot={<SourceLine source={d.source} asOf={d.asOf} extra={ext.tradeDate ? `trade date ${ext.tradeDate}` : undefined} />}
+        foot={<SourceLine source={d.source} asOf={d.asOf} extra={ext.tradeDate ? `trading day ${ext.tradeDate}` : undefined} />}
       >
         {rows.length === 0 ? (
-          <p className="t2">No strikes in the stored snapshot.</p>
+          <p className="t2">No strikes to show yet.</p>
         ) : (
           <div className="scroll-x ochain-wrap">
             <table className="ochain mono">
@@ -229,7 +225,7 @@ function DerivLive({ inst }: { inst: Instrument }) {
         )}
         {(d.lotNote || d.notes?.length) && (
           <p className="ev__fine">
-            {[d.lotNote, ...(d.notes ?? [])].filter(Boolean).join(" ")} {d.source === "nse-archives" ? "IV is Black-Scholes implied from the settlement price." : ""}
+            {[d.lotNote, ...(d.notes ?? [])].filter(Boolean).join(" ")} {d.source === "nse-archives" ? "Implied volatility (IV) is worked out from closing option prices." : ""}
           </p>
         )}
       </Block>
@@ -280,7 +276,7 @@ function FundLive({ inst }: { inst: Instrument }) {
   if (q.error && !q.data) return <Failed err={q.error} retry={() => void q.reload()} />;
   if (!q.data) return <Loading what="fundamentals" />;
   const d = q.data as FundamentalsRes & { kind?: string; basis?: string; periodEnd?: string; filed?: string; form?: string; entity?: string; note?: string | null };
-  if (!d.available || !d.metrics?.length) return <NAState title="No fundamentals" reason={d.reason ?? "No free licensed source covers this instrument yet."} />;
+  if (!d.available || !d.metrics?.length) return <NAState title="No fundamentals" reason={d.reason ?? "Tudumm doesn't have company financials for this one yet."} />;
   return (
     <Block
       title={
@@ -311,7 +307,7 @@ function ContextLive({ inst }: { inst: Instrument }) {
   if (q.error && !q.data) return <Failed err={q.error} retry={() => void q.reload()} />;
   if (!q.data) return <Loading what="context" />;
   const d = q.data;
-  if (!d.available || !d.items?.length) return <NAState title="No context reading" reason={d.reason ?? "No free source covers this instrument's context yet."} />;
+  if (!d.available || !d.items?.length) return <NAState title="No context reading" reason={d.reason ?? "There's no market-mood data for this one yet."} />;
   return (
     <Block title="Context & sentiment" foot={<SourceLine source={d.source} asOf={d.asOf} />}>
       <ul className="ctx-list">

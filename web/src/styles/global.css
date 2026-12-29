@@ -596,3 +596,4 @@ input[type="checkbox"] {
   gap: 10px;
   margin-top: 8px;
 }
+.fchip:disabled { opacity: 0.45; cursor: default; }

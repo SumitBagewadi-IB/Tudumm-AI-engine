@@ -22,7 +22,7 @@ export function hasRoom(user: UserRow | null, room: Room): boolean {
 export function requireRoom(user: UserRow, room: Room): void {
   if (!hasRoom(user, room)) {
     const plan = ROOM_PLANS[room][0];
-    throw new HttpError(403, "plan_required", { plan, message: room === "trade" ? "The trade room is part of Pro and Elite." : "The invest room is part of Elite." });
+    throw new HttpError(403, "plan_required", { plan, message: room === "trade" ? "The trade room is part of Intermediate and Pro." : "The invest room is part of Pro." });
   }
 }
 

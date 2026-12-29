@@ -79,7 +79,7 @@ Read first:
    - Risk covers: probabilistic signals, uncalibrated v0, delayed and EOD data, proxies, not investment advice, and registration status.
    - Link all three from the footer.
 10. **Announcements:** a dismissible top banner (per-id dismissal).
-11. **Pricing:** plans from config (₹0, ₹199, ₹1,999 for 30 days) on the landing page and `/app/plans`. One button (`PlanButton`) says what will happen: start the free Pro trial, pay, or "Tell me when it opens" while payments are closed. Paid actions open the upgrade dialog where they're used.
+11. **Pricing:** plans from config (₹0, ₹199, ₹1,999 for 30 days) on the landing page and `/app/plans`. One button (`PlanButton`) says what will happen: start the free Intermediate trial, pay, or "Tell me when it opens" while payments are closed. Paid actions open the upgrade dialog where they're used.
 12. **`/app/link?code=XXXX-XXXX`:** sign in if needed, then "Approve Tudumm extension on this device?" (`POST /api/v1/ext/link/approve`), then a success state.
 13. **Events:** `track(name, props)` batches events (every 10 s, on `visibilitychange` and via `sendBeacon`), keeps an anonId in localStorage and sends only allowlisted names. Wire up: page_view, instrument_view, signal_view, track_toggle, watchlist_toggle, alert_create, search, onboarding_step, onboarding_complete, plan_view, upgrade_click, extension_preview, verify_chain, tamper_test, signup_start, login, logout, support_submit, sizer_use and filter_change.
 14. **Proof:** live ledger only.

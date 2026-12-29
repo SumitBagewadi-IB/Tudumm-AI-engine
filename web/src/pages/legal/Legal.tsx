@@ -236,8 +236,8 @@ function termsSections(): Section[] {
       title: "Plans and payments",
       body: (
         <p>
-          Paid plans are one payment for 30 days at the price shown before you pay. They don't renew by themselves. Where offered, the free Pro trial
-          lasts 7 days, can be used once per account, takes no card and ends by itself. When a plan or trial ends you go back to Free and keep your
+          Paid plans are one payment for 30 days at the price shown before you pay. They don't renew by themselves. Where offered, the free Intermediate trial
+          lasts 7 days, can be used once per account, takes no card and ends by itself. When a plan or trial ends you go back to Basic and keep your
           account and data. Dodo Payments takes the payment on its own page. Each plan's features and price are on the{" "}
           <Link className="u-link" to="/app/plans">
             plans page
@@ -507,13 +507,16 @@ function riskSections(): Section[] {
     },
     {
       id: "engine",
-      title: "Where calls come from: research analysts and engine v0",
+      title: "Where calls come from: research analysts and Tudumm's rules",
       body: (
         <ul>
-          <li>New calls are published by a research analyst. Engine v0 applies fixed rules on trend, momentum, options and sentiment, and suggests setups for them to review. Calls published before 29 December 2026 came straight from engine v0; those name no analyst.</li>
+          <li>New calls are published by a research analyst. Tudumm's software applies fixed rules on trend, momentum, options and market mood, and suggests setups for them to review. Calls published before 29 December 2026 came straight from those rules and name no analyst.</li>
           <li>
-            Engine v0's confidence number is a heuristic score, not a measured probability. It hasn't yet been calibrated against enough closed outcomes, so
-            read it as a ranking within Tudumm, not as a chance of winning.
+            The confidence number on those calls is a score from the rules, not a measured chance of winning. Too few calls have closed to test it, so
+            use it only to compare one Tudumm call with another.
+          </li>
+          <li>
+            The AI Analysts are fixed, automated rules. They publish lists of stocks that pass their checks, with the past results of doing the same; they don't publish calls.
           </li>
           <li>
             Analyst calls show the analyst's name, registration number if they have one, and any disclosure.

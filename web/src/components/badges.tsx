@@ -31,18 +31,18 @@ export function freshness(inst: Instrument): FreshInfo | null {
   let tone: FreshInfo["tone"];
   switch (inst.freshness) {
     case "realtime":
-      label = "REAL-TIME";
-      short = "RT";
+      label = "LIVE PRICE";
+      short = "LIVE";
       tone = "rt";
       break;
     case "eod":
-      label = "END OF DAY";
-      short = "EOD";
+      label = "LAST CLOSE";
+      short = "CLOSE";
       tone = "eod";
       break;
     default:
       label = "LIVE";
-      short = "SRC";
+      short = "LIVE";
       tone = "delayed";
   }
   // an old price must never carry a "real-time" label
@@ -55,7 +55,7 @@ export function freshness(inst: Instrument): FreshInfo | null {
   return { label, short, tone, title: `${label}${asOf}` };
 }
 
-/** Full freshness badge, e.g. `REAL-TIME`. */
+/** Full freshness badge, e.g. `LIVE PRICE`. */
 export function FreshnessBadge({ inst, compact = false }: { inst: Instrument; compact?: boolean }) {
   const f = freshness(inst);
   if (!f) return null;
@@ -82,7 +82,7 @@ export function EngineTag(_props: { className?: string }) {
 /* ---------------- disclaimer ---------------- */
 export const BETA_DISCLAIMER = "Tudumm is in beta. Signals are probabilistic and not investment advice. Trading involves risk of loss.";
 export const LIVE_DISCLAIMER =
-  "Calls are informational, not investment advice, and any call can lose money. Each price shows whether it is real-time or end of day.";
+  "Calls are informational, not investment advice, and any call can lose money. Each price shows whether it is live or the last close.";
 
 export function Disclaimer({ className = "" }: { className?: string }) {
   return <p className={`disclaimer ${className}`}>{LIVE_DISCLAIMER}</p>;
@@ -129,7 +129,7 @@ export function LiveUnavailable({ compact = false }: { compact?: boolean }) {
       <AlertTriangle size={compact ? 16 : 20} aria-hidden="true" />
       <p className="live-na__title">Live data temporarily unavailable — retrying</p>
       {d.reason && <p className="live-na__why">{d.reason}</p>}
-      {!compact && <p className="live-na__fine">Tudumm never fills gaps with made-up or cached numbers. Prices and calls appear here as soon as the market API answers.</p>}
+      {!compact && <p className="live-na__fine">Tudumm never fills gaps with made-up or cached numbers. Prices and calls appear here as soon as they arrive.</p>}
       <p className="live-na__meta mono">
         {secs !== null ? `next attempt in ${secs}s` : "retrying"}
         {d.unavailable.length ? ` · ${d.unavailable.length} instruments waiting on their source` : ""}

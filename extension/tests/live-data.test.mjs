@@ -113,13 +113,13 @@ if (noPrice) {
   check("no price → '—', hasPrice false, no fake as-of", sn.priceText === "—" && sn.hasPrice === false && (sn.asOfText === null || typeof sn.asOfText === "string"));
 }
 const snap = live.snapshot("TCS");
-check("freshness badge text", snap.freshnessText === freshnessText(tcs) && /^REAL-TIME · /.test(snap.freshnessText), snap.freshnessText);
-check("engine tag on live signals", snap.engineText === "ENGINE V0 · UNCALIBRATED");
+check("freshness badge text", snap.freshnessText === freshnessText(tcs) && /^LIVE PRICE$/.test(snap.freshnessText), snap.freshnessText);
+check("engine tag on live signals", snap.engineText === "SCORE, NOT A CHANCE");
 check("no queued drumroll in live", live.instruments.every((i) => live.signalState(i.symbol).status !== "queued"));
 const nextPx = tcs.price + 10;
 check("new quote: newer price applies", live.setQuote("TCS", { price: nextPx, at: Date.now() + 1000, source: "nse-archives" }) === true && live.quote("TCS").price === nextPx);
 check("new quote: older price ignored", live.setQuote("TCS", { price: 1, at: Date.now() - 86_400_000 }) === false);
-check("a new price relabels the source", / · NSE$/.test(live.snapshot("TCS").freshnessText));
+check("a data vendor is never named", !/NSE|5PAISA/i.test(live.snapshot("TCS").freshnessText));
 check("a new price bumps the tick counter", live.quote("TCS").tick >= 1);
 check("as-of null for missing time (no 1 Jan 1970)", asOfText(null) === null && asOfText(0) === null && asOfText("nope") === null);
 const ls = live.ledgerStats();

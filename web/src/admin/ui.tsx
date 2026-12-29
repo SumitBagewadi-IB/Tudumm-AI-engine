@@ -84,9 +84,9 @@ export function ErrorNote({ error, onRetry, compact = false }: { error: unknown;
       {offline ? <WifiOff size={15} aria-hidden="true" /> : <AlertTriangle size={15} aria-hidden="true" />}
       <div className="adm-err__txt">
         <p>{describeError(error)}</p>
-        {code && !offline && (
+        {code && !offline && (!status || status >= 500) && (
           <p className="mono t3 adm-err__code">
-            {status ? `HTTP ${status} · ` : ""}
+            {status ? `Error ${status} · ` : ""}
             {code}
           </p>
         )}
@@ -147,8 +147,11 @@ export function UserStatusPill({ status }: { status: string }) {
 }
 
 const PLAN_TONE: Record<string, Tone> = { free: "neutral", pro: "info", elite: "brand" };
+/** What users see a plan called. The stored ids are older than the names: id "pro" is Intermediate. */
+export const planName = (id: unknown): string => ({ free: "Basic", pro: "Intermediate", elite: "Pro" })[String(id)] ?? String(id ?? "—");
+
 export function PlanPill({ plan }: { plan: string }) {
-  return <Pill tone={PLAN_TONE[plan] ?? "neutral"}>{plan}</Pill>;
+  return <Pill tone={PLAN_TONE[plan] ?? "neutral"}>{planName(plan)}</Pill>;
 }
 
 const TICKET_TONE: Record<string, Tone> = { open: "brand", pending: "info", resolved: "ok", closed: "neutral" };

@@ -104,7 +104,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         failures = 0;
         retryNotBefore.current = 0;
         if (u.withData === 0) {
-          const reason = clear("No instrument has live data yet — the ingest jobs haven't produced prices.");
+          const reason = clear("The first prices haven't arrived yet.");
           setState({ phase: "unavailable", reason, unavailable: u.unavailable, lastPollAt: Date.now(), stale: false, nextRetryAt: schedule(pollMs()) ?? null });
           return;
         }
@@ -142,7 +142,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           const unreachable = (err as { unreachable?: boolean; status?: number })?.unreachable || (err as { status?: number })?.status === 0;
           setState({
             phase: "unavailable",
-            reason: detail ?? (unreachable ? "The Tudumm market API can't be reached." : "The live universe didn't load."),
+            reason: detail ?? (unreachable ? "Tudumm's prices can't be reached." : "Prices didn't load."),
             unavailable: [],
             lastPollAt: null,
             stale: false,
