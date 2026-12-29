@@ -145,7 +145,7 @@ export async function runWatchdog(env: Env, db: MarketDb, nowMs: number): Promis
     sent.push(`kite:reminder${ok ? "" : "(not sent)"}`);
   }
   const iso = new Date(nowMs).toISOString();
-  await db.write([stmt(`INSERT OR REPLACE INTO snapshots (key, json, as_of, source, updated_at) VALUES (?, ?, ?, 'engine', ?)`, key, JSON.stringify(next), iso, iso)]);
+  await db.write([stmt(`INSERT INTO snapshots (key, json, as_of, source, updated_at) VALUES (?, ?, ?, 'engine', ?) ON CONFLICT (key) DO UPDATE SET json = excluded.json, as_of = excluded.as_of, source = excluded.source, updated_at = excluded.updated_at`, key, JSON.stringify(next), iso, iso)]);
   const st = (Object.entries(next.feeds) as [FeedName, FeedState][]).map(([f, s]) => `${f}:${s.ok ? "ok" : "DOWN"}(${mins(s.ageSec)})`).join(" ");
   return `watchdog ${st || "idle (market closed)"}${sent.length ? `; alerts ${sent.join(",")}` : ""}`;
 }

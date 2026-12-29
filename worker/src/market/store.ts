@@ -58,7 +58,9 @@ export function upsertCandles(rows: CandleRow[]): SqlStmt[] {
                 json_extract(value, '$[4]'), json_extract(value, '$[5]'), json_extract(value, '$[6]'), json_extract(value, '$[7]')
          FROM json_each(?) WHERE true
          ON CONFLICT (symbol, tf, t) DO UPDATE SET o = excluded.o, h = excluded.h, l = excluded.l, c = excluded.c,
-           v = CASE WHEN excluded.v > 0 THEN excluded.v ELSE candles.v END`, // the broker sends no volume for indices; NSE's file does
+           v = CASE WHEN excluded.v > 0 THEN excluded.v ELSE candles.v END
+         WHERE excluded.o <> candles.o OR excluded.h <> candles.h OR excluded.l <> candles.l OR excluded.c <> candles.c
+           OR (excluded.v > 0 AND excluded.v IS NOT candles.v)`, // no volume from the broker for indices; NSE's file has it. Unchanged bars cost no write.
         JSON.stringify(chunk),
       ),
     );

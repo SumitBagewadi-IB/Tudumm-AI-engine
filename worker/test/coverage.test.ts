@@ -78,6 +78,18 @@ test("a bar without volume never wipes the volume already stored", async () => {
   assert.deepEqual({ ...rows![0] }, { c: 1.5, v: 500 });
 });
 
+test("sending the same bars again writes nothing", async () => {
+  const db = fresh();
+  const bars = climb("AXISBANK", 50);
+  await db.write(upsertCandles(bars));
+  const count = async () => Number((await db.read([stmt("SELECT total_changes() AS n")]))[0]![0]!.n);
+  const before = await count();
+  await db.write(upsertCandles(bars));
+  assert.equal(await count(), before);
+  await db.write(upsertCandles([{ ...bars[49]!, c: bars[49]!.c + 1 }]));
+  assert.equal(await count(), before + 1);
+});
+
 test("every setup waits for an analyst, who can publish on it", async () => {
   const db = fresh();
   const price = await load(db, "AXISBANK");
