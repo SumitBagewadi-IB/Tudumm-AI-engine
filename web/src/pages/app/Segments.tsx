@@ -20,10 +20,10 @@ import { useApi } from "../../api/useApi";
 import { marketApi, type FnoRow } from "../../api/market";
 
 const SEGMENTS = [
-  { id: "stocks", label: "Stocks", where: "on NSE.", note: "Calls and prices for each stock. Every price shows whether it is live or the last close." },
-  { id: "fno", label: "Futures & Options", where: "with futures and options.", note: "Indices and stocks that trade in F&O, with the nearest expiry's futures and options data." },
-  { id: "commodity", label: "Commodity", where: "on MCX.", note: "Futures prices with their expiry date. The trend compares the price with its own 20-day average. Tudumm doesn't make calls on commodities yet." },
-  { id: "currency", label: "Currency", where: "on NSE.", note: "Futures prices with their expiry date. The trend compares the price with its own 20-day average. Tudumm doesn't make calls on currencies yet." },
+  { id: "stocks", label: "Stocks" },
+  { id: "fno", label: "Futures & Options" },
+  { id: "commodity", label: "Commodity" },
+  { id: "currency", label: "Currency" },
 ] as const;
 type SegmentId = (typeof SEGMENTS)[number]["id"];
 type View = "heatmap" | "table";
@@ -48,19 +48,13 @@ export default function Segments() {
   const calls = seg.id === "stocks" || seg.id === "fno";
   const list = seg.id === "stocks" ? instruments.filter((i) => i.assetClass !== "index") : instruments;
   const prices = seg.id === "commodity" ? more.data?.commodity : seg.id === "currency" ? more.data?.currency : undefined;
-  const count = calls ? list.length : (prices?.items.length ?? 0);
-  const noun = seg.id === "stocks" ? "stocks" : seg.id === "fno" ? "instruments" : seg.id === "commodity" ? "commodities" : "currency pairs";
   const missing = data.unavailable;
   return (
     <div className="mkp">
       <header className="phead">
         <div>
           <p className="eyebrow phead__eyebrow">Segments</p>
-          <h1 className="phead__title serif">
-            {count > 0 ? `${count} ${noun} ` : `${seg.label} `}
-            <em>{seg.where}</em>
-          </h1>
-          <p className="phead__note">{seg.note}</p>
+          <h1 className="sr-only">{seg.label}</h1>
         </div>
         <div className="mkp__tools">
           {calls && (

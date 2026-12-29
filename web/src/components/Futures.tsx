@@ -51,7 +51,7 @@ export function Futures({ kind, prices, loading, failed, retry }: { kind: "commo
         {prices.items.map((x) => {
           const chg = old ? null : x.changePct;
           return (
-            <div key={x.symbol} className="tile tile--still" style={{ background: heatBg(chg ?? 0) }}>
+            <div key={x.symbol} className="tile tile--still" style={{ background: heatBg(chg ?? NaN) }}>
               <span className="tile__top">
                 <b className="mono">{x.symbol}</b>
                 {chg !== null && (
