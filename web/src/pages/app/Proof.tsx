@@ -6,7 +6,7 @@ import { useDocumentTitle } from "../../components/hooks";
 import { EngineTag, fmtAsOf } from "../../components/badges";
 import { getInstrument } from "../../engine/universe";
 import type { Instrument } from "../../engine/types";
-import { hasWebCrypto, sha256Hex } from "../../engine/ledger";
+import { sha256Hex } from "../../engine/ledger";
 import { fmtLevel, MINUS, shortHash } from "../../engine/format";
 import { markProofSeen } from "../../components/SetupCard";
 import { ExportCalls } from "../../components/ExportCalls";
@@ -350,8 +350,7 @@ function LiveLedger() {
             {!running && result?.ok && (
               <>
                 <ShieldCheck size={16} aria-hidden="true" />
-                <b>Chain intact</b> · {result.verified}/{result.total} · head {shortHash(result.headHash ?? "", 8)}… · {hasWebCrypto ? "Web Crypto" : "JS SHA-256"} ·{" "}
-                {result.ms.toFixed(0)} ms
+                <b>All records check out</b> · {result.verified} of {result.total} verified on your device
               </>
             )}
             {!running && result && !result.ok && result.brokenAt && (
