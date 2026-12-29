@@ -44,11 +44,14 @@ const istClock = (at: number) => {
   return { mins: d.getUTCHours() * 60 + d.getUTCMinutes(), weekday, trading: weekday && !NSE_HOLIDAYS.has(d.toISOString().slice(0, 10)) };
 };
 
-/** How long to wait before asking for data again: `ms` while NSE prices move (from pre-open until the closing
- *  prices have settled), a minute when nothing can change faster than that. */
+/** How long to wait before asking for data again: `ms` while NSE trades, 20 s just before the open (and never past
+ *  it) and while the closing prices settle, a minute when nothing can change faster than that. */
 export function pace(ms: number, at: number = Date.now()): number {
   const { mins, trading } = istClock(at);
-  return trading && mins >= 535 && mins < 945 ? ms : Math.max(ms, 60_000);
+  if (!trading || mins < 535 || mins >= 945) return Math.max(ms, 60_000);
+  if (mins >= 555 && mins <= 930) return ms;
+  const opens = 555 * 60_000 - ((at + 19_800_000) % 86_400_000);
+  return Math.max(ms, opens > 0 ? Math.min(20_000, opens) : 20_000);
 }
 /** The same for the Segments data: commodities trade until late evening, and their prices arrive every 15 s. */
 export function segmentPace(ms: number, at: number = Date.now()): number {

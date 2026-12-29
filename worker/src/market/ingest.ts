@@ -8,6 +8,7 @@ import { d1Db, healthStmts, pruneCandles, stmt, upsertCandles, upsertQuotes, ups
 import { readFlag, runCycle } from "./service";
 import { dispatchOutbox, dispatchPrices } from "./outbox";
 import { marketUnavailable } from "./http";
+import { hubMessages, tellVisitors } from "./push";
 import { LIVE_KEY, type LiveSnapshot } from "./live";
 
 const TFS = new Set<CandleTf>(["15m", "1H", "4H", "1D", "1W"]);
@@ -23,7 +24,7 @@ const need = (ok: boolean, what: string) => {
   if (!ok) throw new Invalid(what);
 };
 
-export async function handleIngest(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
+export async function handleIngest(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, { Allow: "POST" }, 405);
   if (!env.INGEST_TOKEN) return json({ error: "ingest_not_configured", hint: "Owner: run scripts/set-secrets.sh to set INGEST_TOKEN." }, {}, 503);
   const auth = request.headers.get("authorization") ?? "";
@@ -111,6 +112,7 @@ export async function handleIngest(request: Request, env: Env, _ctx: ExecutionCo
   } catch (e) {
     return marketUnavailable(e, "ingest database write failed");
   }
+  ctx.waitUntil(tellVisitors(env, hubMessages(snaps, Date.now())));
   // runEngine: evaluate those symbols (new completed bars) + step every open call. lifecycle: only step
   // open calls against the fresh quotes (the live runner sends this with every quote push, so entries,
   // stops and targets resolve within seconds instead of on the next 15-minute cron).

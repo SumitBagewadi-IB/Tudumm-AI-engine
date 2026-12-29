@@ -1,6 +1,7 @@
 // Tudumm Worker entry. OWNED BY THE ORCHESTRATOR — keep the dispatch contract stable:
 //   /api/v1/market/*        -> market/routes.ts  handleMarket()   (data + engine agent)
 //   /api/internal/ingest*   -> market/routes.ts  handleMarket()   (data + engine agent)
+//   /api/v1/live            -> hub.ts            openLive()       (one open connection per visitor)
 //   /api/*                  -> api/router.ts     handleApi()      (backend-core agent)
 //   everything else         -> static assets (SPA), with security headers + optional UAT gate
 //   scheduled (cron)        -> cron.ts           runScheduled()   (data + engine agent)
@@ -11,6 +12,9 @@ import { runScheduled } from "./cron";
 import { secure, uatGate, json } from "./lib/edge";
 import { isPreviewBot, previewFor, withPreview } from "./lib/preview";
 import { d1Db } from "./market/store";
+import { openLive } from "./hub";
+
+export { PriceHub } from "./hub";
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -35,6 +39,8 @@ export default {
       const res = await handleMarket(request, env, ctx);
       return secure(res ?? json({ error: "not_found" }, {}, 404), pathname);
     }
+
+    if (pathname === "/api/v1/live") return openLive(request, env); // not wrapped: that would drop the socket
 
     if (pathname.startsWith("/api/")) {
       return secure(await handleApi(request, env, ctx), pathname);

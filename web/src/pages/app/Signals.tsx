@@ -1,3 +1,4 @@
+import { useSegments } from "../../api/segments";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { Check, RotateCcw, SlidersHorizontal, X } from "lucide-react";
@@ -14,13 +15,11 @@ import { track } from "../../api/events";
 import type { Instrument, LiveStatus, Style } from "../../engine/types";
 import { isTrade } from "../../engine/types";
 import { issuedAtMs, useNow, useStatuses, useTick } from "../../engine/live";
-import { segmentPace } from "../../engine/sessions";
 import { trackingStore, toggleIn, useProfile, useStore, watchlistStore } from "../../engine/profile";
 import { closeness, verdict, type Tone } from "../../engine/readiness";
 import { CallAlertBell, useCallAlert } from "../../components/callAlerts";
 import { CheckStrip, HowItDecides, VerdictTag } from "../../components/Readiness";
 import { day, Futures } from "../../components/Futures";
-import { OppsStrip } from "../../components/opps";
 import { SetupCard } from "../../components/SetupCard";
 import { fmtMoney, fmtPrice, fmtR, fmtSignedPct, arrow, upDown } from "../../engine/format";
 
@@ -48,7 +47,7 @@ export function Signals() {
   const [styles, setStyles] = useState<Style[]>([]);
   const [seg, setSeg] = useState<Seg>("all");
   const pricesOnly = seg === "commodity" || seg === "currency";
-  const more = useApi(seg === "all" || seg === "stocks" ? null : "market:segments", marketApi.segments, { refreshMs: 5_000, pace: segmentPace });
+  const more = useSegments(seg !== "all" && seg !== "stocks");
   const [dir, setDir] = useState<DirF>("all");
   const [status, setStatus] = useState<StatusF>("all");
   const [sort, setSort] = useState<Sort>("confidence");
@@ -115,20 +114,13 @@ export function Signals() {
 
   const toggleStyle = (s: Style) => setStyles((l) => (l.includes(s) ? l.filter((x) => x !== s) : [...l, s]));
   const live_ = instruments.filter((i) => ["active", "pending", "t1_hit"].includes(statuses[i.symbol])).length;
-
   const closest = [...instruments].filter((i) => statuses[i.symbol] === "sit_out").sort((a, b) => closeness(b.signal) - closeness(a.signal))[0];
 
   if (data.phase !== "ready") {
     return (
       <div className="feed">
         <div className="feed__main">
-          <header className="phead">
-            <div>
-              <p className="eyebrow phead__eyebrow">
-                Signals
-              </p>
-            </div>
-          </header>
+          <h1 className="sr-only">Signals</h1>
           <LiveUnavailable />
         </div>
       </div>
@@ -138,30 +130,8 @@ export function Signals() {
   return (
     <div className="feed">
       <div className="feed__main">
-        <header className="phead">
-          <div>
-            <p className="eyebrow phead__eyebrow">
-              Signals
-            </p>
-            <h1 className="phead__title serif">
-              {live_ === 0 ? (
-                <>
-                  No open calls. <em>Here's where everything stands.</em>
-                </>
-              ) : (
-                <>
-                  {live_} open {live_ === 1 ? "call" : "calls"}, <em>{instruments.filter((i) => statuses[i.symbol] === "sit_out").length} being watched</em>
-                </>
-              )}
-            </h1>
-          </div>
-          <p className="phead__note">
-            Every call has an entry, a stop, two targets and the condition that cancels it. Calls are informational, not investment advice.
-          </p>
-        </header>
-
+        <h1 className="sr-only">Signals</h1>
         <SetupCard onSetup={openSetup} symbol={closest?.symbol ?? "NIFTY"} />
-        <OppsStrip />
         <WatchStrip />
 
         <button

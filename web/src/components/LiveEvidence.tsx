@@ -1,6 +1,7 @@
 // Live (engine v0) evidence per layer. Every number on this screen comes from the market API;
 // when a source has nothing for an instrument we show the API's own reason — never a generated value.
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { chainFlows, usePushed, watchChain } from "../api/live";
 import type { Instrument, LayerId } from "../engine/types";
 import { isTrade } from "../engine/types";
 import { marketApi, type ContextRes, type DepthRes, type DerivativesRes, type FundamentalsRes } from "../api/market";
@@ -98,7 +99,10 @@ function FlowLive({ inst }: { inst: Instrument }) {
 /* ---------------- derivatives ---------------- */
 function DerivLive({ inst }: { inst: Instrument }) {
   const indexDerivatives = inst.symbol === "NIFTY" || inst.symbol === "BANKNIFTY";
-  const q = useApi<DerivativesRes>(`mkt:deriv:${inst.symbol}`, () => marketApi.derivatives(inst.symbol), { refreshMs: indexDerivatives ? 5_000 : 60_000, staleMs: 5_000 });
+  const api = useApi<DerivativesRes>(`mkt:deriv:${inst.symbol}`, () => marketApi.derivatives(inst.symbol), { refreshMs: indexDerivatives ? 5_000 : 60_000, staleMs: 5_000, pushed: () => chainFlows(inst.symbol) });
+  useEffect(() => (indexDerivatives ? watchChain(inst.symbol) : undefined), [indexDerivatives, inst.symbol]);
+  const sent = usePushed().chain(inst.symbol);
+  const q = { ...api, data: sent && (!api.data?.available || Date.parse(sent.at) > Date.parse(api.data.asOf ?? "")) ? sent.view : api.data };
   const t = useTick(inst.symbol);
   if (q.error && !q.data) return <Failed err={q.error} retry={() => void q.reload()} />;
   if (!q.data) return <Loading what="derivatives" />;

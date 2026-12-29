@@ -4,6 +4,8 @@
 export interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
+  /** Open visitor connections (hub.ts). Optional: without it pages simply ask for prices. */
+  HUB?: DurableObjectNamespace<import("./hub").PriceHub>;
 
   // vars (wrangler.jsonc)
   APP_ENV: string; // "production" | "development"

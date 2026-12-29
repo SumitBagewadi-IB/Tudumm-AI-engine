@@ -15,7 +15,8 @@
     "directory": "deploy/.stage/public",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": true
+    // The site's own code, styles and fonts skip the Worker: they are then free and don't count as requests.
+    "run_worker_first": ["/*", "!/assets/*"]
   },
   "d1_databases": [
     {
@@ -25,6 +26,9 @@
       "migrations_dir": "worker/migrations"
     }
   ],
+  // One open connection per visitor, for live prices (worker/src/hub.ts)
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "PriceHub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PriceHub"] }],
   // Cloudflare Email Sending on tudumm.in (sending to customers needs the Workers Paid plan)
   "send_email": [{ "name": "EMAIL" }],
   "triggers": {

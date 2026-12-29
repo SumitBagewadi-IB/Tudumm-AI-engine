@@ -1,8 +1,11 @@
 // The nightly opportunity scan (worker/src/api/opps.ts).
 import { api } from "./client";
 import { useSession } from "./session";
+import { useMemo } from "react";
+import { pushOntoRows } from "../engine/livePush";
+import { nseSession } from "../engine/sessions";
+import { pricesFlow, usePushed } from "./live";
 import { useApi } from "./useApi";
-import { fmtDate } from "../engine/format";
 
 export interface OppRow {
   symbol: string;
@@ -50,15 +53,18 @@ export const EXTRAS: { id: keyof OppRow["extra"]; yes: string; no: string }[] = 
   { id: "spike", yes: "No sharp move today", no: "Moved 5% or more today" },
 ];
 
-/** What the prices on a nightly list are, in words. */
-export function pricesNote(p: ListPrices, listDate: string): string {
-  if (p.state === "live") return "Prices are live";
-  if (p.state === "updating") return "Prices are updating";
-  return `Prices are from the close on ${fmtDate(p.asOf ?? listDate)}`;
+/** Keyed by user and plan, so an upgrade shows the full list straight away. */
+export function useOpps() {
+  const s = useSession();
+  const q = useApi<OppsRes>(s.status === "unknown" ? null : `me:opps:${s.me?.user.id ?? "guest"}:${s.me?.plan.id ?? "free"}`, () => api<OppsRes>("/api/v1/opportunities"), { refreshMs: 10_000, pushed: pricesFlow });
+  const { p } = usePushed();
+  const data = useMemo(() => {
+    const d = q.data;
+    if (!d?.available || !p || !newer(p.at, d.prices)) return d;
+    return { ...d, rows: pushOntoRows(d.rows, p), prices: { state: "live" as const, asOf: p.at } };
+  }, [q.data, p]);
+  return { ...q, data };
 }
 
-/** Keyed by user and plan, so an upgrade shows the full list straight away. */
-export function useOpps(refreshMs = 10_000) {
-  const s = useSession();
-  return useApi<OppsRes>(s.status === "unknown" ? null : `me:opps:${s.me?.user.id ?? "guest"}:${s.me?.plan.id ?? "free"}`, () => api<OppsRes>("/api/v1/opportunities"), { refreshMs });
-}
+/** Pushed prices replace a list's own only in market hours, and only when they were made later. */
+export const newer = (at: string, own: ListPrices) => nseSession().state === "open" && (own.state !== "live" || !own.asOf || Date.parse(at) > Date.parse(own.asOf));
