@@ -39,6 +39,7 @@ export const EVENT_NAMES = new Set([
   "extension_download",
   "analysts_view",
   "chart_tool",
+  "search_open",
 ]);
 
 const MAX_BATCH = 25;

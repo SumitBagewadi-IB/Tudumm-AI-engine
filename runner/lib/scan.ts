@@ -1,5 +1,5 @@
 // The opportunity scan itself: pure, no network. Every number on day i uses prices up to day i only.
-import type { AiSnapshot, AiTier, OppFut, OppRecord, OppRow, OppSnapshot } from "../../worker/src/market/opps.ts";
+import type { AiSnapshot, AiTier, OppFut, OppRecord, OppRow, OppSnapshot, SharesSnapshot } from "../../worker/src/market/opps.ts";
 import { AI_TIERS, COST, HOLD, STOP_ATR } from "../../worker/src/market/opps.ts";
 import { adjustSplits, roundTo } from "../../worker/src/engine/util.ts";
 
@@ -122,7 +122,7 @@ const TIER: Record<AiTier, (x: Cand) => boolean> = {
 
 const avg = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
 
-export function scanMarket(days: MarketDay[], fo: Map<string, OppFut>, contracts: number, foDate: string | null): { opps: OppSnapshot; ai: AiSnapshot } {
+export function scanMarket(days: MarketDay[], fo: Map<string, OppFut>, contracts: number, foDate: string | null): { opps: OppSnapshot; ai: AiSnapshot; shares: SharesSnapshot } {
   const N = days.length;
   const i = N - 1;
   if (N < WARM + HOLD + 30) throw new Error(`opportunity scan: only ${N} trading days of prices, ${WARM + HOLD + 30} needed`);
@@ -191,5 +191,14 @@ export function scanMarket(days: MarketDay[], fo: Map<string, OppFut>, contracts
     date: today.date, scanned: stocks.size, breadthPct: pct(breadth, 0), contracts, foDate, record: record("elite"), rows,
     funnel: { liquid: liquid.length, uptrend: up.length, momentum: strong.length, nearHigh: strong.filter((x) => x.offHigh < 0.1).length, listed: rows.length },
   };
-  return { opps, ai };
+  // for search: every company share that traded today, most traded first
+  const trend = new Map(liquid.map((x) => [x.s.symbol, x.uptrend ? 1 : 0] as [string, 1 | 0]));
+  const shares: SharesSnapshot = {
+    date: today.date,
+    rows: today.rows
+      .filter((r) => stocks.has(r[0]) && r[4] > 0)
+      .sort((a, b) => b[7] - a[7])
+      .map((r) => [r[0], info.get(r[0])?.name ?? r[0], r[4], r[5] > 0 ? pct(r[4] / r[5] - 1, 2) : 0, trend.get(r[0]) ?? null]),
+  };
+  return { opps, ai, shares };
 }

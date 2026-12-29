@@ -95,9 +95,9 @@ export function AppShell() {
           <Link to="/" className="top__mark" aria-label="Tudumm home">
             <LogoMark size={24} />
           </Link>
-          <button type="button" className="top__search" onClick={() => setCmdOpen(true)} aria-label="Search instruments">
+          <button type="button" className="top__search" onClick={() => setCmdOpen(true)} aria-label="Search the market">
             <Search size={15} aria-hidden="true" />
-            <span className="top__search-text">Search symbols, names, aliases…</span>
+            <span className="top__search-text">Search shares, indices, commodities…</span>
             <kbd className="kbd">{isMac ? "⌘K" : "Ctrl K"}</kbd>
           </button>
           <div className="top__clocks" aria-label="Market session">

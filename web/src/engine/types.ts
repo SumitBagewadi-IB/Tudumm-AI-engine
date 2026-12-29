@@ -64,6 +64,7 @@ export interface Instrument {
   name: string;
   exchange: string;
   assetClass: AssetClass;
+  sector?: string;
   decimals: number;
   price: number;
   prevClose: number;

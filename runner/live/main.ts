@@ -525,13 +525,18 @@ export async function main(argv: string[]): Promise<number> {
         const codes = new Map([...[...book.bySymbol].map(([s, x]): [number, string] => [x.code, s]), ...watch.stockCodes]);
         const ticks = await fp.marketFeed([...book.bySymbol.values(), ...watch.scrips]);
         const q = closingPrices(ticks, codes, now);
+        const fut = closingPrices(ticks, new Map([...watch.futureCodes].map(([code, x]) => [code, x.symbol])), now);
+        const f = Object.fromEntries([...watch.futureCodes.values()].flatMap(({ symbol, expiry }) => {
+          const x = fut[symbol];
+          return x ? [[symbol, { p: x.p, c: x.c, a: x.a, e: expiry }]] : [];
+        }));
         const n = Object.keys(q).length;
         if (n) {
           const iso = new Date(now).toISOString();
-          await send({ job: "live-india", snapshots: [{ key: LIVE_KEY, json: { at: iso, q } satisfies LiveSnapshot, asOf: iso, source: "5paisa" }] });
+          await send({ job: "live-india", snapshots: [{ key: LIVE_KEY, json: { at: iso, q, f } satisfies LiveSnapshot, asOf: iso, source: "5paisa" }] });
           // a few quiet stocks may never answer; most of them must
           if (n >= codes.size * 0.9) ist.lastPricesDay = p.ymd;
-          log("india", `closing prices sent for ${n} of ${codes.size} stocks`);
+          log("india", `closing prices sent for ${n} of ${codes.size} stocks and ${Object.keys(f).length} futures`);
         }
       } catch (e) {
         warn("india", `closing prices: ${e instanceof Error ? e.message : "failed"}`);

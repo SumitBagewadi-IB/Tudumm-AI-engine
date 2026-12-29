@@ -116,11 +116,14 @@ test("segments: marks stale or missing prices honestly and hides expired option 
     row("seg:commodity", { kind: "commodity", items: [{ symbol: "GOLD" }], asOf: "2026-12-28T10:40:00.000Z" }),
   ]] };
   const v = await segmentsView(db, now);
-  assert.deepEqual(v.fno.map((r) => [r.symbol, r.expired, r.freshness, r.future.price, r.pcr, r.restAsOf]), [
-    ["NIFTY", false, "realtime", 1325, 1.1, "2026-12-24T10:00:00.000Z"], // gaps filled from the last close, with its date
-    ["RELIANCE", false, "eod", 1325, 0.9, null],
-    ["TCS", true, "eod", 1325, 0.9, null],
+  assert.deepEqual(v.fno.map((r) => [r.symbol, r.expired, r.freshness, r.future?.price ?? null, r.pcr, r.restAsOf]), [
+    ["NIFTY", false, "realtime", null, 1.1, "2026-12-24T10:00:00.000Z"], // gaps filled from the last close, with its date
+    ["RELIANCE", false, "eod", null, 0.9, null], // four days old: the dated figures stay, the price doesn't
+    ["TCS", true, "eod", null, 0.9, null],
   ]);
+  const closing = { read: async () => [[...(await db.read())[0], row("live:prices", { at: "2026-12-28T10:05:00.000Z", q: {}, f: { RELIANCE: { p: 1300, c: 1, a: Date.parse("2026-12-28T09:59:00Z") / 1000, e: "2026-12-29" } } })]] };
+  const rel = (await segmentsView(closing, now)).fno.find((r) => r.symbol === "RELIANCE");
+  assert.deepEqual([rel.future.price, rel.restAsOf], [1300, chain.asOf], "today's closing price stands in until the evening files");
   assert.deepEqual([v.commodity.open, v.commodity.live, v.commodity.items.length], [true, false, 1]);
   assert.deepEqual([v.currency.open, v.currency.live, v.currency.items], [true, false, []]);
 });

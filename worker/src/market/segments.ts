@@ -4,7 +4,7 @@ import type { MarketDb } from "./store";
 import { parseJson, readSnapshotsStmt } from "./store";
 import type { ChainSnapshot } from "./snapshots";
 import { NSE_HOLIDAYS, nseSessionOpen } from "./instruments";
-import { isCurrent, LIVE_KEY, parseLive } from "./live";
+import { isCurrent, LIVE_KEY, parseLive, istDay, lastCloseDay } from "./live";
 
 export type SegmentKind = "commodity" | "currency";
 export interface SegmentItem {
@@ -38,7 +38,10 @@ export async function segmentsView(db: MarketDb, nowMs = Date.now()) {
   const [rows] = await db.read([readSnapshotsStmt([...fo.flatMap((i) => [`deriv:${i.symbol}`, `eod:${i.symbol}`]), "seg:commodity", "seg:currency", LIVE_KEY])]);
   const session = nseSessionOpen(nowMs);
   const row = parseLive((rows ?? []).find((r) => r.key === LIVE_KEY)?.json);
-  const live = isCurrent(row, nowMs) ? row : null;
+  const newest = lastCloseDay(nowMs);
+  // after the close the feed's closing row stands in until the evening files arrive
+  const closing = !session && row && istDay(Date.parse(row.at)) >= newest ? row : null;
+  const live = session && isCurrent(row, nowMs) ? row : null;
   const by = new Map((rows ?? []).map((r) => [String(r.key), { json: parseJson<unknown>(r.json, null), source: String(r.source) }]));
   const prices = (kind: SegmentKind) => {
     const s = by.get(`seg:${kind}`)?.json as SegmentSnapshot | null | undefined;
@@ -54,15 +57,16 @@ export async function segmentsView(db: MarketDb, nowMs = Date.now()) {
       const e = by.get(`eod:${i.symbol}`)?.json as EodFno | null | undefined;
       const last = e && e.expiry === c.expiry && e.asOf < c.asOf ? e : null;
       const pick = <T,>(live: T | null | undefined, old: T | null | undefined): T | null => live ?? old ?? null;
-      const cur = live?.f?.[i.symbol];
+      const behind = !session && istDay(Date.parse(c.asOf)) < newest;
+      const cur = (live ?? (behind ? closing : null))?.f?.[i.symbol];
       const oldChain = s?.source === "5paisa" && nowMs - Date.parse(c.asOf) > 60_000;
       const fut = cur
         ? { price: cur.p, expiry: cur.e }
-        : session && (oldChain || !c.futuresMarket)
-          ? null // in the session only a current price will do
+        : behind || (session && (oldChain || !c.futuresMarket))
+          ? null // only a price from the newest session will do
           : c.futuresMarket
         ? { price: c.futuresMarket.price, expiry: c.futuresMarket.expiry }
-        : (c.futures ?? last?.futures) ? { price: (c.futures ?? last!.futures)!.close, expiry: (c.futures ?? last!.futures)!.nearExpiry } : null;
+        : c.futures ? { price: c.futures.close, expiry: c.futures.nearExpiry } : null;
       const filled = !!last && ((!c.futuresMarket && !c.futures) || c.pcr === null || c.maxPain === null || c.ivAtm === null);
       return [{
         symbol: i.symbol, expiry: c.expiry, expired: Date.parse(`${c.expiry}T10:00:00Z`) < nowMs, future: fut,

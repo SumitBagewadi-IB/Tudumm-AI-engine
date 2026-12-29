@@ -156,6 +156,7 @@ export function normalizeUniverse(raw: unknown): LiveUniverse {
       name,
       exchange: str(i.exchange) ?? "",
       assetClass: i.assetClass === "index" ? "index" : "equity",
+      sector: str(i.sector) ?? undefined,
       decimals: Math.max(0, Math.min(8, Math.round(num(i.decimals) ?? 2))),
       price,
       prevClose: prev !== null && prev > 0 ? prev : price,
@@ -364,8 +365,13 @@ export interface SegmentsRes {
   currency: FuturePrices;
 }
 
+/** Every share in the nightly scan, most traded first: symbol, name, close, change that day in %, and the trend:
+ *  1 up, 0 not up, null not judged. */
+export interface SharesRes { date: string | null; rows: [string, string, number, number, 0 | 1 | null][] }
+
 export const marketApi = {
   segments: () => api<SegmentsRes>("/api/v1/market/segments"),
+  shares: () => api<SharesRes>("/api/v1/market/shares"),
   universe: (signal?: AbortSignal) => api<unknown>("/api/v1/market/universe", { signal }),
   health: () => api<MarketHealth>("/api/v1/market/health"),
   candles: (symbol: string, tf: string, limit = 300) => api<CandlesRes>(`/api/v1/market/candles?symbol=${enc(symbol)}&tf=${enc(tf)}&limit=${limit}`),

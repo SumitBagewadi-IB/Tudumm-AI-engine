@@ -7,6 +7,16 @@ import { LIVE_KEY, listPrices, parseLive } from "./live";
 
 export const OPPS_KEY = "opps:stocks";
 export const AI_KEY = "ai:analysts";
+/** Every share in the scan, for search. */
+export const SHARES_KEY = "search:shares";
+/** Symbol, company name, close, change that day in %, and the trend: 1 up, 0 not up, null not judged (thinly traded or
+ *  too new). Whether a share made a paid list is deliberately left out. */
+export type ShareRow = [symbol: string, name: string, close: number, changePct: number, up: 1 | 0 | null];
+export interface SharesSnapshot { date: string; rows: ShareRow[] }
+export async function sharesView(db: MarketDb): Promise<{ date: string | null; rows: ShareRow[] }> {
+  const [rows] = await db.read([readSnapshotsStmt([SHARES_KEY])]);
+  return parseJson<SharesSnapshot | null>(rows?.[0]?.json, null) ?? { date: null, rows: [] };
+}
 /** How the rule is measured: bought at the next open, sold after HOLD sessions or at the stop, less COST. */
 export const HOLD = 10;
 export const STOP_ATR = 3;

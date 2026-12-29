@@ -1,5 +1,5 @@
 // Commodity and currency futures, shown on Segments and, when picked there, on Signals.
-import type { FuturePrices } from "../api/market";
+import type { FnoRow, FuturePrices } from "../api/market";
 import { fmtNum, fmtSignedPct, arrow, upDown, UPDATING } from "../engine/format";
 import { fmtAsOf } from "./badges";
 import { ShareButton } from "./share";
@@ -12,6 +12,8 @@ export function heatBg(chg: number): string {
   return chg >= 0 ? `rgba(61, 214, 140, ${0.06 + a * 0.42})` : `rgba(255, 92, 77, ${0.06 + a * 0.42})`;
 }
 export const day = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" });
+/** When an instrument's futures and options figures are from. */
+export const fnoAsOf = (r: FnoRow) => (r.freshness !== "realtime" ? `${day(r.asOf.slice(0, 10))} close` : r.restAsOf ? `${fmtAsOf(r.asOf)}, rest ${day(r.restAsOf.slice(0, 10))} close` : fmtAsOf(r.asOf));
 export const val = (n: number | null, d: number, unit = "") => (n === null ? "—" : `${fmtNum(n, d)}${unit}`);
 
 /** Commodity and currency futures: prices only, no calls and no detail page. */

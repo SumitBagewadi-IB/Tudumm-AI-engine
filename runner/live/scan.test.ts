@@ -35,6 +35,15 @@ test("scan: lists the climbing shares only, with a stop below the price", () => 
   assert.ok(s.funnel.liquid >= s.funnel.uptrend && s.funnel.uptrend >= s.funnel.momentum && s.funnel.nearHigh >= s.funnel.listed);
 });
 
+test("scan: search gets every company share, without giving away the paid lists", () => {
+  const { shares, opps } = scanBoth(market(300), new Map(), 0, null);
+  assert.equal(shares.rows.length, 519);
+  assert.equal(shares.date, opps.date);
+  const up = shares.rows.filter((r) => r[4] === 1);
+  assert.equal(up.length, opps.funnel.uptrend);
+  assert.ok(shares.rows.every((r) => r.length === 5 && r[2] > 0));
+});
+
 test("scan: a decision never uses later prices", () => {
   const all = market(300, (s, t, c) => (t > 280 && s < 20 ? c * 0.9 : c));
   const early = scanMarket(all.slice(0, 281), new Map(), 0, null);
