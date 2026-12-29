@@ -17,7 +17,9 @@ import { useDataset } from "../../engine/universe";
 import { useData } from "../../components/DataProvider";
 import { EngineTag, FreshnessBadge, LiveUnavailable, NAState, SourceLine } from "../../components/badges";
 import { closeness, verdict } from "../../engine/readiness";
-import { VerdictTag, WhatItNeeds } from "../../components/Readiness";
+import { mood } from "../../engine/mood";
+import { MoodRing, MoodTag } from "../../components/Mood";
+import { WhatItNeeds } from "../../components/Readiness";
 import { AlertsPanel } from "../../components/AlertsPanel";
 import { ChartPanel } from "../../components/ChartPanel";
 import { ShareButton } from "../../components/share";
@@ -76,7 +78,7 @@ function InstrumentView({ inst }: { inst: Inst }) {
   return (
     <div className="inst">
       <nav className="crumbs mono" aria-label="Breadcrumb">
-        <Link to="/app">Signals</Link>
+        <Link to="/app">Momentum</Link>
         <ChevronRight size={12} aria-hidden="true" />
         <Link to="/app/segments">Segments</Link>
         <ChevronRight size={12} aria-hidden="true" />
@@ -213,6 +215,7 @@ function SignalPanel({ inst, s }: { inst: Inst; s: TradeSignal }) {
       </div>
       <TradeMap inst={inst} signal={s} status={status} big />
       <LevelsRow inst={inst} s={s} />
+      <SignalReading s={s} />
       <ConfluenceMeter layers={s.layers} showScores />
       {s.invalidation && (
         <p className="sc__inv">
@@ -221,6 +224,19 @@ function SignalPanel({ inst, s }: { inst: Inst; s: TradeSignal }) {
       )}
       <PositionSizer inst={inst} s={s} />
     </section>
+  );
+}
+
+function SignalReading({ s }: { s: TradeSignal }) {
+  const m = mood(s);
+  return m.side === null ? null : (
+    <div className="sc__read">
+      <MoodRing m={m} size={60} />
+      <div>
+        <b className={`mcard__side is-${m.side}`}>{m.label}</b>
+        <p>{m.why}</p>
+      </div>
+    </div>
   );
 }
 
@@ -419,7 +435,7 @@ function RelatedRow({ inst }: { inst: Inst }) {
         <LivePrice inst={inst} className="rrow__px" />
         <span className="rrow__sig">
           {status === "sit_out" || !isTrade(s) ? (
-            <VerdictTag s={s} />
+            <MoodTag s={s} />
           ) : (
             <>
               <DirectionPill direction={s.direction} size="sm" />

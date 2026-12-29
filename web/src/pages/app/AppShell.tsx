@@ -16,7 +16,7 @@ import { useTick } from "../../engine/live";
 import { fmtPrice, fmtSignedPct, arrow, upDown } from "../../engine/format";
 
 const NAV: { to: string; label: string; short?: string; icon: typeof Activity; end: boolean }[] = [
-  { to: "/app", label: "Signals", icon: Activity, end: true },
+  { to: "/app", label: "Momentum", icon: Activity, end: true },
   { to: "/app/opportunities", label: "Opportunities", short: "Scan", icon: Radar, end: false },
   { to: "/app/analysts", label: "Analysts", icon: UsersRound, end: false },
   { to: "/app/trade", label: "Trade room", short: "Trade", icon: ArrowLeftRight, end: false },
@@ -125,7 +125,7 @@ export function AppShell() {
         </main>
 
         <footer className="app-foot">
-          <p className="disclaimer disclaimer--key">Tudumm is in beta. Signals are probabilistic and not investment advice. Trading involves risk of loss.</p>
+          <p className="disclaimer disclaimer--key">Tudumm is in beta. It shows data and analysis, not investment advice. Trading involves risk of loss.</p>
           <Disclaimer />
           <nav className="app-foot__links" aria-label="Legal and help">
             <Link to="/app/plans">Plans</Link>

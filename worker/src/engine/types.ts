@@ -130,6 +130,8 @@ export interface EngineView {
   decision: "trade" | "sit_out";
   sitOutReason: SitOutReason | null;
   direction: Direction | null; // only set for trades
+  /** The direction the checks were scored toward; set even when there is no candidate. */
+  lean?: Direction | null;
   candidate: Direction | null; // what the trend/momentum pointed to (even when sitting out)
   regime: Regime;
   style: Style;

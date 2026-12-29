@@ -36,7 +36,7 @@ export function Toaster() {
 }
 
 /* ---------- disclaimer ---------- */
-export const DISCLAIMER = "Tudumm is in beta. Signals are probabilistic and not investment advice. Trading involves risk of loss.";
+export const DISCLAIMER = "Tudumm is in beta. It shows data and analysis, not investment advice. Trading involves risk of loss.";
 
 /* ---------- session clock ---------- */
 export function SessionDot({ state }: { state: string }) {

@@ -33,7 +33,7 @@ const DOCS: Record<LegalDoc, { title: string; short: string; path: string; lede:
   },
 };
 
-const DISCLAIMER = "Tudumm is in beta. Signals are probabilistic and not investment advice. Trading involves risk of loss.";
+const DISCLAIMER = "Tudumm is in beta. It shows data and analysis, not investment advice. Trading involves risk of loss.";
 
 function fmtEffective(v: string): string {
   const d = new Date(`${v}T00:00:00Z`);

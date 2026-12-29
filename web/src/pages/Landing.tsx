@@ -1,9 +1,9 @@
-import { verdict } from "../engine/readiness";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, Copy, Menu, Puzzle, ShieldCheck, X } from "lucide-react";
 import { LogoMark, Wordmark } from "../components/Logo";
 import { SignalCard } from "../components/SignalCard";
+import { MoodIcon, MoodTag } from "../components/Mood";
 import { DirectionPill } from "../components/signal";
 import { EquityCurve } from "../components/charts";
 import { SessionChip, Toaster, toast } from "../components/ui";
@@ -32,7 +32,7 @@ import { LAYER_QUESTION, layerTone } from "../engine/evidence";
  * ledger and real candles. There is no demo or simulated data; when the API can't answer, the
  * sections say so instead of showing made-up numbers.
  */
-const BETA_DISCLAIMER = "Tudumm is in beta. Signals are probabilistic and not investment advice. Trading involves risk of loss.";
+const BETA_DISCLAIMER = "Tudumm is in beta. It shows data and analysis, not investment advice. Trading involves risk of loss.";
 /** Fewer closed calls than this are too few to judge. */
 const JUDGE_MIN = 30;
 
@@ -218,17 +218,21 @@ function Hero() {
       <div className="hero__in">
         <div className="hero__copy">
           <p className="eyebrow hero__eyebrow">
-            <span className="hero__dot" aria-hidden="true" /> AI market intelligence · India
+            <span className="hero__dot" aria-hidden="true" /> Market data, read for you · India
           </p>
+          <div className="hero__faces" aria-hidden="true">
+            <MoodIcon side="bull" size={44} />
+            <MoodIcon side="neutral" size={44} />
+            <MoodIcon side="bear" size={44} />
+          </div>
           <h1 className="hero__title serif">
-            Indian markets.
+            Bull or bear?
             <br />
-            <em>One verdict.</em>
-            <span className="hero__title-2">Every call on the record.</span>
+            <em>See what the data says.</em>
           </h1>
           <p className="hero__sub">
-            Tudumm reads price, order flow, options, fundamentals and sentiment together, then tells you what to do, where you’d be
-            wrong, and how much to risk.
+            Tudumm checks the trend, volume, futures and options, company value and the wider market, then shows you one clear reading with the
+            reasons. You decide.
           </p>
           <div className="hero__ctas">
             <Link to="/app" className="btn btn--primary btn--lg">
@@ -343,10 +347,10 @@ function FiveLayers() {
         <header className="lsec__head">
           <p className="eyebrow">01 · The engine</p>
           <h2 className="lsec__title serif">
-            Five layers. <em>One verdict.</em>
+            Five checks. <em>One clear reading.</em>
           </h2>
           <p className="lsec__lede">
-            Most tools show you one layer and leave the rest to you. Tudumm reads all five at once and only speaks when they line up.
+            Most tools show you one piece of data and leave the rest to you. Tudumm reads five together and shows which way each one points.
             {rel ? ` Shown live on ${rel.name}.` : ""}
           </p>
         </header>
@@ -373,7 +377,7 @@ function FiveLayers() {
               })}
             </ol>
             <div className="verdict-row">
-              <span className="eyebrow">Verdict</span>
+              <span className="eyebrow">Reading</span>
               <span className="mono verdict-row__sym">{rel.symbol}</span>
               {isTrade(rel.signal) ? (
                 <>
@@ -381,7 +385,7 @@ function FiveLayers() {
                   <span className="mono verdict-row__conf">{Math.round(rel.signal.confidence * 100)}%</span>
                 </>
               ) : (
-                <span className="mono verdict-row__conf">{verdict(rel.signal)?.label ?? "No call yet"}</span>
+                <MoodTag s={rel.signal} />
               )}
               <span className="t2 verdict-row__why serif">{rel.signal.thesis}</span>
               <Link to={`/app/i/${rel.symbol}`} className="btn verdict-row__cta">
@@ -756,7 +760,7 @@ function ExtensionSection() {
           <div>
             <p className="eyebrow">07 · Chrome extension</p>
             <h2 className="lsec__title serif">
-              The verdict, <em>on the chart you already use.</em>
+              The reading, <em>on the chart you already use.</em>
             </h2>
           </div>
           <p className="lsec__lede">
@@ -962,7 +966,7 @@ function LandingFooter() {
         <nav className="lfoot__nav" aria-label="Footer">
           <div>
             <p className="eyebrow">Terminal</p>
-            <Link to="/app">Signals</Link>
+            <Link to="/app">Momentum</Link>
             <Link to="/app/segments">Segments</Link>
             <Link to="/app/proof">Proof & ledger</Link>
             <Link to="/app/profile">Profile</Link>

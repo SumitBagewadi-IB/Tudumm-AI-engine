@@ -9,7 +9,7 @@ test("scores toward a short read as bear, and toward a long as bull", () => {
   const bear = mood(sig({ sitOutReason: "needs_analyst", candidate: "SHORT", layers: L(89, 50, 18, null, -25) }));
   assert.equal(bear.side, "bear");
   assert.ok(bear.score < 0);
-  assert.equal(bear.why, "Trend, volume and F&O point down, but market points up.");
+  assert.equal(bear.why, "Trend, volume and F&O point down, but the market points up.");
   const bull = mood(sig({ sitOutReason: "needs_analyst", candidate: "LONG", layers: L(100, 48, 60, null, 25) }));
   assert.equal(bull.label, "Strong bull");
   const call = mood(sig({ status: "active", direction: "SHORT", layers: L(92, 29, 25, null, -35) }));

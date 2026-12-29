@@ -8,8 +8,8 @@ export interface PageText {
 }
 const NOTE = "Not investment advice.";
 export const PAGES: Record<string, PageText> = {
-  "/": { title: "Tudumm: Indian stock market calls with a public record", description: `NSE stocks, indices, futures and options, commodities and currency on one screen. Every call has an entry, a stop and targets, and its result stays public. ${NOTE}`, image: "home" },
-  "/app": { title: "Open calls on NSE stocks and indices · Tudumm", description: `Calls from named analysts, each with an entry, a stop, two targets and the reasons behind it. See which are open now. ${NOTE}`, image: "signals" },
+  "/": { title: "Tudumm: bull or bear? See what the market data says", description: `One clear reading for NSE stocks and indices from trend, volume, futures and options, value and the wider market, with the reasons. ${NOTE}`, image: "home" },
+  "/app": { title: "Momentum: which NSE stocks read bull or bear today · Tudumm", description: `Bull, neutral or bear for NSE stocks and indices, from five checks on live and end-of-day data, plus calls from named analysts. ${NOTE}`, image: "momentum" },
   "/app/opportunities": { title: "Stocks from the nightly NSE scan · Tudumm", description: `Every NSE share, tested after each close. A list to research, not calls to buy. ${NOTE}`, image: "opportunities" },
   "/app/analysts": { title: "AI Analysts and research analysts · Tudumm", description: `Three AI Analysts list the NSE shares that pass their tests each evening. People publish the calls. Every record is public. ${NOTE}`, image: "analysts" },
   "/app/segments": { title: "NSE stocks: live prices and trends · Tudumm", description: `Latest prices and trends on one page. ${NOTE}`, image: "segments" },

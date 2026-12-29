@@ -87,7 +87,7 @@ export default function TradeRoom() {
             >
               {tab === "following" && d.open.length > 0
                 ? "Choose Follow on any open call."
-                : "Tudumm waits for a clear setup, so quiet spells are normal. On Signals, tap the bell next to an instrument to be told when it gets a call."}
+                : "Tudumm waits for a clear setup, so quiet spells are normal. On Momentum, tap the bell next to an instrument to be told when it gets a call."}
             </EmptyState>
           ) : (
             <div className="room__grid">

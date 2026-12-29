@@ -61,7 +61,7 @@ const INTENTS: [string, Intent][] = (
   [
     ["top gainers|biggest gainers|gainers|gainer|rising|going up|up today|top movers up", GAIN],
     ["top losers|biggest losers|losers|loser|falling|going down|down today", LOSE],
-    ["uptrend|up trend|trending up|bullish|strong", UP],
+    ["uptrend|up trend|trending up|bullish|bulls|bull|strong", UP],
     ["downtrend|down trend|trending down|bearish|weak", DOWN],
     ["sideways|range|rangebound|flat", FLAT],
     ["open calls|open call|calls|signals|signal", { say: "Open calls", test: (e) => !!e.call, group: "call" }],

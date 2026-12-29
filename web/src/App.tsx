@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AppShell } from "./pages/app/AppShell";
-import { Signals } from "./pages/app/Signals";
+import { Momentum } from "./pages/app/Momentum";
 import { NotFound } from "./pages/NotFound";
 import { DataProvider } from "./components/DataProvider";
 import { SignInSheet } from "./components/SignInSheet";
@@ -69,7 +69,7 @@ export function App() {
             </DataProvider>
           }
         >
-          <Route index element={<Signals />} />
+          <Route index element={<Momentum />} />
           <Route path="i/:symbol" element={<Instrument />} />
           <Route path="opportunities" element={<Opportunities />} />
           <Route path="analysts" element={<Analysts />} />

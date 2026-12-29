@@ -77,6 +77,7 @@ function normSignal(symbol: string, rawSig: unknown, inst: Raw, now: number): Si
     layerNotes,
     layerDetail: normNotes(s?.layerDetail),
     sitOutReason: str(s?.sitOutReason),
+    lean: s?.lean === "LONG" || s?.lean === "SHORT" ? (s.lean as "LONG" | "SHORT") : null,
     candidate: s?.candidate === "LONG" || s?.candidate === "SHORT" ? (s.candidate as "LONG" | "SHORT") : null,
     lastClosed:
       s?.lastClosed && typeof s.lastClosed === "object"

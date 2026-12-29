@@ -45,7 +45,7 @@ export function scoredToward(s: Signal): Direction | null {
 
 const list = (n: string[]) => (n.length < 2 ? n.join("") : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`);
 /** "F&O and value" mid-sentence; the first word gets its capital back at the start of one. */
-const names = (c: MoodCheck[]) => list(c.map((x) => (x.id === "derivatives" ? "F&O" : x.name.toLowerCase())));
+const names = (c: MoodCheck[]) => list(c.map((x) => (x.id === "derivatives" ? "F&O" : x.id === "context" ? "the market" : x.name.toLowerCase())));
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 const point = (c: MoodCheck[]) => (c.length === 1 ? "points" : "point");
 
