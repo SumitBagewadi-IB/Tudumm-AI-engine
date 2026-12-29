@@ -133,11 +133,7 @@ export function AppShell() {
             <LegalLinks />
           </nav>
           <p className="disclaimer">
-            Charts by{" "}
-            <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer" className="u-link">
-              TradingView Lightweight Charts™
-            </a>
-            . Probability, not promise.
+            Probability, not promise.
           </p>
         </footer>
       </div>

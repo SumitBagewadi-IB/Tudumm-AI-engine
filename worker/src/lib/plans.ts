@@ -25,7 +25,7 @@ export const PLANS: Plan[] = [
     id: "pro",
     name: "Intermediate",
     priceInrPaise: 19900,
-    features: ["Everything in Basic", "AI Analyst Intermediate: rising stocks that lead the market", "Intermediate chart tools: Supertrend, RSI, MACD, Bollinger Bands and more", "Follow a call and be told when it fills, hits a target or closes", "Analyst notes on open calls", "New-call alerts for your whole watchlist", "Your own results from the calls you followed", "100 alerts"],
+    features: ["Everything in Basic", "AI Analyst Intermediate: rising stocks that lead the market", "Intermediate chart tools: Supertrend, RSI, MACD, Bollinger Bands and more", "Rewind any chart and watch what followed", "Follow a call and be told when it fills, hits a target or closes", "Analyst notes on open calls", "New-call alerts for your whole watchlist", "Your own results from the calls you followed", "100 alerts"],
     limits: { alerts: 100 },
   },
   {

@@ -93,6 +93,7 @@
 /* chart panel */
 .chart-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   overflow: hidden;
 }
@@ -140,7 +141,28 @@
   height: calc(440px + var(--strips, 0) * 84px);
   width: 100%;
   min-width: 0;
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
+.chart:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.chart-wrap { position: relative; min-width: 0; }
+.chart-wrap__now { position: absolute; right: 84px; bottom: 34px; }
+.chart-panel.is-full .chart-wrap { flex: 1 0 60vh; display: flex; }
+.cwhy { min-height: 25px; padding: 0 12px 5px; font-size: 13.5px; line-height: 1.45; }
+.chart-panel__scroll { display: contents; }
+.cdraw { display: inline-flex; gap: 2px; }
+.cdraw [aria-pressed="true"] { background: var(--brand); color: #0a0b0d; }
+.cask, .crew { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 4px 12px 8px; padding: 9px 12px; border: 1px solid rgba(245, 184, 65, 0.45); border-radius: var(--radius-sm); background: var(--bg-raise); font-size: 14px; }
+.cask > span { flex: 1 1 200px; }
+.crew input[type="range"] { flex: 1 1 140px; min-width: 0; accent-color: var(--brand); }
+.crew__date { display: inline-flex; align-items: center; gap: 6px; min-width: 118px; font-weight: 500; }
+.crew__say { flex: 1 1 240px; }
+.crew__score { font-size: 13px; }
+.crew__bull { color: var(--long); }
+.crew__bear { color: var(--short); }
 .chart-panel__foot {
   padding: 8px 12px 10px;
   font-size: 11px;
@@ -1164,4 +1186,14 @@
   .cread__ret { font-size: 12px; gap: 4px; }
   .cread dt { font-size: 11.5px; }
   .cread__facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .chart-panel__bar { gap: 6px; }
+  .chart-panel__scroll { display: flex; align-items: center; gap: 8px; width: calc(100% + 24px); margin: 0 -12px; padding: 2px 12px; overflow-x: auto; scrollbar-width: none; }
+  .chart-panel__scroll::-webkit-scrollbar { display: none; }
+  .chart-panel__scroll > * { flex: none; }
+  .chart-panel__acts { width: 100%; justify-content: space-between; }
+  /* room for the longest line, so reading a bar never moves the chart */
+  .ohlc { min-height: 48px; align-content: start; }
+  .cwhy { min-height: 45px; }
 }

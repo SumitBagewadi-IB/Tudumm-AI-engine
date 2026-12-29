@@ -5,7 +5,7 @@ export type PlanId = "free" | "pro" | "elite";
 export const PLAN_RANK: Record<PlanId, number> = { free: 0, pro: 1, elite: 2 };
 
 export type ToolId =
-  | "ema" | "sma200" | "volavg" | "year" | "prevday" | "calls" | "vwap"
+  | "ribbon" | "ema" | "sma200" | "volavg" | "year" | "prevday" | "calls" | "vwap"
   | "supertrend" | "bollinger" | "donchian" | "levels" | "pivots" | "fib" | "patterns" | "gaps" | "crosses" | "rsi" | "macd" | "stoch" | "adx" | "obv"
   | "profile" | "ichimoku" | "avwap" | "oi" | "move" | "strength" | "drawdown" | "squeeze" | "weekly";
 
@@ -20,6 +20,7 @@ export interface Tool {
 }
 
 export const TOOLS: Tool[] = [
+  { id: "ribbon", plan: "free", name: "Trend ribbon", help: "Bull, neutral or bear at every bar, from the price and its averages." },
   { id: "ema", plan: "free", name: "20 and 50 averages", help: "The short and medium trend." },
   { id: "sma200", plan: "free", name: "200 average", help: "The long trend. Many investors only buy above it." },
   { id: "vwap", plan: "free", name: "Session VWAP", help: "The average price paid today, by volume.", only: "intraday" },
@@ -52,7 +53,7 @@ export const TOOLS: Tool[] = [
   { id: "weekly", plan: "elite", name: "Weekly Supertrend", help: "The bigger, weekly trend drawn over daily bars.", only: "daily" },
 ];
 export const TOOL = Object.fromEntries(TOOLS.map((t) => [t.id, t])) as Record<ToolId, Tool>;
-export const DEFAULT_TOOLS: ToolId[] = ["ema", "vwap", "volavg", "calls"];
+export const DEFAULT_TOOLS: ToolId[] = ["ribbon", "ema", "vwap", "volavg", "calls"];
 
 export const canUse = (plan: PlanId, t: Tool): boolean => PLAN_RANK[plan] >= PLAN_RANK[t.plan];
 export const fits = (t: Tool, intraday: boolean): boolean => !t.only || (t.only === "intraday") === intraday;
@@ -277,7 +278,7 @@ export function draw(tool: ToolId, bars: C[], x: Extra): Drawing {
     case "weekly":
       if (x.tfSec === 86_400) d.lines.push({ kind: "line", color: COL.green, width: 2, dashed: true, points: weeklyTrend(bars) });
       break;
-    default: // ema, vwap and profile follow the live price, so LiveChart draws them itself
+    default: // ribbon, ema, vwap and profile are worked out in chart/model.ts
   }
   return d;
 }

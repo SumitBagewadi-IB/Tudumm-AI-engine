@@ -6,6 +6,7 @@ const { createDemoCandles, createDemoDepth, createDemoInstrument, createDemoProf
 const demoCss = await readFile(new URL("../src/styles/demo.css", import.meta.url), "utf8");
 const demoPage = await readFile(new URL("../src/pages/DemoChart.tsx", import.meta.url), "utf8");
 const liveChart = await readFile(new URL("../src/components/LiveChart.tsx", import.meta.url), "utf8");
+const engine = await readFile(new URL("../src/chart/engine.ts", import.meta.url), "utf8");
 
 test("demo preview candles are deterministic, valid, and confined to one sample session", () => {
   const bars = createDemoCandles();
@@ -63,13 +64,12 @@ test("demo ticket and safety disclosures remain readable without fading disabled
   assert.match(demoCss, /\.demo-warning\s*\{[^}]*font-size:\s*12px/);
 });
 
-test("chart renderer resizes from its container and window resize events", () => {
-  assert.match(liveChart, /autoSize:\s*false/);
-  assert.match(liveChart, /new ResizeObserver\(resizeChart\)/);
-  assert.match(liveChart, /c\.resize\(clientWidth,\s*clientHeight,\s*true\)/);
-  assert.match(liveChart, /window\.addEventListener\("resize",\s*resizeChart\)/);
-  assert.match(liveChart, /resizeObserver\.disconnect\(\)/);
-  assert.match(liveChart, /window\.removeEventListener\("resize",\s*resizeChart\)/);
+test("the chart follows its container's size and cleans up after itself", () => {
+  assert.match(liveChart, /new ChartEngine\(host\.current/);
+  assert.match(liveChart, /e\.destroy\(\)/);
+  assert.match(engine, /new ResizeObserver\(\(\) => this\.resize\(\)\)/);
+  assert.match(engine, /this\.ro\.disconnect\(\)/);
+  assert.match(engine, /cancelAnimationFrame\(this\.raf\)/);
 });
 
 test("depth and profile labels use readable size and contrast", () => {

@@ -1,7 +1,7 @@
 // The price chart with everything around it: style, range, tools by plan, the bar under the pointer,
 // and a read-out in plain words.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, ChartCandlestick, Check, Expand, Lock, Shrink, SlidersHorizontal } from "lucide-react";
+import { Camera, ChartCandlestick, Check, ChevronsRight, Expand, Lock, Shrink, SlidersHorizontal } from "lucide-react";
 import { marketApi, type Bar, type CandlesRes, type DerivativesRes, type LedgerEntryV2 } from "../api/market";
 import { track } from "../api/events";
 import { useSession } from "../api/session";
@@ -11,11 +11,14 @@ import { canUse, changeOver, DEFAULT_TOOLS, facts, fits, TOOL, TOOLS, type PastC
 import { fmtCompact, fmtPrice, fmtSignedPct } from "../engine/format";
 import { intradayStats } from "../engine/intraday";
 import { useTick } from "../engine/live";
+import { nseSession } from "../engine/sessions";
 import type { Instrument, LiveStatus } from "../engine/types";
 import { isTrade } from "../engine/types";
 import { getInstrument, instruments } from "../engine/universe";
 import { fmtAsOf, NAState } from "./badges";
-import { LiveChart, TF_SECONDS, type ChartHandle, type ChartStyle, type Range } from "./LiveChart";
+import { explainBar } from "../chart/model";
+import { AlertAsk, DrawBar, drawTip, GuessBar, GuessIcon, RewindBar, RewindIcon, useCanAlert, useChartAlerts, useShapes } from "./chartExtras";
+import { LiveChart, TF_SECONDS, withPrice, type ChartHandle, type ChartStyle, type DrawTool, type Range } from "./LiveChart";
 import { fmtInr, openUpgrade } from "./plans";
 import { usePlans } from "../api/config";
 import { toast } from "./ui";
@@ -76,6 +79,7 @@ function useSetup(): [Setup, (p: Partial<Setup>) => void] {
 
 const cleanBars = (d: CandlesRes | undefined): Bar[] => d?.bars ?? NO_BARS;
 const NO_BARS: Bar[] = [];
+const NO_ALERTS: never[] = [];
 
 function pastCalls(all: LedgerEntryV2[] | undefined, symbol: string): PastCall[] {
   const mine = (all ?? []).filter((e) => e.symbol === symbol);
@@ -101,6 +105,16 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
   const box = useRef<HTMLElement>(null);
   const pic = useRef<ChartHandle | null>(null);
   const full = useFullscreen(box);
+  const [mode, setMode] = useState<"now" | "rewind" | "guess">("now");
+  const [cutT, setCutT] = useState<number | null>(null);
+  const [tool, setTool] = useState<DrawTool>("none");
+  const [picked, setPicked] = useState<string | null>(null);
+  const [alertAt, setAsk] = useState<number | null>(null);
+  const [edge, setEdge] = useState(true);
+  const art = useShapes(inst.symbol);
+  const alerts = useChartAlerts(inst.symbol);
+  const canAlert = useCanAlert();
+  const leave = () => (setMode("now"), setCutT(null));
 
   const intraday = tf === "15m";
   const load = (sym: string, t: string) => () => marketApi.candles(sym, t, 400);
@@ -108,7 +122,10 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
   const daily = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:1D`, load(inst.symbol, "1D"), { refreshMs: 60_000, staleMs: 5_000, pushed: pricesFlow, pushedMs: 300_000 });
   const tick = useTick(inst.symbol);
   const d = q.data as (CandlesRes & { note?: string | null }) | undefined;
-  const bars = cleanBars(d);
+  const all = cleanBars(d);
+  const cut = mode === "now" || cutT === null ? -1 : all.findIndex((b) => b.t === cutT);
+  const past = cut >= 0;
+  const bars = useMemo(() => (past ? all.slice(0, cut + 1) : all), [all, cut, past]);
   const effTf = d?.tf ?? tf;
 
   const on = useMemo(() => setup.tools.filter((id) => canUse(plan, TOOL[id]) && fits(TOOL[id], intraday)), [setup.tools, plan, intraday]);
@@ -122,8 +139,16 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
   const oi = useApi<DerivativesRes>(on.includes("oi") || on.includes("move") ? `mkt:deriv:${inst.symbol}` : null, () => marketApi.derivatives(inst.symbol), { refreshMs: 30_000, staleMs: 10_000 });
   const ledger = useApi<LedgerEntryV2[]>(on.includes("calls") ? "mkt:ledger:all" : null, () => marketApi.ledgerAll(), { staleMs: 300_000 });
   const extra = useMemo(
-    () => ({ bench: bench.data ? { symbol: against, bars: cleanBars(bench.data) } : null, oi: oi.data?.available ? oi.data : null, calls: pastCalls(ledger.data, inst.symbol) }),
-    [bench.data, against, oi.data, ledger.data, inst.symbol],
+    () => {
+      // rewound, the chart knows only what was known then
+      const till = past ? (cutT as number) : Infinity;
+      return {
+        bench: bench.data ? { symbol: against, bars: cleanBars(bench.data).filter((b) => b.t <= till) } : null,
+        oi: !past && oi.data?.available ? oi.data : null,
+        calls: pastCalls(ledger.data, inst.symbol).filter((c) => Date.parse(c.issuedAt) / 1000 <= till).map((c) => (c.closedAt && Date.parse(c.closedAt) / 1000 > till ? { ...c, closedAt: null, r: null } : c)),
+      };
+    },
+    [bench.data, against, oi.data, ledger.data, inst.symbol, past, cutT],
   );
 
   const toggle = (t: Tool) => {
@@ -139,19 +164,39 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
   const pickLook = (x: (typeof STYLES)[number]) => (canUse(plan, x as unknown as Tool) ? change({ look: x.id }) : ask(x.plan, `${x.name} candles come with ${PLAN_NAME[x.plan]}`, x.id));
 
   // the newest bar follows the live price between refreshes
-  const newest = bars[bars.length - 1];
-  const px = tick.price;
-  const latest = newest && realtime && px > 0 && (tick.at ?? 0) / 1000 >= newest.t && (tick.at ?? 0) / 1000 < newest.t + (TF_SECONDS[effTf] ?? 86400) ? { ...newest, h: Math.max(newest.h, px), l: Math.min(newest.l, px), c: px } : newest;
-  const shown = bar ?? latest ?? null;
-  const prev = shown ? bars[bars.findIndex((b) => b.t === shown.t) - 1] : undefined;
+  const sec = TF_SECONDS[effTf] ?? 86400;
+  const tickable = realtime && effTf === tf && !past;
+  const liveBars = useMemo(() => (tickable ? withPrice(bars, tick.price, Math.floor((tick.at ?? 0) / 1000), sec) : bars), [bars, tickable, tick.price, tick.at, sec]);
+  const shown = bar ?? liveBars[liveBars.length - 1] ?? null;
+  const at = shown ? liveBars.findIndex((b) => b.t === shown.t) : -1;
+  const prev = liveBars[at - 1];
+  // the newest bar is unfinished while its time is still running
+  const forming = !past && !!shown && at === liveBars.length - 1 && Date.now() / 1000 < shown.t + sec && nseSession().state === "open";
+  const why = useMemo(() => explainBar(liveBars, at, tf === "1D" ? "days" : tf === "1W" ? "weeks" : "bars", forming), [liveBars, at, tf, forming]);
+  const startRewind = () => {
+    if (!canUse(plan, { plan: "pro" } as Tool)) return ask("pro", "Rewind comes with Intermediate", "rewind");
+    if (all.length < 40) return toast("There isn't enough history here to rewind yet");
+    track("chart_tool", { tool: "rewind", symbol: inst.symbol });
+    setBar(null);
+    setCutT(all[Math.max(30, all.length - 41)]!.t);
+    setMode("rewind");
+  };
+  const startGuess = () => {
+    setBar(null);
+    setTf("1D");
+    setRange(null);
+    setCutT(null);
+    setMode("guess");
+  };
   const money = (v: number) => fmtPrice(inst, v, { currency: false });
 
   return (
     <section className={`panel chart-panel o-1 ${full.on ? "is-full" : ""}`} aria-label="Price chart" ref={box}>
       <div className="chart-panel__bar">
+        <div className="chart-panel__scroll">
         <div className="seg" role="group" aria-label="Bar length">
           {tfs.map((x) => (
-            <button key={x} type="button" aria-pressed={tf === x} onClick={() => (setTf(x), setRange(null), setBar(null))}>
+            <button key={x} type="button" aria-pressed={tf === x} onClick={() => (setTf(x), setRange(null), setBar(null), leave())}>
               {TF_NAME[x]}
             </button>
           ))}
@@ -168,7 +213,15 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
         <button type="button" className="fchip" aria-expanded={open} aria-controls="chart-tools" onClick={() => setOpen((o) => !o)}>
           <SlidersHorizontal size={14} aria-hidden="true" /> Chart tools <span className="count">{on.length}</span>
         </button>
+        <button type="button" className="fchip" aria-pressed={mode === "rewind"} title="Go back to any day and watch what followed" onClick={() => (mode === "rewind" ? leave() : startRewind())}>
+          <RewindIcon locked={!canUse(plan, { plan: "pro" } as Tool)} /> Rewind
+        </button>
+        <button type="button" className="fchip" aria-pressed={mode === "guess"} title="Guess what a past chart did next" onClick={() => (mode === "guess" ? leave() : startGuess())}>
+          <GuessIcon /> Test yourself
+        </button>
+        </div>
         <span className="chart-panel__acts">
+          <DrawBar tool={tool} set={setTool} picked={picked} remove={() => picked && art.remove(picked)} count={art.shapes.length} clear={art.clear} />
           <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label="Save the chart as a picture" title="Save as a picture" onClick={() => savePicture(pic.current, inst, TF_NAME[effTf] ?? effTf)}>
             <Camera size={15} />
           </button>
@@ -224,7 +277,11 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
           {shown.v > 0 && <span className="t2">Vol {fmtCompact(shown.v)}</span>}
         </p>
       )}
-      <Legend on={on} s={s} status={status} />
+      {shown && <p className={`cwhy ${tool === "none" ? "" : "t2"}`}>{drawTip(tool) ?? why}</p>}
+      {mode === "rewind" && past && <RewindBar bars={all} at={cut} set={(i) => setCutT(all[i]!.t)} close={leave} time={intraday} />}
+      {mode === "guess" && effTf === "1D" && all.length > 0 && <GuessBar key={inst.symbol} bars={all} symbol={inst.symbol} set={(i) => (setBar(null), setCutT(all[i]!.t))} close={leave} />}
+      {alertAt !== null && !past && <AlertAsk inst={inst} price={alertAt} now={tick.price} close={() => setAsk(null)} />}
+      <Legend on={on} s={s} status={past ? "sit_out" : status} />
 
       {q.error && !d ? (
         <div className="chart chart--na">
@@ -243,39 +300,47 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
           <NAState title="No prices to draw yet" reason={d.note ?? "They appear after the feed's next update."} />
         </div>
       ) : (
-        <LiveChart
-          inst={inst}
-          bars={bars}
-          tfSec={TF_SECONDS[effTf] ?? 86400}
-          tickable={realtime && effTf === tf}
-          showEma={on.includes("ema")}
-          showVwap={on.includes("vwap")}
-          showProfile={on.includes("profile")}
-          status={status}
-          tools={on}
-          extra={extra}
-          look={look}
-          range={range}
-          log={setup.log}
-          onHover={setBar}
-          handle={pic}
-        />
+        <div className="chart-wrap">
+          <LiveChart
+            inst={inst}
+            bars={bars}
+            tfSec={sec}
+            tickable={tickable}
+            status={status}
+            plain={past}
+            tools={on}
+            extra={extra}
+            look={look}
+            range={range}
+            log={setup.log}
+            shapes={art.shapes}
+            alerts={past ? NO_ALERTS : alerts}
+            draw={tool}
+            onHover={setBar}
+            onAxis={canAlert && !past ? setAsk : undefined}
+            onShape={(x) => (art.add(x), x.kind === "line" && setTool("none"))}
+            onPick={setPicked}
+            onDelete={art.remove}
+            onEdge={setEdge}
+            handle={pic}
+          />
+          {!edge && (
+            <button type="button" className="chart-wrap__now btn btn--sm" onClick={() => pic.current?.latest()}>
+              Latest <ChevronsRight size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
       )}
-      {intraday && bars.length > 0 && <Today bars={bars} money={money} />}
-      <Readout inst={inst} daily={cleanBars(daily.data)} bench={benchDaily.data ? { symbol: against, bars: cleanBars(benchDaily.data) } : null} plan={plan} ask={ask} />
+      {!past && intraday && bars.length > 0 && <Today bars={bars} money={money} />}
+      {!past && <Readout inst={inst} daily={cleanBars(daily.data)} bench={benchDaily.data ? { symbol: against, bars: cleanBars(benchDaily.data) } : null} plan={plan} ask={ask} />}
       <p className="chart-panel__foot">
         {d && bars.length > 0 && (
           <>
-            {bars.length} {(TF_NAME[effTf] ?? effTf).toLowerCase()} bars{intraday && d.asOf ? `, latest from ${fmtAsOf(d.asOf, { date: true })}` : ""}
-            {realtime && effTf === tf ? "; the last one follows the live price" : ""}. {look === "heikin" ? "Heikin-Ashi bars are averages, not traded prices. " : ""}
+            {TF_NAME[effTf] ?? effTf} chart, {bars.length} {bars.length === 1 ? "bar" : "bars"}{intraday && d.asOf ? `, latest from ${fmtAsOf(d.asOf, { date: true })}` : ""}
+            {tickable ? "; the last one follows the live price" : ""}.{past ? " Later prices are hidden." : canAlert ? " Tap a price on the right to set an alert." : ""} {look === "heikin" ? "Heikin-Ashi bars are averages, not traded prices. " : ""}
             {d.note ? `${d.note} ` : ""}
           </>
         )}
-        Chart by{" "}
-        <a className="u-link" href="https://www.tradingview.com/" target="_blank" rel="noreferrer">
-          TradingView Lightweight Charts™
-        </a>
-        .
       </p>
     </section>
   );
