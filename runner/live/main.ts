@@ -6,7 +6,7 @@
 // confirms them in /admin/broker.
 import { cacheGet } from "../lib/net.ts";
 import { LIVE_KEY, type LiveSnapshot } from "../../worker/src/market/live.ts";
-import { listScrips, nearFutures, WATCH_FILE, WatchBook } from "./watch.ts";
+import { closingPrices, listScrips, nearFutures, WATCH_FILE, WatchBook } from "./watch.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -164,6 +164,8 @@ export async function main(argv: string[]): Promise<number> {
     restFails: 0, // consecutive REST fallbacks that returned nothing
     evalDay: "",
     closeDay: "",
+    lastPricesDay: "", // day whose closing prices went out for every followed stock
+    nextLastPricesAt: 0,
     finalDay: "", // day whose final bar came from an after-close history load
     refusals: 0,
     nextLoginAt: 0,
@@ -513,6 +515,26 @@ export async function main(argv: string[]): Promise<number> {
         log("india", "session closed: final daily bars pushed");
       } catch (e) {
         warn("india", e instanceof Error ? e.message : "close push failed");
+      }
+    }
+    // Once the session is over, the nightly lists show today's closing prices until the evening scan replaces
+    // them. Asked for directly, so it also works when this process started after the close.
+    if (weekday && p.min >= 15 * 60 + 32 && p.min < 21 * 60 && ist.lastPricesDay !== p.ymd && now >= ist.nextLastPricesAt && book.bySymbol.size) {
+      ist.nextLastPricesAt = now + 60_000;
+      try {
+        const codes = new Map([...[...book.bySymbol].map(([s, x]): [number, string] => [x.code, s]), ...watch.stockCodes]);
+        const ticks = await fp.marketFeed([...book.bySymbol.values(), ...watch.scrips]);
+        const q = closingPrices(ticks, codes, now);
+        const n = Object.keys(q).length;
+        if (n) {
+          const iso = new Date(now).toISOString();
+          await send({ job: "live-india", snapshots: [{ key: LIVE_KEY, json: { at: iso, q } satisfies LiveSnapshot, asOf: iso, source: "5paisa" }] });
+          // a few quiet stocks may never answer; most of them must
+          if (n >= codes.size * 0.9) ist.lastPricesDay = p.ymd;
+          log("india", `closing prices sent for ${n} of ${codes.size} stocks`);
+        }
+      } catch (e) {
+        warn("india", `closing prices: ${e instanceof Error ? e.message : "failed"}`);
       }
     }
     // After startFeed, so history never delays live prices. A failure here must not end the process:

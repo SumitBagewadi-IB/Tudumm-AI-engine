@@ -99,11 +99,14 @@ export const CORE = new Set(["NIFTY", "BANKNIFTY", "RELIANCE", "HDFCBANK", "TCS"
 
 export const BY_SYMBOL = new Map(INSTRUMENTS.map((i) => [i.symbol, i]));
 
-/** NSE cash session, Mon–Fri 09:15–15:30 IST. Exchange holidays aren't modelled (no ticks arrive then). */
+/** Weekdays NSE doesn't trade, from its circular NSE/CMTR/78111. Add each new year's list when NSE publishes it
+ *  (late December), here and in web/src/engine/sessions.ts. */
+export const NSE_HOLIDAYS = new Set(["2027-01-26", "2027-03-10", "2027-03-22", "2027-03-26", "2027-04-14", "2027-04-15", "2027-04-19", "2027-05-17", "2027-06-16", "2027-10-29"]);
+/** NSE cash session, Mon–Fri 09:15–15:30 IST, except holidays. */
 export function nseSessionOpen(nowMs: number): boolean {
   const ist = new Date(nowMs + 330 * 60000);
   const dow = ist.getUTCDay();
-  if (dow === 0 || dow === 6) return false;
+  if (dow === 0 || dow === 6 || NSE_HOLIDAYS.has(ist.toISOString().slice(0, 10))) return false;
   const m = ist.getUTCHours() * 60 + ist.getUTCMinutes();
   return m >= 9 * 60 + 15 && m < 15 * 60 + 30;
 }

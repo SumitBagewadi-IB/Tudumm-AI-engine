@@ -126,7 +126,9 @@ export function segmentSnapshots(contracts: SegmentContract[], ticks: FpTick[], 
       const price = pos(t?.LastRate);
       const at = t ? parseNetDate(t.TickDt) : null;
       if (!t || price === null || at === null || at > nowMs + 60_000) continue;
-      const prevClose = pos(t.PClose);
+      // a contract that rarely trades can carry a meaningless previous close; currencies don't move 5% in a day
+      const pc = pos(t.PClose);
+      const prevClose = pc !== null && kind === "currency" && Math.abs(price / pc - 1) > 0.05 ? null : pc;
       items.push({
         symbol: c.symbol, name: c.name, unit: c.unit, decimals: c.decimals, expiry: c.expiry, price, prevClose,
         changePct: prevClose ? roundTo(((price - prevClose) / prevClose) * 100, 3) : null,

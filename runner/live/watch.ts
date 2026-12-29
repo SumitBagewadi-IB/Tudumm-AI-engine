@@ -25,6 +25,20 @@ export function listScrips(rows: ScripRow[], symbols: string[], skip: ReadonlySe
   return out;
 }
 
+/** Today's last price of each stock, asked for once the market has shut. A price from another day is left out. */
+export function closingPrices(ticks: FpTick[], codes: Map<number, string>, nowMs: number): Record<string, LivePrice> {
+  const q: Record<string, LivePrice> = {};
+  for (const t of ticks) {
+    const sym = codes.get(Number(t.Token));
+    const p = Number(t.LastRate);
+    const at = parseNetDate(t.TickDt);
+    if (!sym || !(p > 0) || at === null || at > nowMs + 60_000 || istYmd(at) !== istYmd(nowMs)) continue;
+    const pc = Number(t.PClose);
+    q[sym] = { p, c: pc > 0 ? roundTo((p / pc - 1) * 100, 3) : null, a: Math.floor(Math.min(at, nowMs) / 1000), ...(pc > 0 ? { pc } : {}) };
+  }
+  return q;
+}
+
 /** Nearest unexpired future per F&O instrument. NIFTY and BANKNIFTY come from the options feed instead. */
 export function nearFutures(rows: ScripRow[], nowMs: number): Map<string, { scrip: FpScrip; expiry: string }> {
   const today = istYmd(nowMs);
@@ -56,6 +70,11 @@ export class WatchBook {
     this.scrips = [...stocks.values(), ...[...futures.values()].map((x) => x.scrip)];
     for (const code of this.seen.keys()) if (!this.stocks.has(code) && !this.futures.has(code)) this.seen.delete(code);
     return this.scrips;
+  }
+
+  /** The followed stocks (not futures) by feed code. */
+  get stockCodes(): Map<number, string> {
+    return this.stocks;
   }
 
   apply(ticks: FpTick[], nowMs: number): void {
