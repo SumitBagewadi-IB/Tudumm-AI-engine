@@ -3,7 +3,7 @@
 import { useEffect, useImperativeHandle, useRef, type RefObject } from "react";
 import type { Bar } from "../api/market";
 import { ChartEngine, type Tool as DrawTool } from "../chart/engine";
-import { buildModel, type LevelLine, type Look } from "../chart/model";
+import { buildModel, withPrice, type LevelLine, type Look } from "../chart/model";
 import type { Shape } from "../chart/scale";
 import type { Extra, ToolId } from "../engine/chartTools";
 import { activeLive } from "../engine/live";
@@ -32,15 +32,6 @@ function callLevels(inst: Instrument, status: LiveStatus): LevelLine[] {
   const at = (price: number, color: string, title: string, style: LevelLine["style"] = "dash"): LevelLine => ({ price, color, title, style, pane: 0 });
   const hit = status === "t1_hit";
   return [at(s.stop, SHORT, hit ? "First stop" : "Stop", hit ? "dot" : "dash"), ...(hit ? [at(entryMid(s), BRAND, "Stop, now at entry", "solid")] : []), at(s.target1, LONG, "Target 1"), at(s.target2, LONG, "Target 2")];
-}
-
-/** The newest bar with a live price in it. A price from after the bar's end opens the next one. */
-export function withPrice(bars: Bar[], price: number, atSec: number, tfSec: number): Bar[] {
-  const last = bars[bars.length - 1];
-  if (!last || !(price > 0) || atSec < last.t) return bars;
-  if (atSec < last.t + tfSec) return [...bars.slice(0, -1), { ...last, h: Math.max(last.h, price), l: Math.min(last.l, price), c: price }];
-  const t = last.t + Math.floor((atSec - last.t) / tfSec) * tfSec;
-  return [...bars, { t, o: price, h: price, l: price, c: price, v: 0 }];
 }
 
 export function LiveChart({
@@ -124,7 +115,7 @@ export function LiveChart({
         callLevels: [...levels, ...alerts.map((price): LevelLine => ({ price, color: "#EEEAE0", title: "Alert", pane: 0, style: "dot" }))],
         band: open ? { lo: s.entryLow, hi: s.entryHigh } : null,
         must: open ? [s.stop, s.target2, s.entryLow, s.entryHigh] : [],
-        last: live && arr.length ? arr[arr.length - 1]!.c : null,
+        last: live && arr.length ? (tick?.price ?? arr[arr.length - 1]!.c) : null,
       });
       host.current?.style.setProperty("--strips", String(m.strips.length));
       engine.current?.set(m, `${inst.symbol}:${tfSec}:${step}`);
