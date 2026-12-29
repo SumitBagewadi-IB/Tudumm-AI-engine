@@ -1,7 +1,7 @@
 // One row with every current price, sent by the live runner every few seconds. A single write then keeps
 // every tracked instrument, and every stock on the nightly lists, seconds old instead of a minute or a day.
 import type { Candle } from "../engine/types";
-import { nseSessionOpen } from "./instruments";
+import { NSE_HOLIDAYS, nseSessionOpen } from "./instruments";
 import type { MarketDb } from "./store";
 import { parseJson, readSnapshotsStmt } from "./store";
 
@@ -36,19 +36,30 @@ export async function readLive(db: MarketDb): Promise<LiveSnapshot | null> {
 /** The runner wrote this row moments ago, so its prices are today's current ones. */
 export const isCurrent = (l: LiveSnapshot | null, nowMs: number): l is LiveSnapshot => !!l && nowMs - Date.parse(l.at) <= LIVE_MAX_SEC * 1000;
 
+/** The day whose close is the newest one there is: today once the market has shut, else the trading day before. */
+export function lastCloseDay(nowMs: number): string {
+  const d = new Date(nowMs + 330 * 60000);
+  const shut = () => d.getUTCDay() === 0 || d.getUTCDay() === 6 || NSE_HOLIDAYS.has(d.toISOString().slice(0, 10));
+  if (shut() || d.getUTCHours() * 60 + d.getUTCMinutes() < 15 * 60 + 30) do d.setUTCDate(d.getUTCDate() - 1);
+  while (shut());
+  return d.toISOString().slice(0, 10);
+}
+
 /** What a list made after an earlier close should show now: the current price, today's last one once the
- *  market has shut, or nothing at all (null) when the session is open and no current price is known. */
+ *  market has shut, or nothing at all (null) while no price from the newest session is known. */
 export function listPrices(live: LiveSnapshot | null, listDate: string, nowMs: number) {
   const open = nseSessionOpen(nowMs);
-  const newer = !!live && istDay(Date.parse(live.at)) > listDate;
-  const use = open ? isCurrent(live, nowMs) : newer;
+  const newest = lastCloseDay(nowMs);
+  // once the market has shut, the list's own closes are right only if no session has ended since it was made
+  const own = !open && listDate >= newest;
+  const use = !own && !!live && (open ? isCurrent(live, nowMs) : istDay(Date.parse(live.at)) >= newest);
   return {
-    state: (open ? (use ? "live" : "updating") : "close") as "live" | "updating" | "close",
+    state: (open ? (use ? "live" : "updating") : own || use ? "close" : "updating") as "live" | "updating" | "close",
     asOf: use && live ? live.at : null,
     price: <T extends { symbol: string; price: number; changePct: number }>(r: T): { price: number | null; changePct: number | null } => {
+      if (own) return { price: r.price, changePct: r.changePct };
       const q = use ? live?.q[r.symbol] : undefined;
-      if (q) return { price: q.p, changePct: q.c };
-      return open ? { price: null, changePct: null } : { price: r.price, changePct: r.changePct };
+      return q ? { price: q.p, changePct: q.c } : { price: null, changePct: null };
     },
   };
 }

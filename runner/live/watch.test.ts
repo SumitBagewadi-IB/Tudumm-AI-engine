@@ -24,6 +24,25 @@ test("in market hours a list shows the current price or none, never an old close
 test("after the close: today's last price until the new list arrives, then the list's own", () => {
   assert.equal(L.listPrices(live(SHUT - 5_400_000), "2026-12-28", SHUT).price(row).price, 110);
   assert.equal(L.listPrices(live(SHUT - 5_400_000), "2026-12-29", SHUT).price(row).price, 100);
+  // no price from today at all: nothing, not yesterday's close
+  for (const l of [null, live(SHUT - 86_400_000)]) {
+    assert.equal(L.listPrices(l, "2026-12-28", SHUT).state, "updating");
+    assert.equal(L.listPrices(l, "2026-12-28", SHUT).price(row).price, null);
+  }
+  assert.equal(L.listPrices(live(SHUT - 5_400_000), "2026-12-28", SHUT).price({ ...row, symbol: "XYZ" }).price, null);
+  // before the next open, on a weekend and on a holiday the newest close stays right
+  const at = (s: string) => Date.parse(s);
+  assert.equal(L.listPrices(null, "2026-12-29", at("2026-12-30T03:00:00Z")).price(row).price, 100);
+  assert.equal(L.listPrices(null, "2027-01-01", at("2027-01-03T06:00:00Z")).price(row).price, 100);
+  assert.equal(L.listPrices(null, "2027-01-25", at("2027-01-26T06:00:00Z")).price(row).price, 100);
+  assert.equal(L.lastCloseDay(at("2027-04-16T03:00:00Z")), "2027-04-13");
+});
+
+test("closing prices come from today's trades only", () => {
+  const tick = (Token: number, LastRate: number, ms: number) => ({ Token, LastRate, PClose: 100, TickDt: `/Date(${ms})/` }) as never;
+  const q = W.closingPrices([tick(1, 110, SHUT - 5_400_000), tick(2, 50, SHUT - 86_400_000), tick(3, 9, SHUT)], new Map([[1, "ABC"], [2, "OLD"]]), SHUT);
+  assert.deepEqual(Object.keys(q), ["ABC"]);
+  assert.equal(q.ABC?.c, 10);
 });
 
 test("today's bar follows the live row and other days stay as stored", () => {

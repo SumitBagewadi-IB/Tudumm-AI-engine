@@ -3,7 +3,7 @@ import { INSTRUMENTS } from "./instruments";
 import type { MarketDb } from "./store";
 import { parseJson, readSnapshotsStmt } from "./store";
 import type { ChainSnapshot } from "./snapshots";
-import { nseSessionOpen } from "./instruments";
+import { NSE_HOLIDAYS, nseSessionOpen } from "./instruments";
 import { isCurrent, LIVE_KEY, parseLive } from "./live";
 
 export type SegmentKind = "commodity" | "currency";
@@ -27,7 +27,7 @@ const ny = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", time
 export function segmentSessionOpen(kind: SegmentKind, nowMs: number, graceMin = 0): boolean {
   const ist = new Date(nowMs + 330 * 60000);
   const dow = ist.getUTCDay();
-  if (dow === 0 || dow === 6) return false;
+  if (dow === 0 || dow === 6 || (kind === "currency" && NSE_HOLIDAYS.has(ist.toISOString().slice(0, 10)))) return false;
   const m = ist.getUTCHours() * 60 + ist.getUTCMinutes();
   const close = kind === "currency" ? 17 * 60 : ny.format(nowMs).includes("EST") ? 23 * 60 + 55 : 23 * 60 + 30;
   return m >= 9 * 60 && m < close + graceMin;
