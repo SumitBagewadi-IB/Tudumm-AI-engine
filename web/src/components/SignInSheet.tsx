@@ -279,7 +279,7 @@ function Sheet({ reason }: { reason: string | null }) {
             <p className="sheet__fine">
               By continuing you agree to the <a href="/terms" target="_blank" rel="noreferrer" className="u-link">Terms</a>, the{" "}
               <a href="/risk" target="_blank" rel="noreferrer" className="u-link">Risk disclosure</a> and the{" "}
-              <a href="/privacy" target="_blank" rel="noreferrer" className="u-link">Privacy notice</a>. Signals are probabilistic and not investment advice.
+              <a href="/privacy" target="_blank" rel="noreferrer" className="u-link">Privacy notice</a>. Tudumm shows data and analysis, not investment advice.
             </p>
           </>
         ) : (

@@ -7,7 +7,7 @@ import { ArrowRight, Clock, CornerDownLeft, Search, X } from "lucide-react";
 import { instruments, useDataset } from "../engine/universe";
 import { isTrade } from "../engine/types";
 import { useAllTicks, useNow, useStatuses } from "../engine/live";
-import { verdict } from "../engine/readiness";
+import { mood } from "../engine/mood";
 import { lastCloseDay, nseSession } from "../engine/sessions";
 import { buildIndex, search, type Entry, type Lean } from "../engine/search";
 import { arrow, fmtDate, fmtNum, fmtPrice, fmtSignedPct, upDown, UPDATING } from "../engine/format";
@@ -19,7 +19,7 @@ import { fnoAsOf } from "./Futures";
 import { track } from "../api/events";
 
 const PAGES: [string, string][] = [
-  ["Signals", "/app"], ["Opportunities", "/app/opportunities"], ["Analysts", "/app/analysts"], ["Trade room", "/app/trade"], ["Invest room", "/app/invest"], ["Segments", "/app/segments"],
+  ["Momentum", "/app"], ["Portfolio", "/app/portfolio"], ["Opportunities", "/app/opportunities"], ["Analysts", "/app/analysts"], ["Trade room", "/app/trade"], ["Invest room", "/app/invest"], ["Segments", "/app/segments"],
   ["Proof", "/app/proof"], ["Plans", "/app/plans"], ["Profile", "/app/profile"], ["Account", "/app/account"], ["Support", "/app/support"],
 ];
 const TRY: [string, string][] = [
@@ -68,13 +68,13 @@ function useEntries() {
     instruments.forEach((i, n) => {
       const price = ticks[i.symbol]?.price ?? i.price;
       const pct = ((price - i.prevClose) / i.prevClose) * 100;
-      const v = verdict(i.signal);
+      const m = mood(i.signal);
       const trade = isTrade(i.signal) && statuses[i.symbol] !== "sit_out" ? i.signal : null;
-      const lean: Lean | null = trade ? (trade.direction === "LONG" ? "up" : "down") : v?.tone === "up" || v?.tone === "down" || v?.tone === "flat" ? v.tone : null;
+      const lean: Lean | null = trade ? (trade.direction === "LONG" ? "up" : "down") : m.side === null ? null : m.side === "bull" ? "up" : m.side === "bear" ? "down" : "flat";
       const o = listed.get(i.symbol);
       out.set(i.symbol, {
         ...base, key: i.symbol, kind: i.assetClass === "index" ? "index" : "stock", symbol: i.symbol, name: i.name, aliases: i.aliases, sector: i.sector ?? null, to: `/app/i/${i.symbol}`,
-        pct: Number.isFinite(pct) ? pct : null, price: Number.isFinite(price) ? fmtPrice(i, price) : null, lean, leanLabel: v?.label ?? null,
+        pct: Number.isFinite(pct) ? pct : null, price: Number.isFinite(price) ? fmtPrice(i, price) : null, lean, leanLabel: m.side ? m.label : null,
         call: trade ? { direction: trade.direction, confidence: trade.confidence } : null,
         listed: !!o, isNew: o?.days === 1, fno: true, buildUp: fno.get(i.symbol)?.buildUp ?? null, weight: 10_000 - n,
       });

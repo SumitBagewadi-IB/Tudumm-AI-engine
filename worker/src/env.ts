@@ -43,6 +43,13 @@ export interface Env {
   RELAY_TOKEN?: string; // Bearer for /api/internal/relay/* (>= 32 chars, e.g. `openssl rand -hex 32`)
   /** Dedicated AES-GCM key material for broker credentials (>= 32 chars). Preferred over KITE_API_SECRET. */
   BROKER_VAULT_KEY?: string;
+  /** "Connect your broker" (worker/src/broker/connect.ts): apps the broker has approved for many users. Not the owner's own KITE_* app. */
+  CONNECT_KITE_KEY?: string;
+  CONNECT_KITE_SECRET?: string;
+  CONNECT_FYERS_ID?: string;
+  CONNECT_FYERS_SECRET?: string;
+  CONNECT_DHAN_ID?: string;
+  CONNECT_DHAN_SECRET?: string;
   /** Tests only: honoured ONLY when APP_ENV=development and it is http://127.0.0.1:<port>. */
   KITE_API_BASE?: string;
   /** ntfy.sh topic for the owner's phone alerts (feed down/recovered, daily Kite login reminder). A long random name. */

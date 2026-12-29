@@ -36,6 +36,7 @@ function baseView(input: EngineInput): EngineView {
     sitOutReason: null,
     direction: null,
     candidate: null,
+    lean: null,
     regime: "range",
     style: input.style,
     timeframe: input.tf,
@@ -103,6 +104,7 @@ export function evaluate(input: EngineInput): EngineView {
   const lean: 1 | -1 = trend !== 0 ? trend : close >= e50 ? 1 : -1;
   const candidate: Direction | null = trend === 0 || mom === -trend ? null : trend > 0 ? "LONG" : "SHORT";
   v.candidate = candidate;
+  v.lean = lean > 0 ? "LONG" : "SHORT";
   v.regime = regimeOf(s.atr, s.closes, snap, trend);
 
   // ---- layers (scored toward the candidate, or toward the lean when there's no candidate)

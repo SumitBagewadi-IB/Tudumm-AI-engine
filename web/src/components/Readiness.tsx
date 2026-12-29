@@ -1,36 +1,7 @@
-// "No call" at a glance: the verdict, the checks behind it, and what would change it.
-import { Check, Circle, Minus, X } from "lucide-react";
-import { NEED, checks, verdict, type Check as CheckRow, type Tone } from "../engine/readiness";
-import type { Instrument, Signal } from "../engine/types";
-
-const ARROW: Record<Tone, string> = { up: "↗", down: "↘", flat: "→", wait: "" };
-export function VerdictTag({ s }: { s: Signal }) {
-  const v = verdict(s);
-  if (!v) return null;
-  return (
-    <span className={`vtag vtag--${v.tone}`}>
-      {ARROW[v.tone] && <i aria-hidden="true">{ARROW[v.tone]}</i>}
-      {v.label}
-    </span>
-  );
-}
-
-const WORD: Record<CheckRow["state"], string> = { for: "agrees", against: "disagrees", neutral: "neutral", none: "no data" };
-export function CheckStrip({ s }: { s: Signal }) {
-  const list = checks(s);
-  if (!list.length) return null;
-  return (
-    <ul className="checks" aria-label="Checks">
-      {list.map((c) => (
-        <li key={c.id} className={`is-${c.state}`} title={`${c.name}: ${WORD[c.state]}`}>
-          {c.state === "for" ? <Check size={12} aria-hidden="true" /> : c.state === "against" ? <X size={12} aria-hidden="true" /> : <Minus size={12} aria-hidden="true" />}
-          {c.name}
-          <span className="sr-only"> {WORD[c.state]}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
+// Why there is no call, and what would change it.
+import { Check, Circle } from "lucide-react";
+import { NEED, verdict } from "../engine/readiness";
+import type { Instrument } from "../engine/types";
 
 export function WhatItNeeds({ inst }: { inst: Instrument }) {
   const r = verdict(inst.signal);
@@ -43,9 +14,7 @@ export function WhatItNeeds({ inst }: { inst: Instrument }) {
   return (
     <section className="panel needs" aria-label="Why there's no call">
       <p className="eyebrow">Why there's no call</p>
-      <VerdictTag s={inst.signal} />
       <p className="t2">{r.why}</p>
-      <CheckStrip s={inst.signal} />
       {r.tone !== "wait" && (
         <ol>
           {steps.map(([on, text]) => (
@@ -64,21 +33,22 @@ export function WhatItNeeds({ inst }: { inst: Instrument }) {
 export function HowItDecides() {
   return (
     <details className="howto">
-      <summary>How Tudumm decides</summary>
+      <summary>What the icons mean</summary>
       <ol>
         <li>
-          <b>Trend.</b> Is the price clearly moving up or down? If not, it's marked Sideways.
+          <b>The face</b> is the reading: a bull when the data leans up, a bear when it leans down, and an owl when it's mixed or the price has no trend.
         </li>
         <li>
-          <b>Strength.</b> Do the latest moves match that trend? If not, it's marked slowing.
+          <b>The ring</b> has five parts, one for each check: trend, volume, F&O positions, value and the wider market. Green points up, red points down, grey has no clear side.
         </li>
         <li>
-          <b>Proof.</b> Do at least {NEED} of 5 checks agree: trend, volume, F&O positions, value and the wider market? If not, it's only leaning.
+          <b>A filled face</b> is a strong reading: the checks lean the same way and by a lot. Trend counts the most.
         </li>
         <li>
-          <b>Call.</b> When all three hold, a research analyst reviews it. If they agree, you get an entry, a stop and two targets.
+          <b>A call is separate.</b> When the trend, recent moves and at least {NEED} checks line up, a research analyst reviews it. If they agree, you get an entry, a stop and two targets.
         </li>
       </ol>
+      <p className="t3">A reading describes the data today. It isn't a forecast or advice.</p>
     </details>
   );
 }

@@ -3,11 +3,12 @@ import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Check, Minus } from "lucide-react";
 import { EXTRAS, useOpps, type ListPrices, type OppRow, type OppsReady } from "../../api/opps";
+import { NightlyCard } from "../../components/nightly";
 import { PlanNudge } from "../../components/plans";
 import { ShareButton } from "../../components/share";
 import { oppItem } from "../../components/shareItems";
 import { EmptyState } from "../../components/ui";
-import { useDocumentTitle } from "../../components/hooks";
+import { usePageTitle } from "../../components/hooks";
 import { isCovered } from "../../engine/universe";
 import { fmtDate, fmtSignedPct, upDown, UPDATING } from "../../engine/format";
 
@@ -17,7 +18,7 @@ const PAGE = 24;
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export default function Opportunities() {
-  useDocumentTitle("Opportunities · Tudumm");
+  usePageTitle("/app/opportunities");
   const q = useOpps();
   const o = q.data;
   return (
@@ -29,7 +30,10 @@ export default function Opportunities() {
         </div>
       </header>
       {o?.available ? (
-        <Ready o={o} />
+        <>
+          <Ready o={o} />
+          <NightlyCard from="opportunities" />
+        </>
       ) : (
         <div className="panel">
           {q.error && !o ? (

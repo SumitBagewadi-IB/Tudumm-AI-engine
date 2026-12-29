@@ -4,7 +4,7 @@ import type { ListPrices, OppRow } from "../api/opps";
 import type { Idea } from "../api/rooms";
 import type { Instrument, LiveStatus } from "../engine/types";
 import { isTrade } from "../engine/types";
-import { verdict } from "../engine/readiness";
+import { mood } from "../engine/mood";
 import type { ShareItem } from "../engine/share";
 import { fmtLevel, fmtNum, fmtPrice, fmtSignedPct } from "../engine/format";
 import type { Tick } from "../engine/live";
@@ -44,8 +44,13 @@ export function instrumentItem(inst: Instrument, tick: Tick | undefined, status:
       levels: price === null ? null : { stop: s.stop, entryLow: s.entryLow, entryHigh: s.entryHigh, target1: s.target1, target2: s.target2, price },
     };
   }
-  const v = verdict(s);
-  return { ...base, headline: v?.label ?? "No call yet", tone: v?.tone ?? "wait", rows: [["Call", "None yet"], ...(v?.agree !== undefined && v.agree > 0 ? [["Checks agreeing", `${v.agree} of 5`] as [string, string]] : []), ...fut] };
+  const m = mood(s);
+  return {
+    ...base,
+    headline: m.side ? `Reads ${m.label.toLowerCase()}` : "No reading yet",
+    tone: m.side === "bull" ? "up" : m.side === "bear" ? "down" : m.side ? "flat" : "wait",
+    rows: [...(m.up || m.down ? [["Checks pointing up", `${m.up} of ${m.known}`], ["Checks pointing down", `${m.down} of ${m.known}`]] as [string, string][] : []), ...fut],
+  };
 }
 
 export function futureItem(x: FuturePrice, kind: "commodity" | "currency"): ShareItem {

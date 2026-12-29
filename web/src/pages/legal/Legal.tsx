@@ -33,7 +33,7 @@ const DOCS: Record<LegalDoc, { title: string; short: string; path: string; lede:
   },
 };
 
-const DISCLAIMER = "Tudumm is in beta. Signals are probabilistic and not investment advice. Trading involves risk of loss.";
+const DISCLAIMER = "Tudumm is in beta. It shows data and analysis, not investment advice. Trading involves risk of loss.";
 
 function fmtEffective(v: string): string {
   const d = new Date(`${v}T00:00:00Z`);
@@ -332,6 +332,14 @@ function privacySections(): Section[] {
               <b>Support tickets:</b> what you wrote to us and our replies.
             </li>
             <li>
+              <b>Connected brokers:</b> if you connect one, the broker's name, part of your account number and an encrypted pass that lets us read your
+              holdings until the broker ends it, usually within a day. You sign in on the broker's own page, so we never get your password. We show your
+              holdings to you and don't store them, and we can't place orders. Holdings you add from a file stay in your browser.
+            </li>
+            <li>
+              <b>Where you came from:</b> the site or link that first brought you here, for example Google or WhatsApp, saved once with your account.
+            </li>
+            <li>
               <b>Sessions:</b> your signed-in devices (browser user agent, created and last-used times). Session tokens are stored only as keyed
               hashes.
             </li>
@@ -339,6 +347,10 @@ function privacySections(): Section[] {
               <b>Product events:</b> described below.
             </li>
           </ul>
+          <p>
+            <b>The nightly list by email</b> needs no account. If you join it, we store your email address, when you agreed and to what, where you
+            came from, and the date of the last list we sent.
+          </p>
         </>
       ),
     },
@@ -411,6 +423,7 @@ function privacySections(): Section[] {
             Product events: during the beta there's no automatic deletion schedule yet. We'll publish one before launch. Deleting your account
             de-links your events from you.
           </li>
+          <li>Nightly list: your address is deleted when you stop the emails, or after 7 days if you never confirm it.</li>
           <li>Support tickets: kept as grievance-handling records, de-linked from you if you delete your account.</li>
         </ul>
       ),
@@ -441,7 +454,7 @@ function privacySections(): Section[] {
             Analytics (cookieless).
           </li>
           <li>
-            <b>Resend</b>: sends sign-in codes and alert emails, only when email delivery is enabled. Until then, codes and notifications stay in the
+            <b>Resend</b>: sends sign-in codes, alert emails and the nightly list, only when email delivery is enabled. Until then, codes and notifications stay in the
             app.
           </li>
           <li>
@@ -450,6 +463,9 @@ function privacySections(): Section[] {
           <li>
             <b>Dodo Payments</b>: takes the payment if you buy a plan. You give your payment and contact details to Dodo on its
             own page. We send it your plan and an account id, and it tells us whether the payment went through. We never see your card number.
+          </li>
+          <li>
+            <b>Your broker</b>: only if you connect it. We ask it for your holdings when you open your portfolio.
           </li>
           <li>Market data providers never receive your personal data; Tudumm fetches public data on its own.</li>
         </ul>

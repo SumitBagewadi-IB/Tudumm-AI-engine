@@ -86,7 +86,7 @@ export function EngineTag(_props: { className?: string }) {
 }
 
 /* ---------------- disclaimer ---------------- */
-export const BETA_DISCLAIMER = "Tudumm is in beta. Signals are probabilistic and not investment advice. Trading involves risk of loss.";
+export const BETA_DISCLAIMER = "Tudumm is in beta. It shows data and analysis, not investment advice. Trading involves risk of loss.";
 export const LIVE_DISCLAIMER =
   "Calls are informational, not investment advice, and any call can lose money. Each price shows whether it is live or the last close.";
 

@@ -9,6 +9,7 @@ export interface EmailMessage {
   subject: string;
   text: string;
   html?: string;
+  headers?: Record<string, string>;
 }
 
 type MailEnv = Pick<Env, "EMAIL" | "RESEND_API_KEY" | "EMAIL_FROM">;
@@ -29,7 +30,7 @@ export function simpleHtml(text: string): string {
 }
 
 function payload(env: Pick<Env, "EMAIL_FROM">, m: EmailMessage) {
-  return { from: env.EMAIL_FROM, to: [m.to], subject: m.subject, text: m.text, html: m.html ?? simpleHtml(m.text) };
+  return { from: env.EMAIL_FROM, to: [m.to], subject: m.subject, text: m.text, html: m.html ?? simpleHtml(m.text), ...(m.headers ? { headers: m.headers } : {}) };
 }
 
 /** One message through the Cloudflare binding. False when there's no binding or Cloudflare refuses it. */
@@ -38,7 +39,7 @@ async function viaCloudflare(env: MailEnv, m: EmailMessage): Promise<boolean> {
   try {
     const named = /^\s*(.*?)\s*<([^<>\s]+)>\s*$/.exec(env.EMAIL_FROM); // "Tudumm <hello@tudumm.in>"
     const from = named ? { name: named[1] as string, email: named[2] as string } : env.EMAIL_FROM;
-    await env.EMAIL.send({ from, to: m.to, subject: m.subject, text: m.text, html: m.html ?? simpleHtml(m.text) });
+    await env.EMAIL.send({ from, to: m.to, subject: m.subject, text: m.text, html: m.html ?? simpleHtml(m.text), ...(m.headers ? { headers: m.headers } : {}) });
     return true;
   } catch (err) {
     // log the code only: the message can contain the address

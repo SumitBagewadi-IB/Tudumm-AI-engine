@@ -188,7 +188,7 @@ function BellMenu() {
             <p className="notifs__empty">Loading…</p>
           ) : q.data.items.length === 0 ? (
             <p className="notifs__empty">
-              Nothing yet. Tap the bell next to any instrument on Signals to be told when it gets a call.
+              Nothing yet. Tap the bell next to any instrument on Momentum to be told when it gets a call.
             </p>
           ) : (
             <ul className="notifs__list">

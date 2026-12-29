@@ -10,7 +10,7 @@ import { handleApi } from "./api/router";
 import { handleMarket } from "./market/routes";
 import { runScheduled } from "./cron";
 import { secure, uatGate, json } from "./lib/edge";
-import { isPreviewBot, previewFor, withPreview } from "./lib/preview";
+import { isPreviewBot, pageOf, previewFor, robots, sitemap, withPreview } from "./lib/preview";
 import { d1Db } from "./market/store";
 import { openLive } from "./hub";
 
@@ -46,15 +46,20 @@ export default {
       return secure(await handleApi(request, env, ctx), pathname);
     }
 
+    if (pathname === "/sitemap.xml") return secure(sitemap(url.origin), pathname);
+    if (pathname === "/robots.txt") return secure(robots(url.origin), pathname);
+
     const blocked = await uatGate(request, env, pathname);
     if (blocked) return secure(blocked, pathname);
 
     const page = await env.ASSETS.fetch(request);
-    if (pathname.startsWith("/app/") && page.status === 200 && isPreviewBot(request.headers.get("user-agent"))) {
-      const v = await previewFor(d1Db(env.DB), url).catch(() => null);
-      if (v) return secure(withPreview(page, v, url.origin + pathname), pathname);
-    }
-    return secure(page, pathname);
+    if (page.status !== 200 || !(page.headers.get("content-type") ?? "").includes("text/html") || pathname.startsWith("/extension/")) return secure(page, pathname);
+    let v = pageOf(url);
+    if (v && isPreviewBot(request.headers.get("user-agent"))) v = await previewFor(d1Db(env.DB), url).catch(() => v);
+    if (v) return secure(withPreview(page, v, url.origin), pathname);
+    const hidden = secure(page, pathname);
+    hidden.headers.set("X-Robots-Tag", "noindex");
+    return hidden;
   },
 
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowLeftRight, ArrowUpRight, LayoutGrid, Radar, Search, ShieldCheck, Sparkles, Sprout, Star, UserRound, UsersRound } from "lucide-react";
+import { Activity, ArrowLeftRight, ArrowUpRight, LayoutGrid, Radar, Search, ShieldCheck, Sparkles, Sprout, Star, UserRound, UsersRound, Wallet } from "lucide-react";
 import { LogoMark, Wordmark } from "../../components/Logo";
 import { CommandPalette } from "../../components/CommandPalette";
 import { Onboarding } from "../../components/Onboarding";
@@ -16,7 +16,8 @@ import { useTick } from "../../engine/live";
 import { fmtPrice, fmtSignedPct, arrow, upDown } from "../../engine/format";
 
 const NAV: { to: string; label: string; short?: string; icon: typeof Activity; end: boolean }[] = [
-  { to: "/app", label: "Signals", icon: Activity, end: true },
+  { to: "/app", label: "Momentum", icon: Activity, end: true },
+  { to: "/app/portfolio", label: "Portfolio", short: "Mine", icon: Wallet, end: false },
   { to: "/app/opportunities", label: "Opportunities", short: "Scan", icon: Radar, end: false },
   { to: "/app/analysts", label: "Analysts", icon: UsersRound, end: false },
   { to: "/app/trade", label: "Trade room", short: "Trade", icon: ArrowLeftRight, end: false },
@@ -125,7 +126,7 @@ export function AppShell() {
         </main>
 
         <footer className="app-foot">
-          <p className="disclaimer disclaimer--key">Tudumm is in beta. Signals are probabilistic and not investment advice. Trading involves risk of loss.</p>
+          <p className="disclaimer disclaimer--key">Tudumm is in beta. It shows data and analysis, not investment advice. Trading involves risk of loss.</p>
           <Disclaimer />
           <nav className="app-foot__links" aria-label="Legal and help">
             <Link to="/app/plans">Plans</Link>
@@ -142,7 +143,7 @@ export function AppShell() {
       </div>
 
       <nav className="tabbar" aria-label="Terminal navigation">
-        {NAV.filter((n) => n.to !== "/app/profile").map((n) => (
+        {NAV.filter((n) => n.to !== "/app/profile" && n.to !== "/app/proof").map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} className="tabbar__item">
             <n.icon size={19} aria-hidden="true" />
             <span>{n.short ?? n.label}</span>

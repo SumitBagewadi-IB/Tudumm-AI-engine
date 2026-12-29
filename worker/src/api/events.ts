@@ -5,6 +5,7 @@ import { newId, nowIso } from "../lib/db";
 import { clientCountry, clientDevice, HttpError, readJsonObject } from "../lib/http";
 import { enforce, hit } from "../lib/ratelimit";
 import * as v from "../lib/validate";
+import { SOURCE_RE } from "./nightly";
 import type { Ctx, RouteDef } from "./context";
 
 export const EVENT_NAMES = new Set([
@@ -40,6 +41,11 @@ export const EVENT_NAMES = new Set([
   "analysts_view",
   "chart_tool",
   "search_open",
+  "visit",
+  "nightly_join",
+  "portfolio_add",
+  "broker_connect",
+  "broker_wish",
 ]);
 
 const MAX_BATCH = 25;
@@ -131,6 +137,12 @@ async function postEvents(c: Ctx): Promise<Response> {
     )
       .bind(c.user?.id ?? null, anonId, country, device, source, JSON.stringify(rows))
       .run();
+  }
+  // Where a new account came from: kept once, from the first events after it was made.
+  const from = body.first && typeof body.first === "object" ? (body.first as Record<string, unknown>) : null;
+  if (c.user && from && typeof from.source === "string" && SOURCE_RE.test(from.source) && now - Date.parse(c.user.created_at) < 86_400_000) {
+    const campaign = typeof from.campaign === "string" && SOURCE_RE.test(from.campaign) ? from.campaign : null;
+    await c.env.DB.prepare("INSERT INTO user_sources (user_id, source, campaign, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO NOTHING").bind(c.user.id, from.source, campaign, nowIso()).run();
   }
   return json({ accepted: rows.length, dropped, at: nowIso() }, {}, 202);
 }

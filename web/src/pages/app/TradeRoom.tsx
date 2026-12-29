@@ -6,7 +6,7 @@ import { errorText } from "../../api/client";
 import { openSignIn, useSession } from "../../api/session";
 import { LiveUnavailable, FreshnessBadge } from "../../components/badges";
 import { useData } from "../../components/DataProvider";
-import { useDocumentTitle } from "../../components/hooks";
+import { usePageTitle } from "../../components/hooks";
 import { oldPrice, RoomError, Tabs, Updates } from "../../components/rooms";
 import { ShareButton } from "../../components/share";
 import { instrumentItem } from "../../components/shareItems";
@@ -22,7 +22,7 @@ type Tab = "open" | "following" | "results";
 const OUTCOME: Record<string, string> = { target: "Target 2 hit", trailed: "Breakeven after T1", stopped: "Stopped out", expired: "Expired", invalidated: "Closed early" };
 
 export default function TradeRoom() {
-  useDocumentTitle("Trade room · Tudumm");
+  usePageTitle("/app/trade");
   useDataset();
   const data = useData();
   const session = useSession();
@@ -87,7 +87,7 @@ export default function TradeRoom() {
             >
               {tab === "following" && d.open.length > 0
                 ? "Choose Follow on any open call."
-                : "Tudumm waits for a clear setup, so quiet spells are normal. On Signals, tap the bell next to an instrument to be told when it gets a call."}
+                : "Tudumm waits for a clear setup, so quiet spells are normal. On Momentum, tap the bell next to an instrument to be told when it gets a call."}
             </EmptyState>
           ) : (
             <div className="room__grid">

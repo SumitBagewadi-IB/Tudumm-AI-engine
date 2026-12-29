@@ -108,6 +108,7 @@ function sitOutSignal(i: InstrumentDef, view: View | null, now: number, over?: {
     timeframe: i.tf,
     sitOutReason: over?.reason ?? view?.sitOutReason ?? "no_data",
     candidate: view?.candidate ?? null,
+    lean: view?.lean ?? null,
     lastClosed: lastClosed ? { id: lastClosed.id, outcome: lastClosed.outcome, r: lastClosed.r, closedAt: lastClosed.closed_at } : null,
     engine: "v0" as const,
     calibrated: false as const,

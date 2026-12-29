@@ -4,7 +4,7 @@ import { Link, useOutletContext } from "react-router-dom";
 import { Check, RotateCcw, SlidersHorizontal, X } from "lucide-react";
 import { SignalCard } from "../../components/SignalCard";
 import { EmptyState, Switch } from "../../components/ui";
-import { useDocumentTitle } from "../../components/hooks";
+import { usePageTitle } from "../../components/hooks";
 import { instruments, STYLE_LABEL, getInstrument, riskPerUnit, useDataset } from "../../engine/universe";
 import { useData } from "../../components/DataProvider";
 import { FreshnessBadge, LiveUnavailable, NAState, fmtAsOf } from "../../components/badges";
@@ -16,9 +16,11 @@ import type { Instrument, LiveStatus, Style } from "../../engine/types";
 import { isTrade } from "../../engine/types";
 import { issuedAtMs, useNow, useStatuses, useTick } from "../../engine/live";
 import { trackingStore, toggleIn, useProfile, useStore, watchlistStore } from "../../engine/profile";
-import { closeness, verdict, type Tone } from "../../engine/readiness";
+import { closeness } from "../../engine/readiness";
+import { mood, moodForce, type Side } from "../../engine/mood";
 import { CallAlertBell, useCallAlert } from "../../components/callAlerts";
-import { CheckStrip, HowItDecides, VerdictTag } from "../../components/Readiness";
+import { HowItDecides } from "../../components/Readiness";
+import { MoodChecks, MoodIcon, MoodRing, MoodScale, MoodTag } from "../../components/Mood";
 import { day, Futures } from "../../components/Futures";
 import { SetupCard } from "../../components/SetupCard";
 import { fmtMoney, fmtPrice, fmtR, fmtSignedPct, arrow, upDown } from "../../engine/format";
@@ -37,8 +39,8 @@ const SEGS: [Seg, string][] = [
 
 const STYLES: Style[] = ["intraday", "swing", "positional", "investing"];
 
-export function Signals() {
-  useDocumentTitle("Signals · Tudumm");
+export function Momentum() {
+  usePageTitle("/app");
   const ds = useDataset();
   const data = useData();
   const statuses = useStatuses();
@@ -52,6 +54,7 @@ export function Signals() {
   const [status, setStatus] = useState<StatusF>("all");
   const [sort, setSort] = useState<Sort>("confidence");
   const [showSit, setShowSit] = useState(true);
+  const [side, setSide] = useState<Side | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   // filter_change (debounced; skip the initial render)
@@ -71,6 +74,7 @@ export function Signals() {
 
   const resetFilters = () => {
     setSeg("all");
+    setSide(null);
     setStyles([]);
     setDir("all");
     setStatus("all");
@@ -78,7 +82,7 @@ export function Signals() {
     setShowSit(true);
   };
   const isDefault =
-    seg === "all" &&
+    side === null &&
     dir === "all" &&
     status === "all" &&
     sort === "confidence" &&
@@ -102,8 +106,8 @@ export function Signals() {
       const sa = statuses[a.symbol] === "sit_out" ? 1 : 0;
       const sb = statuses[b.symbol] === "sit_out" ? 1 : 0;
       if (sort !== "newest" && sa !== sb) return sa - sb;
-      // sit-outs: the ones closest to a call first
-      if (sa && sb) return closeness(b.signal) - closeness(a.signal);
+      // without a call: the strongest readings first
+      if (sa && sb) return moodForce(b.signal) - moodForce(a.signal);
       if (sort === "confidence") return conf(b) - conf(a);
       if (sort === "rr") return rr(b) - rr(a);
       return issuedAtMs(b) - issuedAtMs(a);
@@ -111,6 +115,8 @@ export function Signals() {
     return out;
     // ds: re-run when a live poll swaps the dataset
   }, [seg, styles, dir, status, sort, showSit, statuses, ds]);
+  const bySegment = useMemo(() => instruments.filter((i) => seg !== "stocks" || i.assetClass !== "index"), [seg, ds]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shownList = side ? list.filter((i) => mood(i.signal).side === side) : list;
 
   const toggleStyle = (s: Style) => setStyles((l) => (l.includes(s) ? l.filter((x) => x !== s) : [...l, s]));
   const live_ = instruments.filter((i) => ["active", "pending", "t1_hit"].includes(statuses[i.symbol])).length;
@@ -120,7 +126,7 @@ export function Signals() {
     return (
       <div className="feed">
         <div className="feed__main">
-          <h1 className="sr-only">Signals</h1>
+          <h1 className="sr-only">Momentum</h1>
           <LiveUnavailable />
         </div>
       </div>
@@ -130,21 +136,31 @@ export function Signals() {
   return (
     <div className="feed">
       <div className="feed__main">
-        <h1 className="sr-only">Signals</h1>
-        <SetupCard onSetup={openSetup} symbol={closest?.symbol ?? "NIFTY"} />
+        <h1 className="sr-only">Momentum</h1>
+        <SideBar list={bySegment} side={side} pick={setSide} />
         <WatchStrip />
 
+        <div className="mfilters">
+          <div className="mfilters__seg" role="group" aria-label="Segment">
+            <div className="filters__chips">
+              {SEGS.map(([id, label]) => (
+                <button key={id} type="button" className="fchip" aria-pressed={seg === id} onClick={() => setSeg(id)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
         <button
           type="button"
-          className="btn filters__toggle"
+          className="btn btn--sm mfilters__more"
           aria-expanded={filtersOpen}
           aria-controls="feed-filters"
           onClick={() => setFiltersOpen((o) => !o)}
         >
           <SlidersHorizontal size={14} aria-hidden="true" />
-          Filters{!isDefault ? " · customised" : ""}
-          <span className="mono t3">{filtersOpen ? "hide" : "show"}</span>
+          Filters{!isDefault ? " · on" : ""}
         </button>
+        </div>
         <div className={`filters ${filtersOpen ? "is-open" : ""}`} role="group" aria-label="Filters" id="feed-filters">
           <div className="filters__row">
             <span className="filters__lab eyebrow">Style</span>
@@ -155,16 +171,6 @@ export function Signals() {
                 </button>
               ))}
               {styles.length === 0 && <span className="filters__hint">All styles</span>}
-            </div>
-          </div>
-          <div className="filters__row">
-            <span className="filters__lab eyebrow">Segment</span>
-            <div className="filters__chips">
-              {SEGS.map(([id, label]) => (
-                <button key={id} type="button" className="fchip" aria-pressed={seg === id} onClick={() => setSeg(id)}>
-                  {label}
-                </button>
-              ))}
             </div>
           </div>
           <div className="filters__row filters__row--tools" hidden={pricesOnly}>
@@ -203,12 +209,12 @@ export function Signals() {
         </div>
 
         <p className="feed__count mono" aria-live="polite">
-          {pricesOnly ? `${more.data?.[seg].items.length ?? 0} futures · prices only, no calls yet` : `${list.length} of ${instruments.length} instruments`}
+          {pricesOnly ? `${more.data?.[seg].items.length ?? 0} futures · prices only, no calls yet` : `${shownList.length} of ${instruments.length} instruments`}
         </p>
 
         {pricesOnly ? (
           <Futures kind={seg} prices={more.data?.[seg]} loading={more.loading} failed={!!more.error && !more.data} retry={more.reload} />
-        ) : list.length === 0 ? (
+        ) : shownList.length === 0 ? (
           <EmptyState
             title="Nothing matches these filters."
             action={
@@ -217,14 +223,15 @@ export function Signals() {
               </button>
             }
           >
-            Calls only appear when a clear setup forms, so narrow filters can come up empty.
+            Try another reading or a wider filter.
           </EmptyState>
         ) : (
-          <FeedSections list={list} statuses={statuses} filtered={live_ > 0 && !isDefault} onReset={resetFilters} fno={seg === "fno" ? more.data?.fno : undefined} />
+          <FeedSections list={shownList} statuses={statuses} filtered={live_ > 0 && !isDefault} onReset={resetFilters} fno={seg === "fno" ? more.data?.fno : undefined} />
         )}
       </div>
 
       <aside className="rail" aria-label="Status, watched instruments and your risk">
+        <SetupCard onSetup={openSetup} symbol={closest?.symbol ?? "NIFTY"} />
         <CallAlerts />
         <EngineCadence />
         <AwaitingData />
@@ -264,7 +271,7 @@ function FeedSections({ list, statuses, filtered, onReset, fno }: { list: Instru
           </p>
         )
       )}
-      {sits.length > 0 && <Watched list={sits} fno={fno} />}
+      {sits.length > 0 && <Readings list={sits} fno={fno} />}
     </>
   );
 }
@@ -273,74 +280,79 @@ function FeedSections({ list, statuses, filtered, onReset, fno }: { list: Instru
 function FnoLine({ inst, row }: { inst: Instrument; row: FnoRow | undefined }) {
   if (!row || row.expired) return null;
   const parts = [row.future && `${day(row.future.expiry)} future ${fmtPrice(inst, row.future.price)}`, row.buildUp, row.pcr !== null && `put/call ${row.pcr.toFixed(2)}`, row.lotSize && `lot ${row.lotSize}`].filter(Boolean);
-  return parts.length ? <span className="t3 sitrow__fno">{parts.join(" · ")}</span> : null;
+  return parts.length ? <span className="mcard__fno">{parts.join(" · ")}</span> : null;
 }
 
-const GROUPS: { tone: Tone; label: string }[] = [
-  { tone: "up", label: "Up or leaning up" },
-  { tone: "down", label: "Down or leaning down" },
-  { tone: "flat", label: "Sideways" },
-  { tone: "wait", label: "Waiting" },
+const SIDES: { side: Side; label: string }[] = [
+  { side: "bull", label: "Bull" },
+  { side: "neutral", label: "Neutral" },
+  { side: "bear", label: "Bear" },
 ];
-const FIRST = 12;
+const FIRST = 18;
 
-/** Everything without a call, in plain words, closest to a call first. */
-function Watched({ list, fno }: { list: Instrument[]; fno?: FnoRow[] }) {
-  const [tone, setTone] = useState<Tone | null>(null);
-  const [all, setAll] = useState(false);
-  const toneOf = (i: Instrument): Tone => verdict(i.signal)?.tone ?? "wait";
-  const groups = GROUPS.map((g) => ({ ...g, n: list.filter((i) => toneOf(i) === g.tone).length })).filter((g) => g.n > 0);
-  const picked = tone && groups.some((g) => g.tone === tone) ? tone : null;
-  const rows = picked ? list.filter((i) => toneOf(i) === picked) : list;
-  const shown = all ? rows : rows.slice(0, FIRST);
+/** How much of the market reads each way. Each count filters the page. */
+function SideBar({ list, side, pick }: { list: Instrument[]; side: Side | null; pick: (s: Side | null) => void }) {
+  const sides = list.map((i) => mood(i.signal).side);
+  const n = (x: Side) => sides.filter((s) => s === x).length;
   return (
-    <section className="sitrows" aria-label="No call yet">
-      <header className="sitrows__head">
-        <span className="eyebrow">No call yet · closest first</span>
-        <span className="mono t3">{list.length}</span>
-      </header>
-      <div className="mood">
-        <div className="mood__bar" aria-hidden="true">
-          {groups.map((g) => (
-            <i key={g.tone} className={`mood--${g.tone}`} style={{ flexGrow: g.n }} />
-          ))}
-        </div>
-        <div className="mood__keys" role="group" aria-label="Filter by direction">
-          {groups.map((g) => (
-            <button key={g.tone} type="button" className={`mood__key mood__key--${g.tone}`} aria-pressed={picked === g.tone} onClick={() => setTone(picked === g.tone ? null : g.tone)}>
-              <b className="mono">{g.n}</b> {g.label}
-            </button>
-          ))}
-        </div>
+    <section className="mbar" aria-label="The market now">
+      <div className="mbar__keys" role="group" aria-label="Filter by reading">
+        {SIDES.map((x) => (
+          <button key={x.side} type="button" className={`mbar__key mbar__key--${x.side}`} aria-pressed={side === x.side} onClick={() => pick(side === x.side ? null : x.side)}>
+            <MoodIcon side={x.side} size={40} />
+            <span>
+              <b>{n(x.side)}</b>
+              <small>{x.label}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="mbar__line" aria-hidden="true">
+        {SIDES.map((x) => (n(x.side) ? <i key={x.side} className={`is-${x.side}`} style={{ flexGrow: n(x.side) }} /> : null))}
       </div>
       <HowItDecides />
-      <ul className="sitrows__list">
-        {shown.map((inst) => (
-          <li key={inst.symbol} className="sitrows__li">
-            <Link to={`/app/i/${inst.symbol}`} className="sitrow">
-              <span className="sitrow__id">
-                <b className="mono">{inst.symbol}</b>
-                <span className="sitrow__name t3">{inst.name}</span>
-              </span>
-              <span className="sitrow__px">
+    </section>
+  );
+}
+
+/** Every reading without an open call, strongest first. */
+function Readings({ list, fno }: { list: Instrument[]; fno?: FnoRow[] }) {
+  const [all, setAll] = useState(false);
+  const rows = list.map((inst) => ({ inst, m: mood(inst.signal) }));
+  const shown = all ? rows : rows.slice(0, FIRST);
+  return (
+    <section aria-label="Readings">
+      <ul className="mgrid">
+        {shown.map(({ inst, m }) => (
+          <li key={inst.symbol}>
+            <article className="mcard" aria-label={`${inst.symbol}: ${m.label}`}>
+              <div className="mcard__top">
+                <MoodRing m={m} />
+                <div className="mcard__id">
+                  <Link to={`/app/i/${inst.symbol}`} className="mcard__link">
+                    <b className="mono">{inst.symbol}</b>
+                  </Link>
+                  <span className="mcard__name">{inst.name}</span>
+                  <span className={`mcard__side is-${m.side ?? "none"}`}>{m.label}</span>
+                </div>
+                <span className="mcard__bell">
+                  <CallAlertBell symbol={inst.symbol} from="momentum" />
+                </span>
+              </div>
+              <div className="mcard__px">
                 <LivePrice inst={inst} showChange />
-              </span>
-              <span className="sitrow__why">
-                <VerdictTag s={inst.signal} />
-                <span className="t2">{verdict(inst.signal)?.why}</span>
-                <FnoLine inst={inst} row={fno?.find((r) => r.symbol === inst.symbol)} />
-                <CheckStrip s={inst.signal} />
-              </span>
-              <span className="sitrow__fresh">
                 <FreshnessBadge inst={inst} compact />
-              </span>
-            </Link>
-            <CallAlertBell symbol={inst.symbol} from="signals" />
+              </div>
+              <MoodScale m={m} />
+              <p className="mcard__why">{m.why}</p>
+              <MoodChecks m={m} />
+              <FnoLine inst={inst} row={fno?.find((r) => r.symbol === inst.symbol)} />
+            </article>
           </li>
         ))}
       </ul>
       {rows.length > shown.length && (
-        <button type="button" className="sitrows__more" onClick={() => setAll(true)}>
+        <button type="button" className="btn opps__more" onClick={() => setAll(true)}>
           Show all {rows.length}
         </button>
       )}
@@ -456,7 +468,7 @@ function SitOutList() {
             <Link to={`/app/i/${i.symbol}`} className="sitlist__item">
               <span className="sitlist__top">
                 <b className="mono">{i.symbol}</b>
-                <VerdictTag s={i.signal} />
+                <MoodTag s={i.signal} />
               </span>
             </Link>
           </li>

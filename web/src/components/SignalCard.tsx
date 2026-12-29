@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { Bookmark, BookmarkCheck } from "lucide-react";
-import type { Instrument, LiveStatus, TradeSignal } from "../engine/types";
+import type { Instrument, LiveStatus, Signal, TradeSignal } from "../engine/types";
 import { isTrade } from "../engine/types";
 import { rAt } from "../engine/universe";
 import { fmtAgo, fmtR, fmtSignedPct, upDown } from "../engine/format";
 import { issuedAtMs, useLiveStatus, useNow, useTick } from "../engine/live";
 import { FreshnessBadge } from "./badges";
-import { CheckStrip, VerdictTag } from "./Readiness";
-import { verdict } from "../engine/readiness";
+import { mood } from "../engine/mood";
+import { MoodChecks, MoodRing, MoodScale } from "./Mood";
 import { trackingStore, toggleIn, useStore } from "../engine/profile";
 import { DirectionPill, LevelsRow, LivePrice, StatusPill, TradeMap, distanceToZone } from "./signal";
 import { ShareButton } from "./share";
@@ -175,6 +175,7 @@ function TradeBody({
           </span>
         )}
       </div>
+      <Reading s={s} />
       <TradeMap inst={inst} signal={s} status={status} />
       <LevelsRow inst={inst} s={s} />
       {s.invalidation && (
@@ -205,15 +206,27 @@ function SitOutBody({ inst }: { inst: Instrument }) {
   const s = inst.signal;
   return (
     <>
-      <div className="sc__verdict sc__verdict--sit">
-        <h3 className="sc__sit serif">No call yet</h3>
-        <VerdictTag s={s} />
-      </div>
+      <Reading s={s} big />
       <div className="sc__live">
         <LivePrice inst={inst} showChange />
       </div>
-      <CheckStrip s={s} />
-      <p className="sc__inv t3">{verdict(s)?.why}</p>
+      <MoodScale m={mood(s)} />
+      <MoodChecks m={mood(s)} />
     </>
+  );
+}
+
+/** The reading behind the card: the face, the word and one line of why. */
+function Reading({ s, big = false }: { s: Signal; big?: boolean }) {
+  const m = mood(s);
+  if (!big && m.side === null) return null;
+  return (
+    <div className={`sc__read ${big ? "sc__read--big" : ""}`}>
+      <MoodRing m={m} size={big ? 84 : 52} />
+      <div>
+        <b className={`mcard__side is-${m.side ?? "none"}`}>{m.label}</b>
+        <p>{m.why}</p>
+      </div>
+    </div>
   );
 }

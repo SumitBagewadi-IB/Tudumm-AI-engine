@@ -6,7 +6,7 @@ import { errorText } from "../../api/client";
 import { openSignIn, useSession } from "../../api/session";
 import { ShareButton } from "../../components/share";
 import { ideaItem } from "../../components/shareItems";
-import { useDocumentTitle } from "../../components/hooks";
+import { usePageTitle } from "../../components/hooks";
 import { oldPrice, RoomError, StancePill, Tabs, Updates } from "../../components/rooms";
 import { PlanNudge } from "../../components/plans";
 import { EmptyState, toast } from "../../components/ui";
@@ -41,7 +41,7 @@ function usePrices() {
 }
 
 export default function InvestRoom() {
-  useDocumentTitle("Invest room · Tudumm");
+  usePageTitle("/app/invest");
   const [params, setParams] = useSearchParams();
   const linked = params.get("idea");
   const session = useSession();
@@ -351,7 +351,7 @@ function Holdings({ data, ideas, access, act, setAct, run }: { data: Holding[]; 
           Some prices haven't updated recently, so those values are out of date. The date is shown under each old price.
         </p>
       )}
-      {held.length > 0 ? <section className="panel">{table(held, "Price now")}</section> : <EmptyState title="No holdings yet.">{access ? "Add what you own to see how it's doing. Tudumm doesn't connect to your broker or place orders." : "Adding holdings comes with Pro."}</EmptyState>}
+      {held.length > 0 ? <section className="panel">{table(held, "Price now")}</section> : <EmptyState title="No holdings yet.">{access ? "Add what you own to see how it's doing. Tudumm never places orders." : "Adding holdings comes with Pro."}</EmptyState>}
       {sold.length > 0 && (
         <section className="panel">
           <div className="panel__head">

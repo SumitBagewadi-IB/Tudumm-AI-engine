@@ -15,7 +15,7 @@ import { useData } from "../../components/DataProvider";
 import { ShareButton } from "../../components/share";
 import { instrumentItem } from "../../components/shareItems";
 import { Futures, day, fnoAsOf, heatBg, val } from "../../components/Futures";
-import { VerdictTag } from "../../components/Readiness";
+import { MoodTag } from "../../components/Mood";
 import { FreshnessBadge, LiveUnavailable } from "../../components/badges";
 import type { FnoRow } from "../../api/market";
 
@@ -186,7 +186,7 @@ function FnoTable({ list, ticks, fno }: { list: Instrument[]; ticks: Record<stri
 
 function SignalBadge({ inst, status }: { inst: Instrument; status: LiveStatus }) {
   const s = inst.signal;
-  if (status === "sit_out" || !isTrade(s)) return <VerdictTag s={s} />;
+  if (status === "sit_out" || !isTrade(s)) return <MoodTag s={s} />;
   return (
     <span className={`sbadge mono sbadge--${s.direction === "LONG" ? "long" : "short"}`}>
       {s.direction === "LONG" ? "▲" : "▼"} {s.direction} <b>{Math.round(s.confidence * 100)}%</b>
@@ -275,7 +275,7 @@ function StockTable({ list, ticks, statuses }: { list: Instrument[]; ticks: Reco
               {th("symbol", "Symbol")}
               <th className="r">Price</th>
               {th("chg", "Chg %", true)}
-              <th>Signal</th>
+              <th>Momentum</th>
               {th("conf", "Confidence", true)}
               <th>Regime</th>
               <th>Data</th>

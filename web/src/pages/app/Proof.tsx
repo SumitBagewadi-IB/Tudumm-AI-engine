@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Copy, FlaskConical, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { EmptyState, toast } from "../../components/ui";
-import { useDocumentTitle } from "../../components/hooks";
+import { usePageTitle } from "../../components/hooks";
 import { EngineTag, fmtAsOf } from "../../components/badges";
 import { getInstrument } from "../../engine/universe";
 import type { Instrument } from "../../engine/types";
@@ -19,7 +19,7 @@ type CellState = "idle" | "ok" | "bad" | "skip";
 
 /** Live ledger only: engine v0's real calls, verified in the browser (no simulated ledger). */
 export default function Proof() {
-  useDocumentTitle("Proof · Tudumm");
+  usePageTitle("/app/proof");
   useEffect(markProofSeen, []);
   return (
     <div className="proof">
