@@ -131,7 +131,7 @@ const CODE_MESSAGES: Record<string, string> = {
   rate_limited: "Slow down — try again in a minute.",
   account_suspended: "This account is suspended. Contact support if you think that's a mistake.",
   account_unavailable: "That account has been closed.",
-  email_verification_required: "This email was verified by a real email code before. UAT on-screen codes can't open it.",
+  email_verification_required: "To protect this account, new sign-ins are paused until sign-in emails are on. Devices already signed in keep working. Contact support if you need help.",
   signups_closed: "New sign-ups are paused right now. Try again later.",
   email_unavailable: "Email sign-in isn't available right now.",
   email_send_failed: "We couldn't send the email. Try again in a minute.",
