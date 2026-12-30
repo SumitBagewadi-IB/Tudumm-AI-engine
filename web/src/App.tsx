@@ -6,6 +6,7 @@ import { NotFound } from "./pages/NotFound";
 import { DataProvider } from "./components/DataProvider";
 import { SignInSheet } from "./components/SignInSheet";
 import { track, trackVisit } from "./api/events";
+import { useSession } from "./api/session";
 
 const Landing = lazy(() => import("./pages/Landing"));
 const DemoChart = lazy(() => import("./pages/DemoChart"));
@@ -38,6 +39,11 @@ function RouteTracker() {
 const AdminApp = lazy(() => import("./admin"));
 const AnalystApp = lazy(() => import("./analyst"));
 
+/** The landing page is for visitors: right after signing in, or on a later visit, a signed-in person goes to the app. */
+function Home() {
+  return useSession().status === "signed_in" ? <Navigate to="/app" replace /> : <Landing />;
+}
+
 function Loading() {
   return (
     <div className="loading" role="status" aria-live="polite">
@@ -54,7 +60,7 @@ export function App() {
       <RouteTracker />
       <SignInSheet />
       <Routes>
-        <Route path="/" element={<Landing />} />
+        <Route path="/" element={<Home />} />
         <Route path="/demo" element={<DemoChart />} />
         <Route path="/nightly" element={<Nightly />} />
         <Route path="/terms" element={<Legal doc="terms" />} />

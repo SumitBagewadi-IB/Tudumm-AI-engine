@@ -84,10 +84,12 @@ export function AppShell() {
             <Sparkles size={16} aria-hidden="true" />
             <span>Plans</span>
           </NavLink>
-          <Link to="/" className="side__item side__item--quiet" title="Back to tudumm.in">
-            <ArrowUpRight size={16} aria-hidden="true" />
-            <span>Back to site</span>
-          </Link>
+          {!signedIn && (
+            <Link to="/" className="side__item side__item--quiet" title="Back to tudumm.in">
+              <ArrowUpRight size={16} aria-hidden="true" />
+              <span>Back to site</span>
+            </Link>
+          )}
           <p className="side__ver mono">beta</p>
         </div>
       </aside>
