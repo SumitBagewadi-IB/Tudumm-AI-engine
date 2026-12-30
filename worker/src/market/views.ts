@@ -33,7 +33,7 @@ export async function derivativesView(db: MarketDb, i: InstrumentDef) {
 
 /** While the market is open an older chain keeps its strikes and open interest, without prices, for this long. */
 const CHAIN_KEEP_SEC = 300;
-/** The India VIX answer is kept 15 s at the edge and 15 s on the page. */
+/** The India VIX answer is kept 5 s at the edge and 25 s on the page. */
 const VIX_MAX_MS = 30_000;
 
 export function chainView(i: InstrumentDef, c: ChainSnapshot, now: number) {

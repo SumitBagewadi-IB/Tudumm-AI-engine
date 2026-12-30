@@ -310,10 +310,10 @@ function FundLive({ inst }: { inst: Instrument }) {
 }
 
 /* ---------------- context ---------------- */
-/** India VIX is up to 30 s old when sent and the edge keeps an answer 15 s: a minute in all. */
-const LEVEL_KEEP_MS = 15_000;
+/** India VIX is up to 30 s old when sent and the edge keeps an answer 5 s: a minute in all. */
+const LEVEL_KEEP_MS = 25_000;
 function ContextLive({ inst }: { inst: Instrument }) {
-  const q = useApi<ContextRes>(`mkt:ctx:${inst.symbol}`, () => marketApi.context(inst.symbol), { refreshMs: 10_000, staleMs: 5_000 });
+  const q = useApi<ContextRes>(`mkt:ctx:${inst.symbol}`, () => marketApi.context(inst.symbol), { refreshMs: 20_000, staleMs: 10_000 });
   const old = useAged(q.at, LEVEL_KEEP_MS);
   if (q.error && !q.data) return <Failed err={q.error} retry={() => void q.reload()} />;
   if (!q.data) return <Loading what="context" />;

@@ -167,7 +167,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
       case "fundamentals":
         return cached(request, ctx, 300, `fundamentals?symbol=${inst.symbol}`, () => fundamentalsView(db, inst));
       case "context":
-        return cached(request, ctx, 15, `context?symbol=${inst.symbol}`, () => contextView(db, inst));
+        return cached(request, ctx, 5, `context?symbol=${inst.symbol}`, () => contextView(db, inst));
     }
     return null;
   } catch (e) {
