@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 
 const L = await import("../../worker/src/market/live.ts");
 const W = await import("./watch.ts");
+const I = await import("./india.ts");
 const O = Date.parse("2026-12-29T05:00:00Z"); // Tuesday 10:30 IST, market open
 const SHUT = Date.parse("2026-12-29T11:30:00Z"); // 17:00 IST
 const row = { symbol: "ABC", price: 100, changePct: 1 };
@@ -77,11 +78,81 @@ test("a watched price is sent only while something keeps confirming it", () => {
   assert.equal(b.take(O + 3_000, 90_000).q.ABC?.p, 50);
 });
 
-test("feed, server and browser limits add up to a minute at most", () => {
+const NC = { exch: "N", exchType: "C" };
+const cash = (Token: number, at: number, LastRate = 50, x = {}) => ({ Exch: "N", ExchType: "C", Token, LastRate, PClose: 40, TickDt: `/Date(${at})/`, ...x }) as never;
+/** A tracked index and stock, a list stock and a stock future, on one feed. */
+function rig() {
+  const book = new I.IndiaBook();
+  book.setScrips(new Map([["NIFTY", { ...NC, code: 1 }], ["FINNIFTY", { ...NC, code: 2 }], ["TCS", { ...NC, code: 3 }]]) as never);
+  const watch = new W.WatchBook();
+  watch.set(new Map([["ABC", { ...NC, code: 5 }]]) as never, new Map([["TCS", { scrip: { exch: "N", exchType: "D", code: 9 }, expiry: "2026-12-29" }]]) as never);
+  const clock = new W.FeedClock();
+  const hear = (at: number, ...ticks: never[]) => {
+    clock.note(ticks, at);
+    for (const t of ticks) book.apply(t, at, clock.seen("NC", at));
+    watch.apply(ticks, at, clock);
+  };
+  return { book, watch, clock, hear, row: (at: number, alive = true) => W.liveRow(book, watch, clock, at, alive) };
+}
+
+test("normal running: a quiet stock stays on every page while others trade", () => {
+  const { hear, row, watch } = rig();
+  hear(O, cash(5, O - 600_000), cash(3, O), cash(1, O));
+  for (let s = 1; s <= 600; s++) {
+    const at = O + s * 1000;
+    hear(at, cash(1, at), cash(3, at));
+    // asked for over REST every 5 s once quiet for ASK_MS; the answer takes 2 s and has the same old trade
+    if (s % 5 === 2 && watch.quiet(at - 2_000, W.ASK_MS).some((x) => x.code === 5)) hear(at, cash(5, O - 600_000));
+    if (s % 5) continue;
+    const l = row(at)!;
+    // still shown by the server just before the next push lands
+    for (const now of [at, at + 7_000]) assert.equal(L.listPrices(l, "2026-12-28", now).price(row0("ABC")).price, 50, `after ${s} s`);
+  }
+});
+const row0 = (symbol: string) => ({ symbol, price: 0, changePct: 0 });
+
+test("a frozen broker that repeats old ticks: everything is withheld within 20 s", () => {
+  const { hear, row } = rig();
+  const all = [cash(1, O), cash(2, O), cash(3, O), cash(5, O - 30_000), cash(9, O, 60, { ExchType: "D" })];
+  hear(O, ...all);
+  assert.deepEqual(Object.keys(row(O)!.q).sort(), ["ABC", "FINNIFTY", "NIFTY", "TCS"]);
+  for (let s = 1; s <= 25; s++) hear(O + s * 1000, ...all);
+  assert.ok(row(O + 20_000));
+  assert.equal(row(O + 21_000), null);
+  // hours later the same answers still prove nothing
+  hear(O + 7_200_000, ...all);
+  assert.equal(row(O + 7_200_000), null);
+  hear(O + 7_201_000, cash(3, O + 7_201_000));
+  assert.deepEqual(Object.keys(row(O + 7_201_000)!.q), ["TCS"]);
+});
+
+test("every index is withheld after 20 s without a new value, a share is not", () => {
+  const { hear, row } = rig();
+  hear(O, cash(1, O), cash(2, O), cash(3, O));
+  hear(O + 21_000, cash(5, O + 21_000), cash(1, O), cash(2, O), cash(3, O));
+  assert.deepEqual(Object.keys(row(O + 21_000)!.q).sort(), ["ABC", "TCS"]);
+});
+
+test("futures that stop on their own are withheld on their own", () => {
+  const { hear, row } = rig();
+  hear(O, cash(3, O), cash(9, O, 60, { ExchType: "D" }));
+  assert.equal(row(O)!.f?.TCS?.p, 60);
+  hear(O + 21_000, cash(3, O + 21_000), cash(9, O, 60, { ExchType: "D" }));
+  assert.deepEqual(row(O + 21_000)!.f, {});
+});
+
+test("feed, server, edge and browser limits add up to a minute at most", () => {
   const ms = (file: string, re: RegExp) => Number(re.exec(readFileSync(new URL(file, import.meta.url), "utf8"))![1]!.replaceAll("_", ""));
-  const feed = ms("./main.ts", /livePrices\(now, alive \? [\d_]+ : ([\d_]+)\)/);
   const page = Math.max(ms("../../web/src/components/DataProvider.tsx", /SHOW_MAX_MS = ([\d_]+)/), ms("../../web/src/api/live.ts", /KEEP_PRICES_MS = ([\d_]+)/));
-  assert.ok(feed + L.LIVE_MAX_SEC * 1000 + page <= 60_000);
+  const edge = 1000 * ms("../../worker/src/market/routes.ts", /ctx, (\d+), "universe"/);
+  const list = ms("../../web/src/api/opps.ts", /LIST_KEEP_MS = ([\d_]+)/); // these answers aren't kept at the edge
+  // the feed dies right after a push: how long does the server go on showing a price last confirmed `quiet` s before?
+  for (let quiet = 0; quiet <= W.SEND_MAX_MS / 1000; quiet++) {
+    const l = { at: new Date(O).toISOString(), q: { ABC: { p: 1, c: 0, a: O / 1000 - 900, ...I.unconfirmed(quiet * 1000) } } };
+    let s = 0;
+    while (L.confirmed(l, l.q.ABC, O + (s + 1) * 1000)) s++;
+    assert.ok((quiet + s) * 1000 + Math.max(edge + page, list) <= 60_000, `${quiet} s before the last push`);
+  }
 });
 
 test("Sensex in the header: live in the session, the close after it, nothing old", async () => {

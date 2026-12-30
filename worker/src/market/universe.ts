@@ -6,15 +6,15 @@ import type { InstrumentDef } from "./types";
 import type { MarketDb, Row } from "./store";
 import { ledgerHeadStmt, parseJson, stmt } from "./store";
 import type { SignalRow } from "./service";
-import { headlineIndices, isCurrent, LIVE_MAX_SEC, liveStmt, midSession, parseLive } from "./live";
+import { confirmed, headlineIndices, isCurrent, LIVE_MAX_SEC, liveStmt, midSession, parseLive } from "./live";
 
 const STALE_SEC: Record<string, number> = { realtime: 1800, eod: 6 * 86400 };
 
 /** In the NSE session a price must have been confirmed in the last minute and traded in the last three;
  *  outside it, the last session's close stays valid over weekends and short holidays. */
-function isStale(i: InstrumentDef, freshness: string, asOf: string | null, now: number, confirmed: string | null): boolean {
+function isStale(i: InstrumentDef, freshness: string, asOf: string | null, now: number, confirmedAt: string | null): boolean {
   if (!asOf) return true;
-  if (nseSessionOpen(now)) return freshness !== "realtime" || now - Date.parse(confirmed ?? asOf) > LIVE_MAX_SEC * 1000 || now - Date.parse(asOf) > 180_000;
+  if (nseSessionOpen(now)) return freshness !== "realtime" || now - Date.parse(confirmedAt ?? asOf) > LIVE_MAX_SEC * 1000 || now - Date.parse(asOf) > 180_000;
   if (freshness === "realtime" && midSession(Date.parse(asOf))) return true; // the feed stopped before the close
   const age = (now - Date.parse(asOf)) / 1000;
   if (i.market === "IN" && freshness === "realtime") return age > 5 * 86400;
@@ -180,7 +180,7 @@ export async function buildUniverse(db: MarketDb, now = Date.now(), reuse = fals
     const qr = q.get(i.symbol);
     const asOf = qr ? String(qr.as_of) : null;
     const freshness = servedFreshness(i, qr ? String(qr.source) : null);
-    const stale = isStale(i, freshness, asOf, now, live?.q[i.symbol] ? live.at : null);
+    const stale = isStale(i, freshness, asOf, now, live && confirmed(live, live.q[i.symbol], now) ? live.at : null);
     const s = st.get(i.symbol);
     const o = op.get(i.symbol);
     const closed = lc.get(i.symbol) ?? null;

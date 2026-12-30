@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pushOntoInstruments, pushOntoRows, pushOntoSegments, type PricePush } from "../src/engine/livePush.ts";
+import { ageInstruments, pushOntoInstruments, pushOntoRows, pushOntoSegments, tooOld, withoutPrices, type PricePush } from "../src/engine/livePush.ts";
 
 const T = Date.parse("2026-12-30T05:00:00.000Z");
 const iso = (s: number) => new Date(T + s * 1000).toISOString();
@@ -15,10 +15,12 @@ test("a sent price replaces an older one, and never a newer one", () => {
   assert.deepEqual([c.price, c.prevClose], [11, 99]);
 });
 
-test("a price the feed stops confirming is withheld after a minute, and one that stopped trading after three", () => {
-  assert.equal(pushOntoInstruments([inst("TCS", 100, iso(-50))], push({}))[0].stale, false);
-  assert.equal(pushOntoInstruments([inst("TCS", 100, iso(-61))], push({}))[0].stale, true);
+test("a price the feed stops confirming is withheld after 20 seconds, and one that stopped trading after three minutes", () => {
+  assert.equal(pushOntoInstruments([inst("TCS", 100, iso(-15))], push({}))[0].stale, false);
+  assert.equal(pushOntoInstruments([inst("TCS", 100, iso(-21))], push({}))[0].stale, true);
   assert.equal(pushOntoInstruments([inst("TCS", 100, iso(-200))], push({ TCS: [100, 1, sec(-200), 99] }))[0].stale, true);
+  // quiet but still confirmed
+  assert.equal(pushOntoInstruments([inst("TCS", 100, iso(-100))], push({ TCS: [100, 1, sec(-100), 99] }))[0].stale, false);
 });
 
 test("nightly lists: current price, change and distance from the high; nothing when there is no price", () => {
@@ -41,4 +43,17 @@ test("header indices: the pushed price, or none once it is no longer sent", asyn
   const push = (q: object) => ({ t: "p", at: "2026-12-30T05:00:00Z", q, f: {} }) as never;
   assert.equal(pushOntoIndices(list, push({ SENSEX: [81000.5, 0.4, 1] }))[0]?.price, 81000.5);
   assert.equal(pushOntoIndices(list, push({}))[0]?.price, null);
+});
+
+test("after a break the first prices sent bring the page back, even for a stock that hasn't traded since", () => {
+  const old = ageInstruments([inst("TCS", 100, iso(-40)), inst("INFY", 50, iso(-40)), inst("SBIN", 10, iso(-40))]);
+  assert.deepEqual(old.map((i) => i.stale), [true, true, true]);
+  const [a, b, c] = pushOntoInstruments(old, push({ TCS: [101, 1, sec(-1), 99], INFY: [50, 0, sec(-40), 99] }));
+  assert.deepEqual([a.price, a.stale, b.price, b.stale], [101, false, 50, false]);
+  assert.equal(c.stale, true, "not in the message, so still old");
+});
+
+test("lists that can't be refreshed keep their stocks and lose their prices, in market hours only", () => {
+  assert.deepEqual([tooOld(T, 20_000, T + 20_000, true), tooOld(T, 20_000, T + 20_001, true), tooOld(T, 20_000, T + 9e6, false)], [false, true, false]);
+  assert.deepEqual(withoutPrices([{ symbol: "A", price: 90, changePct: 1, offHighPct: 10 }]), [{ symbol: "A", price: null, changePct: null, offHighPct: 10 }]);
 });

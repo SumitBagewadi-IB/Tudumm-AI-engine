@@ -6,7 +6,7 @@
 // confirms them in /admin/broker.
 import { cacheGet, cachePut } from "../lib/net.ts";
 import { LIVE_KEY, type LiveSnapshot } from "../../worker/src/market/live.ts";
-import { closingPrices, HEADLINE, listScrips, nearFutures, WATCH_FILE, WatchBook } from "./watch.ts";
+import { ASK_MS, closingPrices, FeedClock, HEADLINE, listScrips, liveRow, nearFutures, WATCH_FILE, WatchBook } from "./watch.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -167,6 +167,8 @@ export async function main(argv: string[]): Promise<number> {
   let derivativeCatalogRows: ScripRow[] = [];
   let derivativesOn = false; // subscribed on the current feed
   const watch = new WatchBook();
+  const clock = new FeedClock();
+  let frozen = false;
   const GAP_FILE = "live-gaps.json";
   const gaps = new Gaps(cacheGet<GapState>(GAP_FILE), Date.now());
   let gapsSavedAt = 0;
@@ -391,9 +393,10 @@ export async function main(argv: string[]): Promise<number> {
           if (missed) log("india", `prices were silent for a while: ${missed} 15-minute bars to fetch again`);
           if (missed || at - gapsSavedAt > 60_000) saveGaps();
         }
-        for (const t of ticks) book.apply(t, at);
+        clock.note(ticks, at);
+        for (const t of ticks) book.apply(t, at, clock.seen("NC", at));
         derivativesBook?.apply(ticks, at);
-        watch.apply(ticks, at);
+        watch.apply(ticks, at, clock);
         startDerivatives();
       },
       onOpenInterest: (rows) => derivativesBook?.applyOpenInterest(rows, Date.now()),
@@ -481,11 +484,13 @@ export async function main(argv: string[]): Promise<number> {
       const candles = [...(dayDue ? book.bars.values() : []), ...intradayCandles];
       // One row with every current price: this is what users see, so it goes out with every push.
       if (open) {
-        // While the stream runs, a quiet stock simply hasn't traded. Once it stops, nothing older than 20 s goes
-        // out: with 20 s on the server and 20 s in the browser, no price is ever shown more than a minute old.
-        const w = watch.take(now, alive ? 90_000 : 20_000);
-        const q = { ...w.q, ...book.livePrices(now, alive ? 45_000 : 20_000) };
-        if (Object.keys(q).length) snapshots.push({ key: LIVE_KEY, json: { at: iso, q, f: w.f } satisfies LiveSnapshot, asOf: iso, source: "5paisa" });
+        // Each price says how long ago it was confirmed when that is over 20 s, and the server and the browser
+        // allow it that much less time: no price is ever shown more than a minute after its last confirmation.
+        const row = liveRow(book, watch, clock, now, alive);
+        if (row) snapshots.push({ key: LIVE_KEY, json: row, asOf: iso, source: "5paisa" });
+        const stuck = clock.frozen("NC", now);
+        if (stuck !== frozen) (stuck ? warn : log)("india", stuck ? "no new trades from 5paisa for 20 s: prices are withheld" : "new trades are arriving");
+        frozen = stuck;
       }
       if (!quotes.length && !candles.length && !snapshots.length) return;
       const r = await send({ job: "live-india", quotes, candles, snapshots, lifecycle: true });
@@ -507,17 +512,22 @@ export async function main(argv: string[]): Promise<number> {
 
   /** REST fallback for scrips the websocket hasn't ticked recently (also covers indices if the feed omits them). */
   let restBusy = false;
+  let restAt = 0;
   const indiaRest = async () => {
     if (!fp || !fp.accessToken || !nseSessionOpen(Date.now())) return;
-    if (restBusy) return;
-    const quiet = book.quiet(Date.now(), 15_000);
-    const others = watch.quiet(Date.now(), 45_000);
+    // every 5 s is for the few quiet stocks; with the stream down it is every price, so half as often
+    if (restBusy || (!ist.feedOpen && Date.now() - restAt < 9_000)) return;
+    const quiet = book.quiet(Date.now(), ASK_MS);
+    const others = watch.quiet(Date.now(), ASK_MS);
     if (!quiet.length && !others.length) return;
     restBusy = true;
+    restAt = Date.now();
     try {
       const ticks = await fp.marketFeed([...quiet.map((s) => book.bySymbol.get(s)).filter((x): x is NonNullable<typeof x> => !!x), ...others]);
-      for (const t of ticks) book.apply(t, Date.now());
-      watch.apply(ticks, Date.now());
+      const at = Date.now();
+      clock.note(ticks, at);
+      for (const t of ticks) book.apply(t, at, clock.seen("NC", at));
+      watch.apply(ticks, at, clock);
       ist.restFails = ticks.length ? 0 : ist.restFails + 1;
       startDerivatives();
     } catch (e) {
@@ -576,7 +586,7 @@ export async function main(argv: string[]): Promise<number> {
     const inWindow = weekday && p.min >= 9 * 60 && p.min < 15 * 60 + 35;
     // Stream and REST both silent for a while in the session: the token has probably been revoked
     // (e.g. a login elsewhere). Log in again, at most once every 10 minutes.
-    if (nseSessionOpen(now) && ist.restFails >= 6 && now - ist.lastMsgAt > 120_000 && now - ist.loggedInAt > 600_000) {
+    if (nseSessionOpen(now) && ist.restFails >= 12 && now - ist.lastMsgAt > 120_000 && now - ist.loggedInAt > 600_000) {
       warn("india", "no data from 5paisa for 2 minutes; logging in again");
       ist.loginDay = "";
       return;
@@ -684,7 +694,7 @@ export async function main(argv: string[]): Promise<number> {
   if (cfg.india) {
     timers.push(setInterval(indiaTick, 20_000));
     timers.push(setInterval(indiaPush, cfg.pushMsIn));
-    timers.push(setInterval(indiaRest, 10_000));
+    timers.push(setInterval(indiaRest, 5_000));
     timers.push(setInterval(segmentsPoll, 10_000));
     void segmentsPoll(true); // show the last prices after a start outside market hours too
   }

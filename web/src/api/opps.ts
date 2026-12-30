@@ -2,10 +2,10 @@
 import { api } from "./client";
 import { useSession } from "./session";
 import { useMemo } from "react";
-import { pushOntoRows } from "../engine/livePush";
+import { pushOntoRows, withoutPrices } from "../engine/livePush";
 import { nseSession } from "../engine/sessions";
 import { pricesFlow, usePushed } from "./live";
-import { useApi } from "./useApi";
+import { useAged, useApi } from "./useApi";
 
 export interface OppRow {
   symbol: string;
@@ -58,13 +58,19 @@ export function useOpps() {
   const s = useSession();
   const q = useApi<OppsRes>(s.status === "unknown" ? null : `me:opps:${s.me?.user.id ?? "guest"}:${s.me?.plan.id ?? "free"}`, () => api<OppsRes>("/api/v1/opportunities"), { refreshMs: 10_000, pushed: pricesFlow });
   const { p } = usePushed();
+  const old = useAged(q.at, LIST_KEEP_MS);
   const data = useMemo(() => {
     const d = q.data;
-    if (!d?.available || !p || !newer(p.at, d.prices)) return d;
-    return { ...d, rows: pushOntoRows(d.rows, p), prices: { state: "live" as const, asOf: p.at } };
-  }, [q.data, p]);
+    if (!d?.available) return d;
+    if (p && newer(p.at, d.prices)) return { ...d, rows: pushOntoRows(d.rows, p), prices: { state: "live" as const, asOf: p.at } };
+    return old ? { ...d, rows: withoutPrices(d.rows), prices: NO_PRICES } : d;
+  }, [q.data, p, old]);
   return { ...q, data };
 }
+
+/** A list's own prices are up to 40 s old when sent (worker/src/market/live.ts), so nothing shown is over a minute old. */
+export const LIST_KEEP_MS = 20_000;
+export const NO_PRICES: ListPrices = { state: "updating", asOf: null };
 
 /** Pushed prices replace a list's own only in market hours, and only when they were made later. */
 export const newer = (at: string, own: ListPrices) => nseSession().state === "open" && (own.state !== "live" || !own.asOf || Date.parse(at) > Date.parse(own.asOf));

@@ -4,7 +4,7 @@ import type { MarketDb } from "./store";
 import { parseJson, readSnapshotsStmt } from "./store";
 import type { ChainSnapshot } from "./snapshots";
 import { NSE_HOLIDAYS, nseSessionOpen } from "./instruments";
-import { isCurrent, LIVE_KEY, parseLive, istDay, lastCloseDay, midSession } from "./live";
+import { confirmed, isCurrent, LIVE_KEY, parseLive, istDay, lastCloseDay, midSession } from "./live";
 
 export type SegmentKind = "commodity" | "currency";
 export interface SegmentItem {
@@ -58,7 +58,8 @@ export async function segmentsView(db: MarketDb, nowMs = Date.now()) {
       const last = e && e.expiry === c.expiry && e.asOf < c.asOf ? e : null;
       const pick = <T,>(live: T | null | undefined, old: T | null | undefined): T | null => live ?? old ?? null;
       const behind = !session && istDay(Date.parse(c.asOf)) < newest;
-      const cur = (live ?? (behind ? closing : null))?.f?.[i.symbol];
+      const x = (live ?? (behind ? closing : null))?.f?.[i.symbol];
+      const cur = live && !confirmed(live, x, nowMs) ? undefined : x;
       const oldChain = s?.source === "5paisa" && nowMs - Date.parse(c.asOf) > 60_000;
       const fut = cur
         ? { price: cur.p, expiry: cur.e }
