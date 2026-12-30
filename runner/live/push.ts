@@ -44,7 +44,7 @@ export class Ingest {
     const quotes = body.quotes ?? [];
     if (quotes.length > 120) throw new Error("ingest: more than 120 quotes in one push");
     let last: unknown = null;
-    const live = body.snapshots?.find((s) => s.key === LIVE_KEY);
+    const live = body.snapshots?.find((s) => s.source === "5paisa" && (s.key === LIVE_KEY || /^(deriv|seg):/.test(s.key)));
     for (let k = 0; k < tries; k++) {
       // old prices are not worth sending again: the next push has new ones, and the bars this one carried
       if (k && live && Date.now() - Date.parse(live.asOf) > LIVE_MAX_SEC * 1000) break;

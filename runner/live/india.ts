@@ -13,8 +13,6 @@ import { parseNetDate } from "./fivepaisa.ts";
 export const IN_DEFS = INSTRUMENTS.filter((i) => i.market === "IN");
 export const VIX = "INDIAVIX";
 const MAX_LIVE_QUOTE_AGE_MS = 120_000;
-/** An index is worked out every second or so, so an older time on it means it is frozen. */
-export const INDEX_MAX_MS = 20_000;
 const INDICES = new Set([...IN_DEFS.filter((i) => i.assetClass === "index").map((i) => i.symbol), VIX]);
 /** For the live row: how long ago the price was confirmed, once that is longer than the server assumes (LIVE_MAX_SEC). */
 export const unconfirmed = (ms: number): { k?: number } => (ms > 20_000 ? { k: Math.ceil(ms / 1000) } : {});
@@ -335,6 +333,8 @@ export class IndiaBook {
   private lastMarketTickMs = new Map<string, number>();
   lastTickMs = new Map<string, number>();
   dirty = new Set<string>();
+  /** Longest time between two values of each index in the session, for the log. */
+  indexGapMs = new Map<string, number>();
   vixHist: [string, number][] = [];
 
   setScrips(m: Map<string, FpScrip>): void {
@@ -354,6 +354,8 @@ export class IndiaBook {
       this.lastTickMs.set(sym, seenMs); // REST can trail the stream by a trade
       return;
     }
+    const before = this.lastMarketTickMs.get(sym);
+    if (INDICES.has(sym) && before && nseSessionOpen(before) && nseSessionOpen(tickMs) && istYmd(before) === istYmd(tickMs)) this.indexGapMs.set(sym, Math.max(this.indexGapMs.get(sym) ?? 0, tickMs - before));
     this.lastMarketTickMs.set(sym, tickMs);
     const previousClose = Number(t.PClose);
     const pc = Number.isFinite(previousClose) && previousClose > 0 ? previousClose : null;
@@ -442,8 +444,9 @@ export class IndiaBook {
     const bucket = Math.floor(nowMs / 900_000) * 900;
     for (const [sym, q] of this.quotes) {
       const at = Date.parse(q.asOf);
-      const quietMs = nowMs - (this.lastTickMs.get(sym) ?? 0);
-      if (q.source !== "5paisa" || !(nowMs - at <= (INDICES.has(sym) ? INDEX_MAX_MS : MAX_LIVE_QUOTE_AGE_MS)) || quietMs > maxMs) continue;
+      // an index has no quiet spells: only a newer value confirms it, never the same one again
+      const quietMs = Math.max(nowMs - (this.lastTickMs.get(sym) ?? 0), INDICES.has(sym) ? nowMs - at : 0);
+      if (q.source !== "5paisa" || !(nowMs - at <= MAX_LIVE_QUOTE_AGE_MS) || quietMs > maxMs) continue;
       const day = this.bars.get(sym);
       const b = [bucket - 900, bucket].flatMap((t) => {
         const x = this.intradayBars.get(`${sym}|${t}`);

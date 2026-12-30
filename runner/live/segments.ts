@@ -117,6 +117,9 @@ export function segmentSnapshots(contracts: SegmentContract[], ticks: FpTick[], 
   const by = new Map(ticks.map((t) => [`${t.Exch}|${t.ExchType}|${t.Token}`, t]));
   const pos = (x: unknown) => (Number.isFinite(Number(x)) && Number(x) > 0 ? Number(x) : null);
   const out: SnapshotRow[] = [];
+  // Gold or crude trades every few seconds, so the newest trade in the answer shows how current all of it is:
+  // a broker that is frozen but still answering repeats old ones.
+  const seen = new Date(Math.min(nowMs, Math.max(0, ...ticks.map((t) => parseNetDate(t.TickDt) ?? 0).filter((at) => at <= nowMs + 5_000)))).toISOString();
   for (const kind of ["commodity", "currency"] as const) {
     if (!force && !segmentSessionOpen(kind, nowMs, 2)) continue;
     const items: SegmentItem[] = [];
@@ -138,7 +141,7 @@ export function segmentSnapshots(contracts: SegmentContract[], ticks: FpTick[], 
     }
     if (!items.length) continue;
     const asOf = new Date(nowMs).toISOString();
-    out.push({ key: `seg:${kind}`, json: { kind, items, asOf } satisfies SegmentSnapshot, asOf, source: "5paisa" });
+    out.push({ key: `seg:${kind}`, json: { kind, items, asOf, seen } satisfies SegmentSnapshot, asOf, source: "5paisa" });
   }
   return out;
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ageInstruments, pushOntoInstruments, pushOntoRows, pushOntoSegments, tooOld, withoutPrices, type PricePush } from "../src/engine/livePush.ts";
+import { ageInstruments, ageSegments, withoutChainPrices, withoutLevels, pushOntoInstruments, pushOntoRows, pushOntoSegments, tooOld, withoutPrices, type PricePush } from "../src/engine/livePush.ts";
 
 const T = Date.parse("2026-12-30T05:00:00.000Z");
 const iso = (s: number) => new Date(T + s * 1000).toISOString();
@@ -56,4 +56,25 @@ test("after a break the first prices sent bring the page back, even for a stock 
 test("lists that can't be refreshed keep their stocks and lose their prices, in market hours only", () => {
   assert.deepEqual([tooOld(T, 20_000, T + 20_000, true), tooOld(T, 20_000, T + 20_001, true), tooOld(T, 20_000, T + 9e6, false)], [false, true, false]);
   assert.deepEqual(withoutPrices([{ symbol: "A", price: 90, changePct: 1, offHighPct: 10 }]), [{ symbol: "A", price: null, changePct: null, offHighPct: 10 }]);
+});
+
+test("futures that can't be refreshed lose their price and keep their row, until a push brings it back", () => {
+  const own = (open: boolean) => ({ open, live: open, asOf: iso(-30), items: [{ symbol: "GOLD" }] });
+  const d = { fno: ["TCS", "NIFTY"].map((symbol) => ({ symbol, asOf: iso(-5), future: { price: 1, expiry: "x" }, pcr: 0.9, freshness: "realtime", restAsOf: null })), commodity: own(true), currency: own(false) } as any;
+  assert.deepEqual(ageSegments(d, false, false), d);
+  const old = ageSegments(d, true, true);
+  assert.deepEqual(old.fno.map((r) => [r.symbol, r.future, r.pcr]), [["TCS", null, 0.9], ["NIFTY", null, 0.9]]);
+  assert.deepEqual([old.commodity.live, old.commodity.items.length, old.currency.open], [false, 1, false]);
+  // TCS hasn't traded since the page last asked, and is still confirmed; NIFTY is missing from the message
+  const back = pushOntoSegments(old, push({}, { TCS: [1, sec(-60), "x"] }), [{ t: "s", at: iso(0), kind: "commodity", items: [{ symbol: "GOLD" }] as any }]);
+  assert.deepEqual(back.fno.map((r) => r.future?.price ?? null), [1, null]);
+  assert.equal(back.commodity.live, true);
+});
+
+test("old option prices and the VIX level go; strikes, open interest, day-end chains and words stay", () => {
+  const d = { available: true, source: "5paisa", spot: 100, futuresMarket: { price: 1 }, quoteCoverage: { selected: 1, listed: 1, live: 1, oldestQuoteAgeSec: 1 }, rows: [{ strike: 100, callOI: 5, callLTP: 7, putLTP: 8 }] } as any;
+  const x = withoutChainPrices(d);
+  assert.deepEqual([x.spot, x.futuresMarket, x.quoteCoverage?.live, x.rows], [null, null, 0, [{ strike: 100, callOI: 5, callLTP: null, putLTP: null }]]);
+  assert.equal(withoutChainPrices({ ...d, source: "nse-archives" }).spot, 100);
+  assert.deepEqual(withoutLevels({ available: true, items: [{ kind: "sentiment", label: "V", value: 13, note: "n" }, { kind: "macro", label: "T", value: "uptrend" }] }).items?.map((i) => i.value), ["—", "uptrend"]);
 });

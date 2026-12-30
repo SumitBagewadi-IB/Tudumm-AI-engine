@@ -8,10 +8,11 @@ import type { DerivativesRes } from "./market";
 interface ChainPush { t: "d"; at: string; symbol: string; view: DerivativesRes }
 type Push = ((PricePush | SegmentPush | ChainPush) & { late?: number }) | { t: "calls"; at: string };
 
-/** Prices come every 5 s, commodities and currencies every 15 s, index options every 10 s. */
-const QUIET_MS = { p: 11_000, s: 35_000, d: 25_000 };
-/** Nothing pushed stays on screen longer than this without a newer push. */
-const KEEP_MS = 45_000;
+/** Prices come every 5 s, commodities and currencies every 10 s, index options every 10 s. */
+const QUIET_MS = { p: 11_000, s: 21_000, d: 14_000 };
+/** Nothing pushed stays on screen longer than this without a newer push. Commodities and currencies are up to 30 s old
+ *  when sent and option prices 40 s, so neither is ever over a minute old. */
+const KEEP_MS = { s: 26_000, d: 20_000 };
 /** Share prices: they are up to 40 s old when sent (worker/src/market/live.ts), so nothing shown is over a minute old. */
 const KEEP_PRICES_MS = 17_000;
 const HIDDEN_MS = 60_000;
@@ -115,7 +116,7 @@ function disconnect() {
 
 /** Tell the pages when a kind of message starts or stops arriving, or a pushed price has aged out. */
 function check() {
-  const now = [pricesFlow(), segmentsFlow(), chainFlows("NIFTY"), chainFlows("BANKNIFTY"), recent(got.p, KEEP_PRICES_MS), recent(got.s.commodity, KEEP_MS), recent(got.s.currency, KEEP_MS)].join();
+  const now = [pricesFlow(), segmentsFlow(), chainFlows("NIFTY"), chainFlows("BANKNIFTY"), recent(got.p, KEEP_PRICES_MS), recent(got.s.commodity, KEEP_MS.s), recent(got.s.currency, KEEP_MS.s), recent(got.d.NIFTY, KEEP_MS.d), recent(got.d.BANKNIFTY, KEEP_MS.d)].join();
   if (now === flowing) return;
   flowing = now;
   tell(flow);
@@ -158,12 +159,12 @@ export function watchChain(symbol: string): () => void {
 }
 
 const sub = (f: () => void) => on(data, f);
-/** What has been sent lately; anything older than 45 seconds is left out. */
+/** What has been sent lately; anything too old to show is left out. */
 export function usePushed() {
   const g = useSyncExternalStore(sub, () => got);
   return {
     p: recent(g.p, KEEP_PRICES_MS) ? g.p!.msg : null,
-    s: (["commodity", "currency"] as const).flatMap((k) => (recent(g.s[k], KEEP_MS) ? [g.s[k]!.msg] : [])),
-    chain: (symbol: string) => (recent(g.d[symbol], KEEP_MS) ? g.d[symbol].msg : null),
+    s: (["commodity", "currency"] as const).flatMap((k) => (recent(g.s[k], KEEP_MS.s) ? [g.s[k]!.msg] : [])),
+    chain: (symbol: string) => (recent(g.d[symbol], KEEP_MS.d) ? g.d[symbol].msg : null),
   };
 }

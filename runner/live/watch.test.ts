@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 const L = await import("../../worker/src/market/live.ts");
 const W = await import("./watch.ts");
 const I = await import("./india.ts");
+const D = await import("./derivatives.ts");
+const S = await import("../../worker/src/market/segments.ts");
 const O = Date.parse("2026-12-29T05:00:00Z"); // Tuesday 10:30 IST, market open
 const SHUT = Date.parse("2026-12-29T11:30:00Z"); // 17:00 IST
 const row = { symbol: "ABC", price: 100, changePct: 1 };
@@ -126,11 +128,38 @@ test("a frozen broker that repeats old ticks: everything is withheld within 20 s
   assert.deepEqual(Object.keys(row(O + 7_201_000)!.q), ["TCS"]);
 });
 
-test("every index is withheld after 20 s without a new value, a share is not", () => {
+test("an index is confirmed only by a newer value, and has as long as a quiet share to bring one", () => {
   const { hear, row } = rig();
   hear(O, cash(1, O), cash(2, O), cash(3, O));
-  hear(O + 21_000, cash(5, O + 21_000), cash(1, O), cash(2, O), cash(3, O));
-  assert.deepEqual(Object.keys(row(O + 21_000)!.q).sort(), ["ABC", "TCS"]);
+  // the same index values again and again, while shares trade
+  const at = (s: number) => (hear(O + s * 1000, cash(1, O), cash(2, O), cash(3, O), cash(5, O + s * 1000)), row(O + s * 1000)!.q);
+  assert.equal(at(20).FINNIFTY?.k, undefined);
+  assert.deepEqual([at(30).NIFTY?.k, at(30).FINNIFTY?.k, at(30).TCS?.k], [30, 30, undefined]);
+  assert.deepEqual(Object.keys(at(36)).sort(), ["ABC", "TCS"]);
+  // a value every 30 s, slower than any index should be, never drops off the page
+  for (let s = 60; s <= 360; s += 5) {
+    hear(O + s * 1000, cash(2, O + (s - (s % 30)) * 1000), cash(3, O + s * 1000));
+    assert.ok(row(O + s * 1000)!.q.FINNIFTY, `after ${s} s`);
+  }
+});
+
+test("index futures travel in the live row, and a frozen feed takes option prices away too", async () => {
+  const { IndiaDerivativesBook } = await import("./derivatives.ts");
+  const contract = (code: number, kind: string, x = {}) => ({ underlying: "NIFTY", kind, expiry: "2026-12-29", strike: null, optionType: null, lotSize: 75, listedOptionCount: 1, scrip: { exch: "N", exchType: "D", code }, ...x });
+  const d = new IndiaDerivativesBook([contract(20, "option", { strike: 100, optionType: "CE" }), contract(21, "future")] as never);
+  const { book, watch, clock, hear } = rig();
+  const fo = (code: number, at: number, p: number) => cash(code, at, p, { ExchType: "D" });
+  const tell = (now: number, ...ticks: never[]) => (hear(now, cash(1, now), cash(3, now), ...ticks), d.apply(ticks, now, clock.seen("ND", now)));
+  const ltp = (now: number) => (d.takeSnapshots(book.quotes, now)[0]?.json as { rows: { callLTP: number | null }[] } | undefined)?.rows[0]?.callLTP;
+  // the strike last traded ten minutes ago, and its offers still change
+  tell(O, fo(20, O - 600_000, 7), fo(21, O, 101));
+  assert.equal(ltp(O), 7);
+  assert.deepEqual(W.liveRow(book, watch, clock, O, true, d)!.f, { NIFTY: { p: 101, c: null, a: O / 1000, e: "2026-12-29" } });
+  for (let s = 5; s <= 20; s += 5) tell(O + s * 1000, fo(20, O - 600_000, 7), fo(21, O, 101));
+  assert.equal(ltp(O + 20_000), 7);
+  tell(O + 21_000, fo(20, O - 600_000, 7), fo(21, O, 101));
+  assert.equal(ltp(O + 21_000), undefined);
+  assert.deepEqual(W.liveRow(book, watch, clock, O + 21_000, true, d)!.f, {});
 });
 
 test("futures that stop on their own are withheld on their own", () => {
@@ -153,6 +182,15 @@ test("feed, server, edge and browser limits add up to a minute at most", () => {
     while (L.confirmed(l, l.q.ABC, O + (s + 1) * 1000)) s++;
     assert.ok((quiet + s) * 1000 + Math.max(edge + page, list) <= 60_000, `${quiet} s before the last push`);
   }
+  // NSE futures and option chains, commodities and currencies, India VIX
+  const route = (name: string) => 1000 * ms("../../worker/src/market/routes.ts", new RegExp(`ctx, (\\d+), ["\`]${name}`));
+  const [segs, evidence, live] = ["../../web/src/api/segments.ts", "../../web/src/components/LiveEvidence.tsx", "../../web/src/api/live.ts"];
+  const server = L.LIVE_MAX_SEC * 1000;
+  assert.ok(2 * server + route("segments") + ms(segs!, /FNO_KEEP_MS = ([\d_]+)/) <= 60_000);
+  assert.ok(D.CHAIN_MAX_MS + server + route("derivatives") + ms(evidence!, /CHAIN_KEEP_MS = ([\d_]+)/) <= 60_000);
+  assert.ok(D.CHAIN_MAX_MS + server + ms(live!, /KEEP_MS = \{ s: [\d_]+, d: ([\d_]+)/) <= 60_000);
+  assert.ok(S.SEG_MAX_SEC * 1000 + route("segments") + Math.max(ms(segs!, /REST_KEEP_MS = ([\d_]+)/), ms(live!, /KEEP_MS = \{ s: ([\d_]+)/)) <= 60_000);
+  assert.ok(ms("../../worker/src/market/views.ts", /VIX_MAX_MS = ([\d_]+)/) + route("context") + ms(evidence!, /LEVEL_KEEP_MS = ([\d_]+)/) <= 60_000);
 });
 
 test("Sensex in the header: live in the session, the close after it, nothing old", async () => {
