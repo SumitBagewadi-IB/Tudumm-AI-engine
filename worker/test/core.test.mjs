@@ -993,7 +993,12 @@ describe("admin", () => {
     let pub = await seen();
     assert.equal(pub.ai, null, "no scan has run here yet");
     assert.deepEqual(pub.people.map((x) => x.name), ["Asha Rao"]);
-    assert.deepEqual(pub.people[0].open, [{ symbol: "RELIANCE", direction: "LONG", status: "active" }]);
+    // This server runs on the real clock: a call opens during NSE hours and waits outside them (fixed-time cases: analyst.test.ts).
+    const { status: openStatus, ...openCall } = pub.people[0].open[0];
+    assert.equal(pub.people[0].open.length, 1);
+    assert.deepEqual(openCall, { symbol: "RELIANCE", direction: "LONG" });
+    assert.ok(["active", "pending"].includes(openStatus), openStatus);
+    assert.equal(openStatus, pubSig.json.signal.status, "same status as the call itself");
     assert.ok(!/key|login|hash/i.test(JSON.stringify(Object.keys(pub.people[0]))));
     assert.equal((await admin.patch(`/api/admin/analysts/${other.json.id}`, { listed: "yes" })).status, 400);
     assert.equal((await admin.patch(`/api/admin/analysts/${other.json.id}`, { listed: true, focus: "Bank stocks", bio: "Fifteen years covering lenders." })).status, 200);
