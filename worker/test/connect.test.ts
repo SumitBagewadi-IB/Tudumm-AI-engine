@@ -11,7 +11,7 @@ function make(over: Record<string, string> = {}) {
   db.exec("CREATE TABLE users (id TEXT PRIMARY KEY, status TEXT, email, email_verified, display_name, plan, plan_source, plan_expires_at, created_at, last_seen_at, country, marketing_opt_in); INSERT INTO users (id, status) VALUES ('u1','active'),('u2','active'); CREATE TABLE sessions (id TEXT PRIMARY KEY, user_id, token_hash, kind, user_agent, created_at, last_used_at, expires_at, revoked_at); CREATE TABLE audit_log (id, actor, action, target_type, target_id, detail, created_at); CREATE TABLE rate_limits (key TEXT PRIMARY KEY, count INTEGER, window_start TEXT, expires_at TEXT)");
   db.exec(readFileSync(new URL("../migrations/0013_connect.sql", import.meta.url), "utf8"));
   const wrap = (sql: string, a: unknown[] = []): any => ({ bind: (...x: unknown[]) => wrap(sql, x), all: async () => ({ results: db.prepare(sql).all(...(a as never[])) }), first: async () => db.prepare(sql).get(...(a as never[])) ?? null, run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...(a as never[])).changes) } }) });
-  const env: any = { DB: { prepare: wrap, batch: async (l: any[]) => Promise.all(l.map((x) => x.run())) }, SITE_URL: "https://tudumm.in", BROKER_VAULT_KEY: "v".repeat(40), SESSION_SECRET: "s".repeat(40), CONNECT_KITE_KEY: "kk", CONNECT_KITE_SECRET: "ks", CONNECT_FYERS_ID: "FY-100", CONNECT_FYERS_SECRET: "fs", CONNECT_DHAN_ID: "dp", CONNECT_DHAN_SECRET: "ds", ...over };
+  const env: any = { DB: { prepare: wrap, batch: async (l: any[]) => Promise.all(l.map((x) => x.run())) }, SITE_URL: "https://tudumm.in", BROKER_VAULT_KEY: "v".repeat(40), SESSION_SECRET: "s".repeat(40), CONNECT_KITE_KEY: "kk", CONNECT_KITE_SECRET: "kite-app-secret", CONNECT_FYERS_ID: "FY-100", CONNECT_FYERS_SECRET: "fyers-app-secret", CONNECT_DHAN_ID: "dp", CONNECT_DHAN_SECRET: "dhan-app-secret", ...over };
   return { db, env };
 }
 const at = (m: string, end: string) => connectRoutes.find((r) => r.method === m && r.path.endsWith(end))!.handler;
@@ -56,7 +56,7 @@ test("each broker: sign in on its own page, come back, and read the holdings", a
   for (const b of Object.keys(hosts)) {
     const l = await link(env, b);
     assert.equal(new URL(l.url).host, hosts[b]);
-    assert.ok(!/ks|fs\b|ds\b/.test(new URL(l.url).search), "no secret in the address");
+    assert.ok(!l.url.includes("app-secret"), "no secret in the address");
     assert.match(l.res.headers.get("location")!, /connected=1/, b);
     const h = (await (await at("GET", "/holdings")(ctx(env, b, { user: "u1" }))).json()) as any;
     assert.equal(h.items.map((x: any) => `${x.symbol}:${x.qty}`).join(), got[b]);
