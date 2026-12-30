@@ -138,3 +138,15 @@ test("a live price moves the last bar, opens the next one, and adds nothing afte
   assert.deepEqual(M.withPrice([bar], NaN, at(15, 7), 900), [bar]);
   assert.equal(M.withPrice([{ ...bar, t: at(0, 0) }], 12, at(15, 59), 86_400).length, 1);
 });
+
+test("hourly bars: volume is judged by the time of day, and the live price opens the right bar", () => {
+  const open = Date.UTC(2026, 11, 1, 3, 45) / 1000;
+  const bars = Array.from({ length: 12 }, (_, d) => Array.from({ length: 7 }, (_, h) => ({ t: open + d * DAY + h * 3600, o: 100, h: 101, l: 99, c: 100, v: h === 6 ? 25 : 100 }))).flat();
+  assert.match(M.explainBar(bars, bars.length - 1, "bars"), /on normal volume/, "the last hour is 15 minutes long every day");
+  assert.match(M.explainBar([...bars.slice(0, -1), { ...bars.at(-1)!, v: 100 }], bars.length - 1, "bars"), /4\.0 times the usual/);
+  const next = open + 12 * DAY;
+  assert.equal(M.withPrice(bars, 105, next + 60, 3600).at(-1)!.t, next, "a new day starts at 9:15");
+  assert.equal(M.withPrice(bars, 105, next - 60, 3600).length, bars.length, "not before it");
+  const four = bars.filter((b) => [0, 4].includes(((b.t - open) % DAY) / 3600));
+  assert.equal(M.withPrice(four, 105, next + 5 * 3600, 14_400).at(-1)!.t, next + 4 * 3600, "13:15");
+});

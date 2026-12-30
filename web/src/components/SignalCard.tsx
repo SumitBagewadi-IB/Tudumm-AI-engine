@@ -223,8 +223,10 @@ function Reading({ s, big = false }: { s: Signal; big?: boolean }) {
   if (!big && m.side === null) return null;
   return (
     <div className={`sc__read ${big ? "sc__read--big" : ""}`}>
-      <MoodRing m={m} size={big ? 84 : 52} />
-      <div>
+      <span className="sc__ring" data-anchor="confluence">
+        <MoodRing m={m} size={big ? 84 : 52} />
+      </span>
+      <div data-anchor="why">
         <b className={`mcard__side is-${m.side ?? "none"}`}>{m.label}</b>
         <p>{m.why}</p>
       </div>

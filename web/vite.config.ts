@@ -77,5 +77,9 @@ export default defineConfig({
     proxy: { "/api": { target: API_TARGET, changeOrigin: REMOTE, secure: true, ws: false } },
   },
   preview: { port: 5180, strictPort: true, proxy: { "/api": { target: API_TARGET, changeOrigin: REMOTE, secure: true } } },
-  build: { chunkSizeWarningLimit: 900 },
+  build: {
+    chunkSizeWarningLimit: 900,
+    // The libraries change rarely: in a file of their own, a release doesn't make people download them again.
+    rollupOptions: { output: { manualChunks: (id) => (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id) ? "libs" : undefined) } },
+  },
 });

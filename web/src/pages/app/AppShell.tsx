@@ -1,9 +1,7 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Activity, ArrowUpRight, LayoutGrid, Radar, Search, ShieldCheck, Sparkles, Star, UserRound, UsersRound, Wallet } from "lucide-react";
 import { LogoMark, Wordmark } from "../../components/Logo";
-import { CommandPalette } from "../../components/CommandPalette";
-import { Onboarding } from "../../components/Onboarding";
 import { SessionChip, Toaster } from "../../components/ui";
 import { IndexStrip } from "../../components/IndexStrip";
 import { DataBanner, Disclaimer, EngineTag, LegalLinks, OfflineBanner } from "../../components/badges";
@@ -15,6 +13,11 @@ import { PERSONA_BY_ID, useProfile, useStore, watchlistStore } from "../../engin
 import { getInstrument, useDataset } from "../../engine/universe";
 import { useTick } from "../../engine/live";
 import { fmtPrice, fmtSignedPct, arrow, upDown } from "../../engine/format";
+
+// Search and setup aren't needed to show the first page. Search loads once the page has settled, so it opens at once.
+const loadSearch = () => import("../../components/CommandPalette");
+const CommandPalette = lazy(() => loadSearch().then((m) => ({ default: m.CommandPalette })));
+const Onboarding = lazy(() => import("../../components/Onboarding").then((m) => ({ default: m.Onboarding })));
 
 const NAV: { to: string; label: string; short?: string; icon: typeof Activity; end: boolean }[] = [
   { to: "/app", label: "Momentum", icon: Activity, end: true },
@@ -29,6 +32,12 @@ const NAV: { to: string; label: string; short?: string; icon: typeof Activity; e
 export function AppShell() {
   const profile = useProfile();
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [searched, setSearched] = useState(false);
+  if (cmdOpen && !searched) setSearched(true);
+  useEffect(() => {
+    const t = window.setTimeout(() => void loadSearch().catch(() => undefined), 3_000);
+    return () => window.clearTimeout(t);
+  }, []);
   const location = useLocation();
   const navigate = useNavigate();
   const fromPersona = (location.state as { fromPersona?: boolean } | null)?.fromPersona === true;
@@ -152,8 +161,12 @@ export function AppShell() {
         ))}
       </nav>
 
-      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
-      {showOnboarding && <Onboarding initialStep={!setup && profile.onboarded && consentDue ? 2 : fromPersona ? 1 : 0} onDone={() => setSetup(false)} />}
+      {searched && (
+        <Suspense fallback={null}>
+          <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
+        </Suspense>
+      )}
+      {showOnboarding && <Suspense fallback={null}><Onboarding initialStep={!setup && profile.onboarded && consentDue ? 2 : fromPersona ? 1 : 0} onDone={() => setSetup(false)} /></Suspense>}
       <PlanIntent />
       <UpgradeDialog />
       <SignOutDialog />

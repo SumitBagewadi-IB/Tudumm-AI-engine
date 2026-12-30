@@ -187,6 +187,9 @@ a.idx__item:hover .idx__name {
 .idx__px--down {
   background: color-mix(in srgb, var(--short) 24%, transparent);
 }
+.idx__none {
+  min-width: 128px; /* the room a price takes, so the others stay put when it arrives */
+}
 .idx__none,
 .idx__when {
   color: var(--text-3);
@@ -319,6 +322,7 @@ a.idx__item:hover .idx__name {
 /* page */
 .page {
   flex: 1;
+  min-height: 100svh; /* the footer starts below the screen, so it never jumps when the page fills in */
   min-width: 0;
   padding: 22px 24px 32px;
 }
@@ -973,7 +977,12 @@ a.idx__item:hover .idx__name {
     gap: 8px;
     justify-content: space-between;
   }
+  .idx__none {
+    min-width: 0;
+  }
   .idx__item {
+    flex: 1 1 0;
+    min-width: 0;
     display: grid;
     grid-template-columns: auto auto;
     justify-content: start;

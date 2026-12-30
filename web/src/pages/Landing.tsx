@@ -402,12 +402,12 @@ function FiveLayers() {
 /* ---------------- anatomy ---------------- */
 const CALLOUTS: { key: string; anchor: string; side: "l" | "r"; title: string; text: string }[] = [
   { key: "direction", anchor: "direction", side: "l", title: "Direction, in words", text: "▲ LONG or ▼ SHORT, never colour alone." },
+  { key: "confluence", anchor: "confluence", side: "l", title: "Confluence", text: "The ring shows how many of five layers agree. Dotted = not applicable." },
   { key: "stop", anchor: "stop", side: "l", title: "Stop-loss · −1R", text: "Where the idea is wrong, stated before where it pays." },
   { key: "entry", anchor: "lv-entry", side: "l", title: "Entry zone", text: "A band, not a tick. Pending until price trades inside it." },
-  { key: "why", anchor: "why", side: "l", title: "The why", text: "One or two plain sentences on the reason for the call." },
   { key: "confidence", anchor: "confidence", side: "r", title: "Confidence", text: "A 0–100 score for comparing calls. It isn't the chance of a profit." },
+  { key: "why", anchor: "why", side: "r", title: "The why", text: "Bull, neutral or bear, with the reason in one plain line." },
   { key: "targets", anchor: "t2", side: "r", title: "Targets · T1 / T2", text: "In R multiples. At T1 the stop moves to breakeven." },
-  { key: "confluence", anchor: "confluence", side: "r", title: "Confluence", text: "How many of five layers agree. Hatched = not applicable." },
   { key: "invalidation", anchor: "invalidation", side: "r", title: "Invalidated if", text: "The condition that cancels the call, even before the stop." },
 ];
 
@@ -420,6 +420,9 @@ function Anatomy() {
   const [geo, setGeo] = useState<{
     w: number;
     h: number;
+    /** Where the card starts inside the section. */
+    dx: number;
+    dy: number;
     pts: Record<string, { ax: number; ay: number; top: number; cx: number }>;
   } | null>(null);
 
@@ -453,19 +456,31 @@ function Anatomy() {
         pts[it.c.key] = { ax: it.ax, ay: it.ay, top: desktop ? top : 0, cx };
       }
     }
-    setGeo({ w: rb.width, h: rb.height, pts });
+    setGeo({ w: rb.width, h: rb.height, dx: cb.left - rb.left, dy: cb.top - rb.top, pts });
   }, []);
   const sym = inst?.symbol;
 
   useLayoutEffect(() => {
-    measure();
-    const ro = new ResizeObserver(() => measure());
-    if (wrap.current) ro.observe(wrap.current);
-    document.fonts?.ready.then(() => measure()).catch(() => undefined);
-    const t = window.setTimeout(measure, 1800);
+    const root = wrap.current;
+    if (!root) return;
+    // Measuring lays out the whole page, so it waits until this section is close, and runs once per frame at most.
+    let near = false;
+    let frame = 0;
+    const soon = () => {
+      if (near && !frame) frame = requestAnimationFrame(() => ((frame = 0), measure()));
+    };
+    const io = new IntersectionObserver((es) => ((near = !!es.at(-1)?.isIntersecting), soon()), { rootMargin: "900px" });
+    const ro = new ResizeObserver(soon);
+    io.observe(root);
+    ro.observe(root);
+    // A label or the card can change height without the section changing: a font arrives, a line wraps.
+    if (cardBox.current) ro.observe(cardBox.current);
+    for (const el of Object.values(calloutRefs.current)) if (el) ro.observe(el);
+    document.fonts?.ready.then(soon).catch(() => undefined);
     return () => {
+      io.disconnect();
       ro.disconnect();
-      window.clearTimeout(t);
+      cancelAnimationFrame(frame);
     };
   }, [measure, sym]);
 
@@ -483,7 +498,7 @@ function Anatomy() {
         <div className={`anat ${trades ? "" : "anat--list"}`} ref={wrap}>
           <div className="anat__col anat__col--l">
             {CALLOUTS.filter((c) => c.side === "l").map((c) => (
-              <Callout key={c.key} c={c} n={CALLOUTS.indexOf(c) + 1} top={geo?.pts[c.key]?.top} refCb={(el) => (calloutRefs.current[c.key] = el)} />
+              <Callout key={c.key} c={c} n={CALLOUTS.indexOf(c) + 1} top={geo?.pts[c.key]?.top} gone={!!geo && !geo.pts[c.key]} refCb={(el) => (calloutRefs.current[c.key] = el)} />
             ))}
           </div>
           <div className="anat__card" ref={cardBox}>
@@ -492,11 +507,8 @@ function Anatomy() {
               CALLOUTS.map((c) => {
                 const p = geo.pts[c.key];
                 if (!p) return null;
-                const cb = cardBox.current?.getBoundingClientRect();
-                const rb = wrap.current?.getBoundingClientRect();
-                if (!cb || !rb) return null;
                 return (
-                  <span key={c.key} className="anat__marker mono" style={{ left: p.ax - (cb.left - rb.left), top: p.ay - (cb.top - rb.top) }} aria-hidden="true">
+                  <span key={c.key} className="anat__marker mono" style={{ left: p.ax - geo.dx, top: p.ay - geo.dy }} aria-hidden="true">
                     {CALLOUTS.indexOf(c) + 1}
                   </span>
                 );
@@ -504,7 +516,7 @@ function Anatomy() {
           </div>
           <div className="anat__col anat__col--r">
             {CALLOUTS.filter((c) => c.side === "r").map((c) => (
-              <Callout key={c.key} c={c} n={CALLOUTS.indexOf(c) + 1} top={geo?.pts[c.key]?.top} refCb={(el) => (calloutRefs.current[c.key] = el)} />
+              <Callout key={c.key} c={c} n={CALLOUTS.indexOf(c) + 1} top={geo?.pts[c.key]?.top} gone={!!geo && !geo.pts[c.key]} refCb={(el) => (calloutRefs.current[c.key] = el)} />
             ))}
           </div>
           {geo && (
@@ -534,15 +546,18 @@ function Callout({
   c,
   n,
   top,
+  gone,
   refCb,
 }: {
   c: (typeof CALLOUTS)[number];
   n: number;
   top?: number;
+  /** The card has no such part to point at. */
+  gone?: boolean;
   refCb: (el: HTMLDivElement | null) => void;
 }) {
   return (
-    <div className="callout" ref={refCb} style={top !== undefined ? { top } : undefined}>
+    <div className="callout" ref={refCb} style={gone ? { display: "none" } : top !== undefined ? { top } : undefined}>
       <span className="callout__n mono">{String(n).padStart(2, "0")}</span>
       <p className="callout__t">{c.title}</p>
       <p className="callout__d">{c.text}</p>

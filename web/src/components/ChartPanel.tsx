@@ -23,7 +23,7 @@ import { fmtInr, openUpgrade } from "./plans";
 import { usePlans } from "../api/config";
 import { toast } from "./ui";
 
-const TF_NAME: Record<string, string> = { "15m": "15 min", "1H": "1 hour", "4H": "4 hours", "1D": "Daily", "1W": "Weekly" };
+const TF_NAME: Record<string, string> = { "15m": "15 min", "1H": "1 hour", "4H": "4 hour", "1D": "Daily", "1W": "Weekly" };
 const STYLES: { id: ChartStyle; name: string; plan: PlanId }[] = [
   { id: "candles", name: "Candles", plan: "free" },
   { id: "line", name: "Line", plan: "free" },
@@ -279,6 +279,12 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
           {prev && <span className={shown.c >= prev.c ? "c-long" : "c-short"}>{fmtSignedPct((shown.c / prev.c - 1) * 100)}</span>}
           {shown.v > 0 && <span className="t2">Vol {fmtCompact(shown.v)}</span>}
         </p>
+      )}
+      {!d && !q.error && (
+        <>
+          <p className="ohlc mono" aria-hidden="true">&nbsp;</p>
+          <p className="cwhy" aria-hidden="true" />
+        </>
       )}
       {shown && <p className={`cwhy ${tool === "none" ? "" : "t2"}`}>{drawTip(tool) ?? why}</p>}
       {mode === "rewind" && past && <RewindBar bars={all} at={cut} set={(i) => setCutT(all[i]!.t)} close={leave} time={intraday} />}

@@ -163,7 +163,9 @@ export function explainBar(bars: Bar[], i: number, unit: string, open = false): 
   const pct = move(i);
   const out: string[] = [];
   const word = Math.abs(pct) < 0.05 ? "Flat" : `${pct > 0 ? "Up" : "Down"} ${Math.abs(pct).toFixed(1)}%`;
-  const back = bars.slice(Math.max(0, i - 20), i).filter((k) => k.v > 0);
+  // within a day, volume is judged against the same time on earlier days: the first bar is always busy, the last hour short
+  const clock = b.t % 86_400;
+  const back = (clock ? bars.slice(Math.max(0, i - 520), i).filter((k) => k.t % 86_400 === clock) : bars.slice(Math.max(0, i - 20), i)).filter((k) => k.v > 0).slice(-20);
   const usual = back.reduce((s, k) => s + k.v, 0) / (back.length || 1);
   const r = !open && back.length >= 10 && b.v > 0 ? b.v / usual : null; // half a day's volume says nothing
   out.push(`${word}${open ? " so far" : ""}${r === null ? "" : r >= 1.5 ? ` on ${r.toFixed(1)} times the usual volume` : r <= 0.6 ? " on thin volume" : " on normal volume"}.`);
