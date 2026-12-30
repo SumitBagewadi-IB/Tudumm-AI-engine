@@ -1,4 +1,4 @@
-// The Tudumm reading: a bull, an owl (watching, no side) or a bear, inside a ring with one arc per check.
+// The Tudumm reading: a bull, a level mark (no clear side) or a bear, inside a ring with one arc per check.
 import type { CSSProperties } from "react";
 import { mood, type Mood, type Side, type Way } from "../engine/mood";
 import type { Signal } from "../engine/types";
@@ -23,7 +23,7 @@ export function MoodIcon({ side, size = 24 }: { side: Side; size?: number }) {
 }
 
 const WAY_WORD: Record<Way, string> = { up: "points up", down: "points down", flat: "no clear side", none: "no data" };
-/** The face inside its ring. Each arc is one check: green up, red down, grey undecided, faint no data. */
+/** The mark inside its ring. Each arc is one check: green up, red down, grey undecided, faint no data. */
 export function MoodRing({ m, size = 64 }: { m: Mood; size?: number }) {
   return (
     <svg className={`mring mring--${m.side ?? "none"} ${m.strong ? "is-strong" : ""}`} width={size} height={size} viewBox="0 0 72 72" role="img" aria-label={`${m.label}. ${m.checks.map((c) => `${c.name} ${WAY_WORD[c.way]}`).join(", ")}.`}>
@@ -33,7 +33,7 @@ export function MoodRing({ m, size = 64 }: { m: Mood; size?: number }) {
           <title>{`${c.name}: ${WAY_WORD[c.way]}`}</title>
         </path>
       ))}
-      <svg x="17" y="16.500" width="38" height="38" viewBox="0 0 48 48">
+      <svg x="18" y="18" width="36" height="36" viewBox="0 0 48 48">
         <path className="mring__face" fillRule="evenodd" d={FACE[m.side ?? "neutral"]} />
       </svg>
     </svg>
