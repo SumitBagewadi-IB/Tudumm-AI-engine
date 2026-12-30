@@ -119,7 +119,7 @@ function Current() {
   if (p?.id === "free" && p.ended)
     return (
       <p className="plansp__cur" role="status">
-        <b>{p.ended.trial ? "Your free trial ended" : `Your ${p.ended.name} plan ended`} on {fmtDate(p.ended.at)}.</b> You're on Basic now. Nothing was deleted: your {p.limits.alerts} oldest alerts keep working, and the rest start again if you get a plan.
+        <b>{p.ended.trial ? "Your free trial ended" : `Your ${p.ended.name} plan ended`} on {fmtDate(p.ended.at)}.</b> You're on Basic now. Nothing was deleted: your {p.limits.alerts} oldest alerts keep working, and the rest stay in your account. If you get a plan again, check in Account that the ones you want are on.
       </p>
     );
   if (!p || p.id === "free") return null;
