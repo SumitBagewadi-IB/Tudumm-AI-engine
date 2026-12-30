@@ -864,7 +864,20 @@ describe("admin", () => {
     const v = await c.post("/api/v1/auth/verify", { email, code: start.json.devCode });
     assert.equal(v.status, 403);
     assert.equal(v.json.error, "signups_closed");
-    await login(A, st.aliceEmail); // existing accounts still sign in
+    await login(A, st.bob.user.email); // existing accounts still sign in
+    // Alice has a plan: a code shown on screen proves nothing, so it can't open her account.
+    const a = new Client(A, { ip: freshIp() });
+    const shown = await a.post("/api/v1/auth/start", { email: st.aliceEmail });
+    const shut = await a.post("/api/v1/auth/verify", { email: st.aliceEmail, code: shown.json.devCode });
+    assert.equal(shut.status, 403);
+    assert.equal(shut.json.error, "email_verification_required");
+    assert.equal((await a.get("/api/v1/me")).status, 401);
+    const db = sqliteOf(A);
+    db.prepare("INSERT INTO payments (id, user_id, provider, provider_ref, amount_minor, currency, plan, status, created_at) VALUES ('guard', ?, 'dodo', 'guard', 19900, 'INR', 'pro', 'captured', ?)").run(st.bob.user.id, new Date().toISOString());
+    const again = await a.post("/api/v1/auth/start", { email: st.bob.user.email });
+    assert.equal((await a.post("/api/v1/auth/verify", { email: st.bob.user.email, code: again.json.devCode })).status, 403, "paid before, on Basic now");
+    db.prepare("DELETE FROM payments WHERE id = 'guard'").run();
+    db.close();
     assert.equal((await admin.put("/api/admin/flags/signups", { enabled: true })).status, 200);
     const f = await admin.get("/api/admin/flags/require_signal_approval");
     assert.equal(f.status, 200);
