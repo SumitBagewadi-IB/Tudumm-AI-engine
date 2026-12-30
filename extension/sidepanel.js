@@ -136,7 +136,7 @@ function detailBlock(symbol, list, { reveal = true } = {}) {
     UI.layerBreakdown(engine, symbol),
     sizerSlot,
     UI.setupFacts(engine, symbol),
-    h("div", { class: "detail-actions" }, UI.button(`Open ${symbol} in the terminal`, { kind: "primary", icon: "↗", onClick: () => P.openTerminal(symbol) })),
+    h("div", { class: "detail-actions" }, UI.button(`Open ${symbol} in Tudumm`, { kind: "primary", icon: "↗", onClick: () => P.openTerminal(symbol) })),
   ];
 }
 

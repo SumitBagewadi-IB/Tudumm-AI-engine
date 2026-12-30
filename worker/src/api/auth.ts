@@ -2,7 +2,7 @@
 import { json } from "../lib/edge";
 import { constantTimeEqual, hashSecret, randomDigits, randomToken, safeEqualHashed, sha256B64url, b64url, b64urlDecodeToString } from "../lib/crypto";
 import { first, isoIn, newId, nowIso } from "../lib/db";
-import { emailConfigured, maskEmail, sendEmail } from "../lib/email";
+import { emailConfigured, maskEmail, sendEmail, signInEmailsPerDay } from "../lib/email";
 import {
   clearHostCookie,
   hostCookie,
@@ -14,7 +14,7 @@ import {
   userAgent,
 } from "../lib/http";
 import { logError } from "../lib/log";
-import { enforce } from "../lib/ratelimit";
+import { enforce, hit } from "../lib/ratelimit";
 import { createSession, publicUser, sessionCookie } from "../lib/session";
 import { requireTurnstile } from "../lib/turnstile";
 import * as v from "../lib/validate";
@@ -43,6 +43,15 @@ async function authStart(c: Ctx): Promise<Response> {
 
   const delivery: "email" | "dev" | null = emailConfigured(c.env) ? "email" : devCodesActive(c.env) ? "dev" : null;
   if (!delivery) throw new HttpError(503, "email_unavailable", { message: "Sign-in by email isn't available right now." });
+
+  if (delivery === "email") {
+    // The email service has a daily limit for the whole site. Keep part of it for alerts, plan notes and replies.
+    const day = await hit(c.env, "mail:signin:day", signInEmailsPerDay(c.env), 86_400);
+    if (!day.ok) {
+      logError("auth.signin_email_limit", new Error(`daily limit of ${day.limit} reached`));
+      throw new HttpError(503, "email_day_limit", { retryAfter: day.retryAfter }, { "retry-after": String(Math.max(1, day.retryAfter)) });
+    }
+  }
 
   // Note: no users-table lookup here — the response is identical for new and existing emails.
   const code = randomDigits(6);

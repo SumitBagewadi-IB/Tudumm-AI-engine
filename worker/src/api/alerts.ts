@@ -18,11 +18,12 @@ interface AlertRow {
   threshold: number | null;
   one_shot: number;
   active: number;
+  plan_paused: number;
   created_at: string;
   last_triggered_at: string | null;
 }
 
-const ALERT_COLS = "id, symbol, kind, threshold, one_shot, active, created_at, last_triggered_at";
+const ALERT_COLS = "id, symbol, kind, threshold, one_shot, active, plan_paused, created_at, last_triggered_at";
 
 function mapAlert(r: AlertRow) {
   return {
@@ -32,6 +33,8 @@ function mapAlert(r: AlertRow) {
     threshold: r.threshold,
     oneShot: r.one_shot === 1,
     active: r.active === 1,
+    /** Off only because the plan ended: it comes back on by itself when a plan starts again. */
+    pausedByPlan: r.plan_paused === 1,
     createdAt: r.created_at,
     lastTriggeredAt: r.last_triggered_at,
   };
@@ -103,7 +106,7 @@ async function patchAlert(c: Ctx): Promise<Response> {
     const on = await first<{ n: number }>(c.env, "SELECT COUNT(*) AS n FROM alerts WHERE user_id = ? AND active = 1", user.id);
     if ((on?.n ?? 0) >= limit) throw new HttpError(409, "alert_limit_reached", { limit, plan });
   }
-  await c.env.DB.prepare("UPDATE alerts SET active = ?, one_shot = ?, threshold = ? WHERE id = ? AND user_id = ?")
+  await c.env.DB.prepare("UPDATE alerts SET active = ?, one_shot = ?, threshold = ?, plan_paused = 0 WHERE id = ? AND user_id = ?")
     .bind(active ? 1 : 0, oneShot ? 1 : 0, threshold, id, user.id)
     .run();
   const fresh = await first<AlertRow>(c.env, `SELECT ${ALERT_COLS} FROM alerts WHERE id = ? AND user_id = ?`, id, user.id);

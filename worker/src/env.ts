@@ -54,5 +54,6 @@ export interface Env {
   KITE_API_BASE?: string;
   /** ntfy.sh topic for the owner's phone alerts (feed down/recovered, daily Kite login reminder). A long random name. */
   NTFY_TOPIC?: string;
+  EMAILS_PER_DAY?: string; // what the email service allows in a day (100 when unset)
   ALERT_EMAIL?: string; // the owner's address, for "live prices have stopped"
 }

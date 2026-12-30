@@ -9,6 +9,7 @@ import { readFlag, runCycle } from "./service";
 import { dispatchOutbox, dispatchPrices } from "./outbox";
 import { marketUnavailable } from "./http";
 import { hubMessages, tellVisitors } from "./push";
+import { HOUR_BARS } from "./views";
 import { isCurrent, LIVE_KEY, type LiveSnapshot } from "./live";
 
 const TFS = new Set<CandleTf>(["15m", "1H", "4H", "1D", "1W"]);
@@ -107,6 +108,7 @@ export async function handleIngest(request: Request, env: Env, ctx: ExecutionCon
     await db.write([
       ...upsertCandles(candles),
       ...pruneCandles(pairs, 400),
+      ...pruneCandles([...new Set(pairs.map((x) => x.symbol))].map((symbol) => ({ symbol, tf: "1H" })), HOUR_BARS),
       ...upsertQuotes(quotes, nowIso),
       ...upsertSnapshots(snaps, nowIso),
       ...healthStmts(health, nowIso),

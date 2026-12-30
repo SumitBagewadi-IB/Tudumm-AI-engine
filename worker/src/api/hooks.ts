@@ -26,6 +26,16 @@ const CURRENT_PAID = (now: string) => `(u.plan IN ('pro', 'elite') AND (u.plan_e
  *  Reads every older alert of the person, so never run it on alerts that haven't otherwise matched. */
 const WITHIN_PLAN = (now: string) =>
   `(${CURRENT_PAID(now)} OR (SELECT COUNT(*) FROM alerts b WHERE b.user_id = a.user_id AND b.active = 1 AND b.kind <> 'signal_update' AND b.symbol <> '*' AND (b.created_at < a.created_at OR (b.created_at = a.created_at AND b.id < a.id))) < ${PLAN_BY_ID.free.limits.alerts})`;
+/** Alerts we switched off because a plan had ended come back on once a plan runs again, however it started.
+ *  Alerts the person switched off stay off. Runs every 15 minutes; reads only the paused ones. */
+export async function wakePlanAlerts(env: Pick<Env, "DB">): Promise<number> {
+  const r = await env.DB.prepare(
+    `UPDATE alerts SET active = 1, plan_paused = 0 WHERE plan_paused = 1 AND EXISTS (SELECT 1 FROM users u WHERE u.id = alerts.user_id AND u.status = 'active' AND ${CURRENT_PAID("?1")})`,
+  )
+    .bind(nowIso())
+    .run();
+  return Number(r.meta?.changes ?? 0);
+}
 /** The email service sends 100 a day. Alerts may use this many, so sign-in codes always have room. */
 const ALERT_EMAILS_PER_DAY = 40;
 /** Per person: after this many notes in a day the rest are in the app only. */
@@ -147,7 +157,7 @@ export async function onPricesUpdated(env: Env, prices: Record<string, number>):
     const unpaid = rows.filter((r) => r.paid !== 1).map((r) => r.id);
     if (unpaid.length) {
       const over = await env.DB.prepare(
-        `UPDATE alerts SET active = 0 WHERE active = 1 AND id IN (
+        `UPDATE alerts SET active = 0, plan_paused = 1 WHERE active = 1 AND id IN (
            SELECT a.id FROM json_each(?1) j JOIN alerts a ON a.id = j.value JOIN users u ON u.id = a.user_id WHERE NOT ${WITHIN_PLAN("?2")}) RETURNING id`,
       )
         .bind(JSON.stringify(unpaid), nowStr)

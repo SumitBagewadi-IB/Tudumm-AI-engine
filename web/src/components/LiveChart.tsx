@@ -20,7 +20,7 @@ export interface ChartHandle {
   latest: () => void;
   zoom: (factor: number) => void;
 }
-export const TF_SECONDS: Record<string, number> = { "15m": 900, "1D": 86400, "1W": 604800 };
+export const TF_SECONDS: Record<string, number> = { "15m": 900, "1H": 3600, "4H": 14400, "1D": 86400, "1W": 604800 };
 const LONG = "#3DD68C";
 const SHORT = "#FF5C4D";
 const BRAND = "#F5B841";

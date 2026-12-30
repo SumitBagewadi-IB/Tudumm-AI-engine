@@ -31,9 +31,9 @@ let refs = {};
 
 function version() {
   try {
-    return globalThis.chrome?.runtime?.getManifest?.().version || "0.2.1";
+    return globalThis.chrome?.runtime?.getManifest?.().version || "0.2.2";
   } catch {
-    return "0.2.1";
+    return "0.2.2";
   }
 }
 
@@ -139,11 +139,11 @@ function build() {
   refs.clearWatch = clearWatch;
 
   $form.replaceChildren(
-    section("Tudumm account", "Optional. Link to sync your watchlist with the web terminal. Unlinking revokes the extension's key on Tudumm.", acctPanel.el),
+    section("Tudumm account", "Optional. Link to sync your watchlist with tudumm.in. Unlinking revokes the extension's key on Tudumm.", acctPanel.el),
     section("Data", "What the popup, side panel and chip show.", dataNote),
     section(
       "Tudumm web app",
-      "Live data, account linking, “Open terminal” and “Open in Tudumm” all use this address. https only; plain http is allowed for localhost while developing.",
+      "Live data, account linking, “Open Tudumm” and “Open in Tudumm” all use this address. https only; plain http is allowed for localhost while developing.",
       field("Web app URL", webUrl, h("span", {}, "Opens ", h("span", { class: "mono", id: "url-preview" }, ""), ". Test it: ", testLink), "webUrl"),
     ),
     section(

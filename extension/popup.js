@@ -47,8 +47,8 @@ function renderFoot() {
       });
     },
   });
-  const termBtn = UI.button("Open terminal", { kind: "primary", icon: "↗", onClick: () => P.openTerminal(currentSymbol()) });
-  termBtn.title = "Opens the Tudumm web terminal for this instrument";
+  const termBtn = UI.button("Open Tudumm", { kind: "primary", icon: "↗", onClick: () => P.openTerminal(currentSymbol()) });
+  termBtn.title = "Opens this instrument on tudumm.in";
   $foot.replaceChildren(sidePanelBtn, termBtn);
 }
 

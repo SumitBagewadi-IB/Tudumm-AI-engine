@@ -431,7 +431,7 @@ function AlertsSection({ me }: { me: Me }) {
       ) : shown.length === 0 ? (
         <p className="acct__hint">
           No price or call alerts yet. Open any instrument and use <b>Set price alert</b> or <b>Tell me about new calls</b>.{" "}
-          <Link to="/app/markets" className="u-link">
+          <Link to="/app/segments" className="u-link">
             Browse instruments
           </Link>
         </p>
@@ -476,6 +476,7 @@ function AlertsSection({ me }: { me: Me }) {
                     {al.threshold !== null && <span className="mono"> {fmtThreshold(al.threshold)}</span>}
                     {al.kind.startsWith("price") && <span className="t3"> · {al.oneShot ? "once" : "repeats daily"}</span>}
                     {asleep.has(al.id) && <span className="t3"> · not working on Basic</span>}
+                    {al.pausedByPlan && !al.active && <span className="t3"> · {me.plan.id === "free" ? "off since your plan ended; back on when you renew" : "coming back on within 15 minutes"}</span>}
                   </td>
                   <td className="mono t3 acct__wide">{al.lastTriggeredAt ? fmtWhen(al.lastTriggeredAt) : "never"}</td>
                   <td>

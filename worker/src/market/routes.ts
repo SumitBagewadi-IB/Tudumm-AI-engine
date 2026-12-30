@@ -1,13 +1,14 @@
 // Public market API (/api/v1/market/*, all GET) + POST /api/internal/ingest. Return null when unmatched.
 import { segmentsView } from "./segments";
 import { sharesView } from "./opps";
+import type { Candle } from "../engine/types";
 import type { Env } from "../env";
 import { json } from "../lib/edge";
 import { nseSessionOpen, resolveSymbol, SOURCES } from "./instruments";
 import { d1Db, ledgerHeadStmt, stmt } from "./store";
 import type { MarketDb } from "./store";
 import { buildUniverse, ledgerOut, publicSignal } from "./universe";
-import { candlesView, contextView, depthView, derivativesView, fundamentalsView } from "./views";
+import { candlesView, storedHours, contextView, depthView, derivativesView, fundamentalsView } from "./views";
 import { engineHealth } from "./admin";
 import { handleIngest } from "./ingest";
 import { marketUnavailable } from "./http";
@@ -158,7 +159,13 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
         const asked = intParam(p.get("limit"), 300, 1, 1000);
         if (asked === null) return bad("limit must be 1..1000");
         const limit = asked <= 300 ? 300 : 1000; // few sizes, so few cached copies
-        return cached(request, ctx, nseSessionOpen(Date.now()) ? 10 : 120, `candles?symbol=${inst.symbol}&tf=${tf}&limit=${limit}`, () => candlesView(db, inst, tf, limit));
+        return cached(request, ctx, nseSessionOpen(Date.now()) ? 10 : 120, `candles?symbol=${inst.symbol}&tf=${tf}&limit=${limit}`, () =>
+          candlesView(db, inst, tf, limit, async (symbol) => {
+            const r = await cached(request, ctx, 300, `hours?symbol=${symbol}`, () => storedHours(db, symbol));
+            if (!r.ok) throw new Error("stored hourly bars unavailable");
+            return (await r.json()) as Candle[];
+          }),
+        );
       }
       case "depth":
         return cached(request, ctx, 5, `depth?symbol=${inst.symbol}`, async () => depthView(inst));

@@ -133,6 +133,7 @@ const CODE_MESSAGES: Record<string, string> = {
   email_verification_required: "This account has or had a plan, a payment or a connected broker, so it only opens with a code sent to its email, and sign-in emails aren't on yet. A browser that's already signed in keeps working.",
   signups_closed: "New sign-ups are paused right now. Try again later.",
   email_unavailable: "Email sign-in isn't available right now.",
+  email_day_limit: "We've sent all the sign-in emails we can for today. Please try again after 5:30 am.",
   email_send_failed: "We couldn't send the email. Try again in a minute.",
   invalid_code: "That code doesn't work here. A code works once, only in the browser that asked for it, and only the newest one counts. Get a new code below.",
   code_expired: "That code has expired. Get a new one below.",

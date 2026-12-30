@@ -44,7 +44,7 @@ export function errorText(status, code) {
   if (status === 403 && code === "account_suspended") return "This Tudumm account is suspended. Contact support on the website.";
   if (status === 403) return "Tudumm refused the request from the extension.";
   if (status === 409 && code === "limit_reached") return "Your watchlist is full (200 symbols).";
-  if (status === 429) return "Slow down — try again in a minute.";
+  if (status === 429) return "Too many tries. Wait a minute, then try again.";
   if (status === 503 && code === "extension_linking_disabled") return "Account linking is switched off on Tudumm right now.";
   if (status === 503) return "That part of Tudumm isn't available right now.";
   if (status === 404 && code === "not_found") return "This Tudumm server doesn't support extension linking yet.";

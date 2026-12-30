@@ -63,7 +63,7 @@ Full details: **see [extension/README.md](extension/README.md)**.
 3. Click **Load unpacked**.
 4. Select the `Tudumm-AI-engine/extension` folder, then pin the two-beat icon.
 
-The extension’s “Open terminal” button opens `http://localhost:5180/app/i/{SYMBOL}` by default, so keep `npm run dev` running in `web/`. While the dev server runs, the extension’s no-install preview is also served at `http://localhost:5180/extension/preview.html` (the landing page links to it only when it exists).
+The extension’s “Open Tudumm” button opens `http://localhost:5180/app/i/{SYMBOL}` by default, so keep `npm run dev` running in `web/`. While the dev server runs, the extension’s no-install preview is also served at `http://localhost:5180/extension/preview.html` (the landing page links to it only when it exists).
 
 ## Notes
 

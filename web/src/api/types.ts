@@ -136,6 +136,8 @@ export interface Alert {
   threshold: number | null;
   oneShot: boolean;
   active: boolean;
+  /** Off only because the plan ended; it comes back on when a plan starts again. */
+  pausedByPlan?: boolean;
   createdAt: string;
   lastTriggeredAt: string | null;
 }
