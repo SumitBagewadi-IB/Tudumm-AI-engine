@@ -8,7 +8,6 @@ import { getConfigState, useConfig, usePlans } from "../api/config";
 import { billingApi } from "../api/endpoints";
 import { track } from "../api/events";
 import { getSession, openSignIn, refreshMe, useSession } from "../api/session";
-import { clearCache } from "../api/useApi";
 import type { PlanDef } from "../api/types";
 import { useProfile } from "../engine/profile";
 import { toast } from "./ui";
@@ -59,7 +58,6 @@ async function act(plan: PaidPlan, from: string): Promise<void> {
   if (what === "trial") {
     await billingApi.trial();
     track("trial_start", { plan, from });
-    clearCache("me:rooms");
     await refreshMe();
     toast("Intermediate is on for 7 days. It ends by itself; nothing is charged.");
   } else if (what === "pay") {
@@ -286,10 +284,10 @@ function Features({ items }: { items: string[] }) {
 const LEAD: Record<PlanDef["id"], string> = {
   free: "See every call and check the record.",
   pro: "Know the moment a call changes.",
-  elite: "Every stock we find, and long-term ideas.",
+  elite: "Every stock we find, with the deepest chart tools.",
 };
 
-export function PlanCards({ from, picked, facts }: { from: string; picked?: string | null; facts?: Partial<Record<PlanDef["id"], string>> }) {
+export function PlanCards({ from, picked }: { from: string; picked?: string | null }) {
   const plans = usePlans();
   const s = useSession();
   const cur = s.status === "signed_in" ? s.me?.plan.id : undefined;
@@ -309,7 +307,6 @@ export function PlanCards({ from, picked, facts }: { from: string; picked?: stri
             <p className="plan__lead serif">{LEAD[p.id]}</p>
             <Features items={p.features} />
             <div className="plan__foot">
-              {facts?.[p.id] && <p className="t3 plan__fact">{facts[p.id]}</p>}
               {p.id === "free" ? (
                 <Link to="/app" className="btn plan__cta">
                   {cur ? "Open your feed" : "See today's calls"}

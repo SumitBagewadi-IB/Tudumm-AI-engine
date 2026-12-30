@@ -4,18 +4,19 @@
 //
 // Orders are NOT placed from here, ever. Kite orders go through relay/kite-relay.mjs after the owner
 // confirms them in /admin/broker.
-import { cacheGet } from "../lib/net.ts";
+import { cacheGet, cachePut } from "../lib/net.ts";
 import { LIVE_KEY, type LiveSnapshot } from "../../worker/src/market/live.ts";
-import { closingPrices, listScrips, nearFutures, WATCH_FILE, WatchBook } from "./watch.ts";
+import { closingPrices, HEADLINE, listScrips, nearFutures, WATCH_FILE, WatchBook } from "./watch.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import type { QuoteRow } from "../../worker/src/market/types.ts";
+import type { CandleRow, QuoteRow } from "../../worker/src/market/types.ts";
 import { CORE, nseSessionOpen } from "../../worker/src/market/instruments.ts";
 import { FivePaisa, FpError, FpFeed } from "./fivepaisa.ts";
 import type { FpConfig } from "./fivepaisa.ts";
 import { IN_DEFS, IndiaBook, VIX, backfillDaily, dayT, istYmd, loadScripCatalog, loadScrips, vixSnapshot } from "./india.ts";
 import type { ScripRow } from "./india.ts";
+import { Gaps, historyBars, type GapState } from "./gaps.ts";
 import { IndiaDerivativesBook, selectNseIndexDerivatives } from "./derivatives.ts";
 import { contractTrends, segmentSnapshots, selectSegmentContracts } from "./segments.ts";
 import type { SegmentContract } from "./segments.ts";
@@ -166,6 +167,19 @@ export async function main(argv: string[]): Promise<number> {
   let derivativeCatalogRows: ScripRow[] = [];
   let derivativesOn = false; // subscribed on the current feed
   const watch = new WatchBook();
+  const GAP_FILE = "live-gaps.json";
+  const gaps = new Gaps(cacheGet<GapState>(GAP_FILE), Date.now());
+  let gapsSavedAt = 0;
+  let nextRefillAt = 0;
+  const saveGaps = () => {
+    if (cfg.dryRun) return;
+    gapsSavedAt = Date.now();
+    try {
+      cachePut(GAP_FILE, gaps.state);
+    } catch (e) {
+      warn("india", `couldn't save the missed-bar list: ${e instanceof Error ? e.message : "failed"}`);
+    }
+  };
   let watchKey = "";
   let equityRows: ScripRow[] = [];
   let futureRows: ScripRow[] = [];
@@ -288,6 +302,41 @@ export async function main(argv: string[]): Promise<number> {
     reportEngine("india", r);
   };
 
+  /** Fetch the 15-minute bars missed while the stream was silent. Unchanged bars cost no database write. */
+  const refillBars = async (now: number) => {
+    if (!fp || now < nextRefillAt) return;
+    gaps.silent(now);
+    const want = gaps.due(now);
+    const first = want[0];
+    const last = want[want.length - 1];
+    if (first === undefined || last === undefined) return;
+    nextRefillAt = now + 300_000;
+    const wanted = new Set(want);
+    const candles: CandleRow[] = [];
+    const failed: string[] = [];
+    const symbols = [...book.bySymbol].filter(([s]) => s !== VIX);
+    for (const [symbol, scrip] of symbols) {
+      try {
+        candles.push(...historyBars(symbol, await fp.historical(scrip, "15m", istYmd(first * 1000), istYmd(last * 1000)), wanted));
+      } catch (e) {
+        failed.push(symbol);
+        if (failed.length === 1) warn("india", `missed bars: ${e instanceof Error ? e.message : "failed"}`);
+        if (failed.length >= 5 && !candles.length) break; // history is down: don't ask 50 times
+      }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    // a push already on its way may carry our half-seen bars: let it land first
+    for (let i = 0; ist.busy && i < 150; i++) await new Promise((r) => setTimeout(r, 200));
+    book.replaceIntraday(candles);
+    for (let i = 0; i < candles.length; i += 1500) await send({ job: "live-india", candles: candles.slice(i, i + 1500) });
+    // one failed instrument keeps every bar on the list: asking again is free where nothing changed
+    const got = failed.length ? new Set<number>() : new Set(candles.map((c) => c.t));
+    const lost = gaps.settle(want, got);
+    saveGaps();
+    log("india", `missed bars: ${candles.length} bars at ${new Set(candles.map((c) => c.t)).size} of ${want.length} times fetched for ${symbols.length - failed.length} of ${symbols.length} instruments`);
+    if (lost.length) warn("india", `gave up on ${lost.length} missed bar times; 5paisa has no history for them`);
+  };
+
   const storedHistory = (save?: string[]): string[] => {
     const file = join(ROOT, "runner", ".cache", "history-stored.json");
     try {
@@ -309,6 +358,7 @@ export async function main(argv: string[]): Promise<number> {
     if (key === watchKey || (!equityRows.length && !futureRows.length)) return;
     watchKey = key;
     const stocks = listScrips(equityRows, symbols, new Set(book.bySymbol.keys()));
+    for (const [s, x] of HEADLINE) stocks.set(s, x);
     const futures = nearFutures(futureRows, now);
     const scrips = watch.set(stocks, futures);
     feed?.setWatch(scrips);
@@ -322,7 +372,12 @@ export async function main(argv: string[]): Promise<number> {
       onTicks: (ticks) => {
         const at = Date.now();
         // only cash ticks prove the cash prices are alive (the heartbeat re-stamps them as current)
-        if (ticks.some((t) => cashCodes.has(Number(t.Token)))) ist.lastMsgAt = at;
+        if (ticks.some((t) => cashCodes.has(Number(t.Token)))) {
+          ist.lastMsgAt = at;
+          const missed = gaps.heard(at);
+          if (missed) log("india", `prices were silent for a while: ${missed} 15-minute bars to fetch again`);
+          if (missed || at - gapsSavedAt > 60_000) saveGaps();
+        }
         for (const t of ticks) book.apply(t, at);
         derivativesBook?.apply(ticks, at);
         watch.apply(ticks, at);
@@ -567,6 +622,11 @@ export async function main(argv: string[]): Promise<number> {
       } catch (e) {
         warn("india", `history: ${e instanceof Error ? e.message : "failed"}; retrying in 2 minutes`);
       }
+    }
+    try {
+      await refillBars(now);
+    } catch (e) {
+      warn("india", `missed bars: ${e instanceof Error ? e.message : "failed"}; retrying in 5 minutes`);
     }
     if (weekday && p.min >= 16 * 60 + 1 && ist.evalDay !== p.ymd && (ist.closeDay === p.ymd || ist.finalDay === p.ymd)) {
       try {

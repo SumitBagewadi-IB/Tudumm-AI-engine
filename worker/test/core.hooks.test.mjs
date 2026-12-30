@@ -385,10 +385,10 @@ test("plan notices: ending, ended and open, each told once", async () => {
   await billing.planNotices(s.env);
   await billing.planNotices(s.env);
   assert.equal(titles().length, 1);
-  assert.match(titles()[0], /^Your Intermediate trial ends on/);
+  assert.equal(titles()[0], "Your Intermediate trial ends tomorrow");
   s.set("pro", "billing", -DAY);
   await billing.planNotices(s.env);
-  assert.deepEqual(titles().filter((t) => /ended/.test(t)), ["Your Intermediate has ended"]);
+  assert.deepEqual(titles().filter((t) => /ended/.test(t)), ["Your Intermediate plan has ended"]);
   assert.equal((await s.run("POST", "/api/v1/billing/interest", { plan: "elite", source: "plans" })).json.interest[0], "elite");
   await s.run("POST", "/api/v1/billing/interest", { plan: "elite" });
   await billing.planNotices(s.env);
@@ -397,6 +397,52 @@ test("plan notices: ending, ended and open, each told once", async () => {
   await billing.planNotices(s.env);
   await billing.planNotices(s.env);
   assert.equal(titles().filter((t) => t === "Pro is open").length, 1);
+});
+
+test("a paid plan is mentioned 7, 3 and 1 days before it ends, each once, with its own email; paying stops them", async () => {
+  const s = planSetup();
+  s.d1.raw.prepare("UPDATE users SET email_verified = 1").run();
+  Object.assign(s.env, { EMAIL_FROM: "Tudumm <hello@tudumm.in>", RESEND_API_KEY: "k", SITE_URL: "https://tudumm.in" });
+  const real = globalThis.fetch;
+  const mails = [];
+  globalThis.fetch = async (_u, init) => (mails.push(...JSON.parse(init.body)), new Response("{}"));
+  const keys = () => notes(s.d1, UID).map((n) => n.dedupe_key.replace(/:.*/, ""));
+  const at = async (days) => {
+    s.set("elite", "billing", days * DAY);
+    const end = s.user().plan_expires_at;
+    await billing.planNotices(s.env);
+    await billing.planNotices(s.env);
+    return end;
+  };
+  try {
+    await at(7.5);
+    assert.deepEqual(keys(), []);
+    await at(6.9);
+    await at(2.9);
+    await at(0.9);
+    await at(-0.1);
+    assert.deepEqual(keys().sort(), ["plan-ended", "plan-ending-1", "plan-ending-3", "plan-ending-7"]);
+    assert.equal(mails.length, 4);
+    assert.match(mails[0].subject, /^Your Pro plan ends on \d+ \w+$/);
+    assert.match(mails[0].text, /₹1,999 for 30 days/);
+    assert.match(mails[0].html, /Keep Pro<\/a>/);
+    assert.match(mails[3].subject, /has ended$/);
+    await at(-4);
+    assert.equal(mails.length, 4, "nothing about a plan that ended days ago");
+    s.set("elite", "billing", 2 * DAY);
+    await s.paid("payment_link.paid", "elite", 199900, "pay_9");
+    await billing.planNotices(s.env);
+    assert.equal(mails.length, 4, "renewed: no reminder");
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("when a plan ends, in India's calendar", () => {
+  const now = Date.parse("2027-02-03T18:00:00Z"); // 23:30 on 3 Feb in India
+  assert.equal(billing.endWords("2027-02-03T18:20:00Z", now), "today");
+  assert.equal(billing.endWords("2027-02-03T18:40:00Z", now), "tomorrow");
+  assert.equal(billing.endWords("2027-02-10T04:36:07Z", now), "on 10 February");
 });
 
 test("downloading every call needs Elite and can't run formulas", async () => {

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowLeftRight, ArrowUpRight, LayoutGrid, Radar, Search, ShieldCheck, Sparkles, Sprout, Star, UserRound, UsersRound, Wallet } from "lucide-react";
+import { Activity, ArrowUpRight, LayoutGrid, Radar, Search, ShieldCheck, Sparkles, Star, UserRound, UsersRound, Wallet } from "lucide-react";
 import { LogoMark, Wordmark } from "../../components/Logo";
 import { CommandPalette } from "../../components/CommandPalette";
 import { Onboarding } from "../../components/Onboarding";
 import { SessionChip, Toaster } from "../../components/ui";
+import { IndexStrip } from "../../components/IndexStrip";
 import { DataBanner, Disclaimer, EngineTag, LegalLinks, OfflineBanner } from "../../components/badges";
 import { AnnouncementBar, AuthControl } from "../../components/AccountChrome";
 import { SharedBanner, ShareSheet } from "../../components/share";
@@ -20,8 +21,6 @@ const NAV: { to: string; label: string; short?: string; icon: typeof Activity; e
   { to: "/app/portfolio", label: "Portfolio", short: "Mine", icon: Wallet, end: false },
   { to: "/app/opportunities", label: "Opportunities", short: "Scan", icon: Radar, end: false },
   { to: "/app/analysts", label: "Analysts", icon: UsersRound, end: false },
-  { to: "/app/trade", label: "Trade room", short: "Trade", icon: ArrowLeftRight, end: false },
-  { to: "/app/invest", label: "Invest room", short: "Invest", icon: Sprout, end: false },
   { to: "/app/segments", label: "Segments", icon: LayoutGrid, end: false },
   { to: "/app/proof", label: "Proof", icon: ShieldCheck, end: false },
   { to: "/app/profile", label: "Profile", icon: UserRound, end: false },
@@ -113,6 +112,7 @@ export function AppShell() {
             <PlanChip />
             <AuthControl />
           </div>
+          <IndexStrip />
         </header>
         <div className="banners">
           <AnnouncementBar />

@@ -721,7 +721,7 @@
 .legal__sec {
   display: grid;
   gap: 12px;
-  scroll-margin-top: 80px;
+  scroll-margin-top: 114px;
 }
 .legal__sec h2 {
   display: flex;

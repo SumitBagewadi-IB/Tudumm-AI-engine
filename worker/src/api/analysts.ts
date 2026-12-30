@@ -22,7 +22,6 @@ interface PersonRow {
   losses: number;
   total_r: number | null;
   last_call: string | null;
-  ideas: number;
 }
 interface OpenRow {
   analyst_id: string;
@@ -43,11 +42,10 @@ async function page(c: Ctx): Promise<Response> {
          SELECT a.id, a.name, a.reg_no, a.status, a.bio, a.focus, a.created_at, a.listed,
                 COUNT(s.id) AS calls, COALESCE(SUM(s.status = 'closed'), 0) AS closed,
                 COALESCE(SUM(s.status = 'closed' AND s.r > 0), 0) AS wins, COALESCE(SUM(s.status = 'closed' AND s.r < 0), 0) AS losses,
-                SUM(CASE WHEN s.status = 'closed' THEN s.r END) AS total_r, MAX(s.issued_at) AS last_call,
-                (SELECT COUNT(*) FROM invest_ideas i WHERE i.analyst_id = a.id AND i.hidden_at IS NULL) AS ideas
+                SUM(CASE WHEN s.status = 'closed' THEN s.r END) AS total_r, MAX(s.issued_at) AS last_call
          FROM analysts a LEFT JOIN live_signals s ON s.analyst_id = a.id AND s.published = 1 AND s.held = 0
          GROUP BY a.id)
-       WHERE calls > 0 OR ideas > 0 OR (listed = 1 AND status = 'active')
+       WHERE calls > 0 OR (listed = 1 AND status = 'active')
        ORDER BY status = 'disabled', last_call IS NULL, last_call DESC, created_at LIMIT 50`,
     ),
     all<OpenRow>(c.env, "SELECT analyst_id, symbol, direction, status, issued_at FROM live_signals WHERE analyst_id IS NOT NULL AND status IN ('pending', 'active', 't1_hit') AND held = 0 AND published = 1 ORDER BY issued_at DESC LIMIT 200"),
@@ -79,7 +77,6 @@ async function page(c: Ctx): Promise<Response> {
       wins: p.wins,
       losses: p.losses,
       totalR: p.total_r === null ? null : Math.round(p.total_r * 100) / 100,
-      ideas: p.ideas,
       lastCallAt: p.last_call,
       open: open.filter((o) => o.analyst_id === p.id).slice(0, 10).map((o) => ({ symbol: o.symbol, direction: o.direction, status: o.status })),
     })),

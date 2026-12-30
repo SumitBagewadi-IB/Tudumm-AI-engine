@@ -2,7 +2,7 @@
 // MarketFeedV3 ticks into quotes + today's forming daily bar.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { INSTRUMENTS } from "../../worker/src/market/instruments.ts";
+import { INSTRUMENTS, nseSessionOpen } from "../../worker/src/market/instruments.ts";
 import type { CandleRow, QuoteRow, SnapshotRow } from "../../worker/src/market/types.ts";
 import type { VixHistorySnapshot } from "../../worker/src/market/snapshots.ts";
 import { roundTo } from "../../worker/src/engine/util.ts";
@@ -378,6 +378,16 @@ export class IndiaBook {
     this.quotes.set(sym, q);
     this.lastTickMs.set(sym, nowMs);
     if (sym === VIX) return;
+    if (nseSessionOpen(tickMs)) this.addToBar(sym, last, volume, tickMs); // no 09:00 or 15:30 bar from pre-open and closing prices
+    // today's forming daily bar (the engine only evaluates completed bars; the lifecycle uses its
+    // high/low so a stop or target touched intraday resolves even between pushes)
+    const o = pos(t.OpenRate);
+    const h = Math.max(pos(t.High) ?? last, last);
+    const l = Math.min(pos(t.Low) ?? last, last);
+    if (o) this.bars.set(sym, { symbol: sym, tf: "1D", t: dayT(istYmd(nowMs)), o, h: Math.max(h, o), l: Math.min(l, o), c: last, v: volume ?? 0 });
+  }
+
+  private addToBar(sym: string, last: number, volume: number | null, tickMs: number): void {
     const day = istYmd(tickMs);
     const bucket = Math.floor(tickMs / 900_000) * 900;
     const baseline = this.volumeBaseline.get(sym);
@@ -398,12 +408,15 @@ export class IndiaBook {
         this.dirtyIntraday.delete(oldest);
       }
     }
-    // today's forming daily bar (the engine only evaluates completed bars; the lifecycle uses its
-    // high/low so a stop or target touched intraday resolves even between pushes)
-    const o = pos(t.OpenRate);
-    const h = Math.max(pos(t.High) ?? last, last);
-    const l = Math.min(pos(t.Low) ?? last, last);
-    if (o) this.bars.set(sym, { symbol: sym, tf: "1D", t: dayT(istYmd(nowMs)), o, h: Math.max(h, o), l: Math.min(l, o), c: last, v: volume ?? 0 });
+  }
+
+  /** Complete bars from the broker's history replace our half-seen ones, which must not be sent again. */
+  replaceIntraday(bars: CandleRow[]): void {
+    for (const b of bars) {
+      const key = `${b.symbol}|${b.t}`;
+      if (this.intradayBars.has(key)) this.intradayBars.set(key, b);
+      this.dirtyIntraday.delete(key);
+    }
   }
 
   pendingIntradayCandles(): CandleRow[] {

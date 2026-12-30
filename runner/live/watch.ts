@@ -12,6 +12,8 @@ import { istYmd } from "./india.ts";
 export const WATCH_FILE = "watch-symbols.json";
 /** 5paisa's stream takes 3,000 scrips; the lists hold a few hundred at most. */
 export const MAX_WATCH = 1000;
+/** Shown in the site header beside NIFTY and BANKNIFTY: a price only, no page or calls. Codes from 5paisa's list. */
+export const HEADLINE: [string, FpScrip][] = [["SENSEX", { exch: "B", exchType: "C", code: 999901 }]];
 
 export function listScrips(rows: ScripRow[], symbols: string[], skip: ReadonlySet<string>): Map<string, FpScrip> {
   const want = new Set(symbols.filter((s) => !skip.has(s)).slice(0, MAX_WATCH));

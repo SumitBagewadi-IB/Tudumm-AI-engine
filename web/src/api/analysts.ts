@@ -35,7 +35,6 @@ export interface Person {
   wins: number;
   losses: number;
   totalR: number | null;
-  ideas: number;
   lastCallAt: string | null;
   open: { symbol: string; direction: Direction; status: string }[];
 }

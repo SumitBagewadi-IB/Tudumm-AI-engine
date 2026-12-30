@@ -266,7 +266,7 @@ test("ticks: aggregates 5paisa ticks into retry-safe 15-minute cash candles with
   tick(15 * 60_000 + 1_000, 804, 225);
   const next = book.pendingIntradayCandles()[0];
   assert.deepEqual(next, { symbol: "SBIN", tf: "15m", t: open / 1000 + 900, o: 804, h: 804, l: 804, c: 804, v: 0 });
-  const nextDay = open + 86_400_000;
+  const nextDay = open + 3 * 86_400_000; // Friday to Monday
   book.apply({ Token: 3045, LastRate: 805, OpenRate: 805, TotalQty: 20, TickDt: `/Date(${nextDay})/` }, nextDay);
   assert.equal(book.pendingIntradayCandles().find((bar) => bar.t === Math.floor(nextDay / 900_000) * 900)?.v, 0, "cumulative volume resets daily");
 });

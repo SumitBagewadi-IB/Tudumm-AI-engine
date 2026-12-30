@@ -174,6 +174,10 @@ export function normalizeUniverse(raw: unknown): LiveUniverse {
     meta: (r.meta && typeof r.meta === "object" ? r.meta : null) as Universe["meta"],
     layers: Array.isArray(r.layers) && r.layers.length ? (r.layers as Universe["layers"]) : LAYERS,
     instruments,
+    indices: (Array.isArray(r.indices) ? (r.indices as Raw[]) : []).flatMap((x) => {
+      const symbol = str(x?.symbol);
+      return symbol ? [{ symbol, name: str(x.name) ?? symbol, price: num(x.price), changePct: num(x.changePct) }] : [];
+    }),
   };
   const asOf = str((r.meta as Raw | undefined)?.asOf) ?? str(r.asOf) ?? null;
   return { universe, withData: instruments.length, unavailable, rawLedger: Array.isArray(r.ledger) ? r.ledger : [], asOf };

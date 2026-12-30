@@ -55,3 +55,35 @@ test("pushAlert: no topic or an unsafe topic -> not sent, never throws", async (
   assert.equal(await W.pushAlert({ NTFY_TOPIC: "short" }, "t", "b", "high", "warning"), false);
   assert.equal(await W.pushAlert({ NTFY_TOPIC: "../../etc/passwd-xxxxxxxxxx" }, "t", "b", "high", "warning"), false);
 });
+
+test("before the open: from 09:05 the feed must have signed in since 08:40 today, on trading days", () => {
+  assert.deepEqual([IST(9, 4), IST(9, 5), IST(9, 14), IST(9, 15), IST(9, 5, 14)].map(W.readyCheckDue), [false, true, true, false, false]);
+  assert.equal(W.readyAge(new Date(IST(8, 46)).toISOString(), IST(9, 5)), 0);
+  assert.equal(W.readyAge(new Date(IST(15, 30, 10)).toISOString(), IST(9, 5)), null);
+  assert.equal(W.readyAge(null, IST(9, 5)), null);
+  assert.match(W.alertText("down", null, IST(9, 5)).title, /not ready for the 9:15 open/);
+  assert.match(W.alertText("down", 400, IST(10, 1)).body, /7 minutes ago/);
+});
+
+test("the owner is emailed once when prices stop; an alert that didn't go out is tried again", async () => {
+  const real = globalThis.fetch;
+  let up = false;
+  const mails: any[] = [];
+  globalThis.fetch = (async (_u: string, init: RequestInit) => (up && mails.push(JSON.parse(String(init.body))), new Response("{}", { status: up ? 200 : 500 }))) as typeof fetch;
+  let state: string | null = null;
+  const db = {
+    read: async () => [[{ india_as_of: new Date(IST(9, 30)).toISOString() }], state ? [{ json: state }] : [], [{ n: 0 }], []],
+    write: async (l: any[]) => void (state = JSON.stringify(l).match(/\{\\"feeds.*?checkedAt\\":\\"[^"]*\\"\}/)?.[0].replaceAll('\\"', '"') ?? null),
+  };
+  const env = { ALERT_EMAIL: "o@example.com", EMAIL_FROM: "T <t@example.com>", RESEND_API_KEY: "k" } as any;
+  try {
+    await W.runWatchdog(env, db as any, IST(10, 0));
+    assert.ok(state, "state saved");
+    up = true;
+    await W.runWatchdog(env, db as any, IST(10, 1));
+    await W.runWatchdog(env, db as any, IST(10, 2));
+    assert.deepEqual(mails.map((m) => m.subject), ["Tudumm: live prices are still stopped"]);
+  } finally {
+    globalThis.fetch = real;
+  }
+});

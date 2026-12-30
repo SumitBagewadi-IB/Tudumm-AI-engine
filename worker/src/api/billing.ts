@@ -12,6 +12,7 @@ import { json } from "../lib/edge";
 import { all, first, newId, nowIso } from "../lib/db";
 import { FLAG_DEFAULTS, isFlagOn } from "../lib/flags";
 import { HttpError, readJsonObject, readTextBounded } from "../lib/http";
+import { button, escapeHtml, shell, type EmailMessage } from "../lib/email";
 import { logError } from "../lib/log";
 import { enforce } from "../lib/ratelimit";
 import { effectivePlan, PLAN_BY_ID, PLAN_PERIOD_MS, planRank, PLANS, TRIAL_DAYS, type PlanId } from "../lib/plans";
@@ -102,33 +103,82 @@ const inDays = (ms: number) => new Date(Date.now() + ms).toISOString();
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
 const rupees = (p: PlanId) => `₹${(PLAN_BY_ID[p].priceInrPaise / 100).toLocaleString("en-IN")}`;
 
-/** Every 15 minutes: tell people once when their plan is about to end or has ended, and tell those who
- *  asked when payments open. Constant number of statements; the dedupe keys make repeats harmless. */
+/** "today", "tomorrow" or "on 4 February", in India's calendar. */
+export function endWords(ends: string, now = Date.now()): string {
+  const day = (ms: number) => Math.floor((ms + 330 * 60_000) / 86_400_000);
+  const n = day(Date.parse(ends)) - day(now);
+  return n <= 0 ? "today" : n === 1 ? "tomorrow" : `on ${dayOf(ends)}`;
+}
+
+/** The email that goes with a plan reminder. `open` = payments are open. */
+export function planEmail(origin: string, p: { plan: PlanId; ends: string; trial: boolean; over: boolean; open: boolean }, now = Date.now()): Omit<EmailMessage, "to"> {
+  const def = PLAN_BY_ID[p.plan];
+  const what = `${def.name}${p.trial ? " trial" : " plan"}`;
+  const when = endWords(p.ends, now);
+  const time = new Date(p.ends).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).replace(/\s?([AP])M$/, (_, x: string) => ` ${x.toLowerCase()}m`);
+  const title = p.over ? `Your ${what} has ended` : `Your ${what} ends ${when}`;
+  const first = p.over
+    ? "You're on Basic now, which is free. Nothing was charged."
+    : `It runs until ${time} ${when}. Nothing is charged automatically: if you do nothing, you move to Basic, which is free.`;
+  const pay = !p.open
+    ? "Payments aren't open right now."
+    : p.over
+      ? `To have ${def.name} back, it's ${rupees(p.plan)} for 30 days. One payment, and it doesn't renew by itself.`
+      : `To keep ${def.name}, it's ${rupees(p.plan)} for 30 days. Paying early loses nothing: the new 30 days are added after the days you have left.`;
+  const only = def.features.filter((f) => !/^Everything in|alerts$/.test(f)).slice(0, 4);
+  const kept = "Your watchlist, alerts and tracked list stay in your account either way.";
+  const link = `${origin}/app/plans?plan=${p.plan}&utm_source=plan-email`;
+  const label = p.over ? `Get ${def.name} again` : `Keep ${def.name}`;
+  const foot = "You get this because you have a plan at tudumm.in. We send it 7 days, 3 days and 1 day before a plan ends, and once when it has ended. Tudumm shows data and analysis, not investment advice.";
+  const para = (x: string) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.55">${escapeHtml(x)}</p>`;
+  const lead = p.over ? `What ${def.name} adds to Basic:` : `What you'd no longer have on Basic:`;
+  return {
+    subject: title,
+    text: [title, first, pay, `${lead}\n${only.map((f) => `- ${f}`).join("\n")}`, ...(p.open ? [`${label}: ${link}`] : []), kept, foot].join("\n\n"),
+    html: shell(
+      `<h1 style="margin:0 0 12px;font-size:21px;line-height:1.3">${escapeHtml(title)}</h1>${para(first)}${para(pay)}<p style="margin:0 0 6px;font-size:15px;font-weight:600">${escapeHtml(lead)}</p><ul style="margin:0 0 18px;padding-left:20px;font-size:14.5px;line-height:1.6">${only.map((f) => `<li>${escapeHtml(f)}</li>`).join("")}</ul>${p.open ? `<p style="margin:0 0 18px">${button(escapeHtml(link), label)}</p>` : ""}${para(kept)}`,
+      foot,
+    ),
+  };
+}
+
+/** Every 15 minutes: tell people 7, 3 and 1 days before their plan ends (3 and 1 for the 7-day trial) and once
+ *  when it has ended, and tell those who asked when payments open. Constant number of statements; the dedupe
+ *  keys make repeats harmless, and paying moves the end date, which stops the rest. */
 export async function planNotices(env: Env): Promise<number> {
   const open = (await openProviders(env)).length > 0;
-  const ends = await all<{ id: string; plan: PlanId; ends: string; trial: number; over: number }>(
+  const now = Date.now();
+  const ends = await all<{ id: string; plan: PlanId; ends: string; trial: number; key: string }>(
     env,
-    `SELECT u.id, u.plan, u.plan_expires_at AS ends, u.plan_expires_at <= ?1 AS over,
-            EXISTS (SELECT 1 FROM plan_trials t WHERE t.user_id = u.id AND t.ends_at = u.plan_expires_at) AS trial
-     FROM users u WHERE u.plan IN ('pro', 'elite') AND u.status = 'active' AND u.plan_expires_at > ?2 AND u.plan_expires_at <= ?3
-       AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = u.id AND n.dedupe_key = CASE WHEN u.plan_expires_at <= ?1 THEN 'plan-ended:' ELSE 'plan-ending:' END || u.plan_expires_at)
-     LIMIT 100`,
-    nowIso(),
+    `SELECT id, plan, ends, trial, key FROM (
+       SELECT u.id, u.plan, u.plan_expires_at AS ends,
+              EXISTS (SELECT 1 FROM plan_trials t WHERE t.user_id = u.id AND t.ends_at = u.plan_expires_at) AS trial,
+              CASE WHEN u.plan_expires_at <= ?1 THEN 'plan-ended:' WHEN u.plan_expires_at <= ?3 THEN 'plan-ending-1:' WHEN u.plan_expires_at <= ?4 THEN 'plan-ending-3:' ELSE 'plan-ending-7:' END || u.plan_expires_at AS key
+       FROM users u WHERE u.plan IN ('pro', 'elite') AND u.status = 'active' AND u.plan_expires_at > ?2 AND u.plan_expires_at <= ?5) x
+     WHERE NOT (trial AND key LIKE 'plan-ending-7:%')
+       AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = x.id AND n.dedupe_key = x.key)
+     ORDER BY ends LIMIT 50`,
+    new Date(now).toISOString(),
     inDays(-3 * 86_400_000),
-    inDays(2 * 86_400_000),
+    inDays(86_400_000),
+    inDays(3 * 86_400_000),
+    inDays(7 * 86_400_000),
   );
-  const kept = "Your watchlist, holdings and results stay in your account.";
+  const kept = "Your watchlist, alerts and tracked list stay in your account.";
   const next = (p: PlanId) => (open ? `Continue for ${rupees(p)} for 30 days.` : "Payments aren't open yet; ask to be told when they are.");
+  const origin = (env.SITE_URL ?? "https://tudumm.in").replace(/\/+$/, "");
   let sent = await systemNotes(
     env,
     ends.map((e) => {
-      const what = `${PLAN_BY_ID[e.plan].name}${e.trial ? " trial" : ""}`;
+      const what = `${PLAN_BY_ID[e.plan].name}${e.trial ? " trial" : " plan"}`;
+      const over = e.key.startsWith("plan-ended:");
       return {
         user: e.id,
-        title: e.over ? `Your ${what} has ended` : `Your ${what} ends on ${dayOf(e.ends)}`,
-        body: e.over ? `You're on Basic now. ${kept} ${next(e.plan)}` : `Nothing is charged automatically. ${next(e.plan)} ${kept}`,
+        title: over ? `Your ${what} has ended` : `Your ${what} ends ${endWords(e.ends, now)}`,
+        body: over ? `You're on Basic now. ${kept} ${next(e.plan)}` : `Nothing is charged automatically. ${next(e.plan)} ${kept}`,
         link: `/app/plans?plan=${e.plan}`,
-        dedupe: `plan-${e.over ? "ended" : "ending"}:${e.ends}`,
+        dedupe: e.key,
+        email: planEmail(origin, { plan: e.plan, ends: e.ends, trial: !!e.trial, over, open }, now),
       };
     }),
   );

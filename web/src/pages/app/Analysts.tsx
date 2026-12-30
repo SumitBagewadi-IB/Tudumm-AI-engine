@@ -250,17 +250,7 @@ function PersonCard({ p }: { p: Person }) {
           ))}
         </ul>
       )}
-      {(p.lastCallAt || p.ideas > 0) && (
-        <p className="t3">
-          {p.lastCallAt && `Last call ${fmtDate(p.lastCallAt.slice(0, 10))}`}
-          {p.lastCallAt && p.ideas > 0 && " · "}
-          {p.ideas > 0 && (
-            <Link className="u-link" to="/app/invest">
-              {count(p.ideas, "long-term idea")}
-            </Link>
-          )}
-        </p>
-      )}
+      {p.lastCallAt && <p className="t3">Last call {fmtDate(p.lastCallAt.slice(0, 10))}</p>}
     </article>
   );
 }

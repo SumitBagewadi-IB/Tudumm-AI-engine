@@ -1,7 +1,7 @@
 // Puts the prices sent over the open connection (worker/src/hub.ts) onto what a page already has. Pure: no clock,
 // no network. The same freshness rules as the server's (worker/src/market/universe.ts).
 import type { FnoRow, FuturePrices, SegmentsRes } from "../api/market";
-import type { Instrument } from "./types";
+import type { IndexPrice, Instrument } from "./types";
 
 /** [price, change %, last traded (epoch s), previous close] */
 export type PushedPrice = [number, number | null, number, (number | null)?];
@@ -23,6 +23,10 @@ export function pushOntoInstruments(list: Instrument[], p: PricePush): Instrumen
     return { ...i, price, prevClose: prev && prev > 0 ? prev : i.prevClose, asOf: new Date(traded * 1000).toISOString(), stale: at - traded * 1000 > TRADED_MS, source: "5paisa", freshness: "realtime" as const };
   });
 }
+
+/** Every message lists all current prices, so one that is missing is no longer current. */
+export const pushOntoIndices = (list: IndexPrice[], p: PricePush): IndexPrice[] =>
+  list.map((i) => ({ ...i, price: p.q[i.symbol]?.[0] ?? null, changePct: p.q[i.symbol]?.[1] ?? null }));
 
 interface Row { symbol: string; price: number | null; changePct: number | null; offHighPct?: number }
 /** Nightly lists. A stock without a current price shows none, as when the server fills the list. */

@@ -1,12 +1,14 @@
 // Feed watchdog (runs from Cloudflare, so it still works when the owner's Mac or VPS is down).
 // Every minute during NSE hours it checks how old the newest live quote
-// is, records the state in snapshots `meta:watchdog:<feed>`, and pushes a phone alert via ntfy (NTFY_TOPIC)
-// when a feed stops, every 30 min while it stays down, and when it recovers. It also reminds the
+// is, records the state in snapshots `meta:watchdog:<feed>`, and tells the owner by email (ALERT_EMAIL) and
+// phone notification (NTFY_TOPIC) when the feed stops, every 30 min while it stays down, and when it recovers.
+// From 09:05 it also checks that the feed has signed in for the day, while there is still time to fix it. It reminds the
 // owner to log in to Kite on trading days (Kite requires a manual login every day).
 import type { Env } from "../env";
 import type { MarketDb } from "./store";
 import { parseJson, stmt } from "./store";
 import { INSTRUMENTS, nseSessionOpen } from "./instruments";
+import { emailConfigured, sendEmail } from "../lib/email";
 
 const IN_SYMBOLS = INSTRUMENTS.filter((i) => i.market === "IN").map((i) => i.symbol);
 /** No India quote for this long during the session = the feed is down. */
@@ -35,6 +37,18 @@ function ist(ms: number) {
 export function indiaCheckDue(nowMs: number): boolean {
   if (!nseSessionOpen(nowMs)) return false;
   return ist(nowMs).min >= 9 * 60 + 18;
+}
+
+/** 09:05–09:14 IST on trading days: the feed signs in at 08:45, so by now it must have reported in. */
+export function readyCheckDue(nowMs: number): boolean {
+  const m = ist(nowMs).min;
+  return m >= 9 * 60 + 5 && m < 9 * 60 + 15 && nseSessionOpen(nowMs + 10 * 60_000);
+}
+/** Seconds since the feed reported in, or null when it hasn't since 08:40 today. */
+export function readyAge(lastOk: string | null, nowMs: number): number | null {
+  const at = lastOk ? Date.parse(lastOk) : NaN;
+  const since = Date.parse(`${ist(nowMs).ymd}T08:40:00+05:30`);
+  return at >= since ? 0 : null;
 }
 
 /**
@@ -102,38 +116,50 @@ export async function pushAlert(env: Pick<Env, "NTFY_TOPIC">, title: string, bod
 
 const mins = (s: number | null) => (s === null ? "no data" : s < 120 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`);
 
-function alertText(kind: "down" | "still_down" | "recovered", ageSec: number | null, nowMs: number): { title: string; body: string; priority: "high" | "default"; tags: string } {
-  const what = "India live data (5paisa)";
-  const at = `${ist(nowMs).hhmm} IST`;
-  if (kind === "recovered") return { title: `Tudumm: ${what} recovered`, body: `${what} is updating again (${at}).`, priority: "default", tags: "white_check_mark" };
-  return {
-    title: `Tudumm: ${what} ${kind === "down" ? "STOPPED" : "still down"}`,
-    body: `Last update ${mins(ageSec)} ago (${at}). Calls for these instruments are not refreshing: don't act on them until this recovers. Check that the live feed is running (Mac awake and online, or the VPS).`,
-    priority: "high",
-    tags: "warning",
-  };
+export function alertText(kind: "down" | "still_down" | "recovered", ageSec: number | null, nowMs: number): { title: string; body: string; priority: "high" | "default"; tags: string } {
+  const p = ist(nowMs);
+  if (kind === "recovered") return { title: "Tudumm: live prices are back", body: `Prices are updating again as of ${p.hhmm}. Any missed 15-minute bars are filled in by themselves.`, priority: "default", tags: "white_check_mark" };
+  const fix = "Check that the Mac is plugged in, open and online. The price feed then starts by itself within a few minutes.";
+  if (p.min < 9 * 60 + 15) return { title: "Tudumm: not ready for the 9:15 open", body: `The price feed hasn't signed in this morning (checked ${p.hhmm}). ${fix}`, priority: "high", tags: "warning" };
+  const last = ageSec === null ? "" : ` The last price came ${ageSec < 120 ? `${Math.round(ageSec)} seconds` : ageSec < 7200 ? `${Math.round(ageSec / 60)} minutes` : `${Math.round(ageSec / 3600)} hours`} ago.`;
+  return { title: `Tudumm: live prices ${kind === "down" ? "have stopped" : "are still stopped"}`, body: `Checked at ${p.hhmm}.${last} Visitors see "Updating…" instead of old prices. ${fix}`, priority: "high", tags: "warning" };
 }
+
+/** Email and phone, whichever are set up. True when at least one went out. */
+async function tellOwner(env: Env, t: ReturnType<typeof alertText>): Promise<boolean> {
+  const [phone, mail] = await Promise.all([
+    pushAlert(env, t.title, t.body, t.priority, t.tags),
+    env.ALERT_EMAIL ? sendEmail(env, { to: env.ALERT_EMAIL, subject: t.title, text: t.body }) : false,
+  ]);
+  return phone || mail;
+}
+const canTell = (env: Env) => !!env.NTFY_TOPIC || (!!env.ALERT_EMAIL && emailConfigured(env));
 
 /** One watchdog pass (cron). Returns a short summary for the cron log. */
 export async function runWatchdog(env: Env, db: MarketDb, nowMs: number): Promise<string> {
   const key = "meta:watchdog:india";
-  const [qRows, stRows, kiteRows] = await db.read([
+  const [qRows, stRows, kiteRows, healthRows] = await db.read([
     stmt(
       `SELECT MAX(as_of) AS india_as_of FROM quotes_now WHERE source = '5paisa' AND symbol IN (SELECT value FROM json_each(?))`,
       JSON.stringify(IN_SYMBOLS),
     ),
     stmt(`SELECT json FROM snapshots WHERE key = ?`, key),
     stmt(`SELECT COUNT(*) AS n FROM broker_sessions WHERE revoked_at IS NULL AND expires_at > ?`, new Date(nowMs).toISOString()),
+    stmt(`SELECT last_success_at FROM source_health WHERE source = '5paisa'`),
   ]);
   const age = (iso: unknown) => (iso ? Math.max(0, (nowMs - Date.parse(String(iso))) / 1000) : null);
   const ages: Partial<Record<FeedName, number | null>> = {};
   if (indiaCheckDue(nowMs)) ages.india = age(qRows?.[0]?.india_as_of);
+  else if (readyCheckDue(nowMs)) ages.india = readyAge((healthRows?.[0]?.last_success_at as string | null | undefined) ?? null, nowMs);
   const prev = parseJson<WatchdogState | null>(stRows?.[0]?.json, null);
   const { next, alerts } = decide(prev, nowMs, ages);
   const sent: string[] = [];
   for (const a of alerts) {
     const t = alertText(a.kind, a.ageSec, nowMs);
-    const ok = await pushAlert(env, t.title, t.body, t.priority, t.tags);
+    const ok = await tellOwner(env, t);
+    // nothing got through: the next minute tries again
+    const f = next.feeds[a.feed];
+    if (!ok && f && a.kind !== "recovered" && canTell(env)) f.lastAlertAt = null;
     sent.push(`${a.feed}:${a.kind}${ok ? "" : "(not sent)"}`);
     console.log(JSON.stringify({ component: "watchdog", feed: a.feed, kind: a.kind, ageSec: a.ageSec, pushed: ok }));
   }

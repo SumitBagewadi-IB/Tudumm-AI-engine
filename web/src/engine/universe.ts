@@ -30,7 +30,7 @@ export const LAYERS: Layer[] = [
   { id: "context", label: "Context & Sentiment" },
 ];
 
-export const EMPTY_UNIVERSE: Universe = { meta: null, layers: LAYERS, instruments: [] };
+export const EMPTY_UNIVERSE: Universe = { meta: null, layers: LAYERS, instruments: [], indices: [] };
 
 export let universe: Universe = EMPTY_UNIVERSE;
 export let instruments: Instrument[] = [];

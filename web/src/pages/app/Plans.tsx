@@ -3,7 +3,6 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Check, Minus } from "lucide-react";
 import { useCaps, usePlans } from "../../api/config";
 import { track } from "../../api/events";
-import { useInvestRoom, useTradeRoom } from "../../api/rooms";
 import { refreshMe, useSession } from "../../api/session";
 import { usePageTitle } from "../../components/hooks";
 import { daysLeft, paymentLanded, PlanCards } from "../../components/plans";
@@ -21,10 +20,6 @@ const ROWS: [string, Cell, Cell, Cell][] = [
   ["Alerts", "5", "100", "500"],
   ["New-call alerts", "Instruments you pick", "Whole watchlist", "Whole watchlist"],
   ["Told when a call fills, hits a target or closes", false, true, true],
-  ["Analyst notes on open calls", false, true, true],
-  ["Your results from calls you followed", false, true, true],
-  ["Long-term ideas", "Headlines", "Headlines", "Full research"],
-  ["Holdings and realised gains", false, false, true],
   ["Download every call with layer scores", false, false, true],
 ];
 
@@ -38,8 +33,6 @@ function returnState(q: URLSearchParams): Return | null {
   return st === "failed" ? "failed" : st === "cancelled" ? "cancelled" : "success";
 }
 
-const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
-
 export default function Plans() {
   usePageTitle("/app/plans");
   const [params, setParams] = useSearchParams();
@@ -47,9 +40,6 @@ export default function Plans() {
   const [billing, setBilling] = useState(() => returnState(params));
   const caps = useCaps();
   const plans = usePlans();
-  const trade = useTradeRoom().data;
-  const invest = useInvestRoom().data;
-  const ideas = invest?.ideas.filter((i) => i.status === "active").length;
   useEffect(() => track("plan_view", { from: "app" }), []);
   // The payment page adds the buyer's email and payment id to the address: take them out at once.
   useEffect(() => {
@@ -69,14 +59,7 @@ export default function Plans() {
       </header>
       {billing && <PaymentStatus state={billing} onDone={() => setBilling(null)} />}
       <Current />
-      <PlanCards
-        from="plans"
-        picked={picked}
-        facts={{
-          pro: trade ? (trade.open.length ? `${count(trade.open.length, "call")} open to follow right now.` : "No calls are open right now; new-call alerts tell you when one is.") : undefined,
-          elite: ideas === undefined ? undefined : ideas ? `${count(ideas, "idea")} open in the invest room.` : "No ideas have been published in the invest room yet.",
-        }}
-      />
+      <PlanCards from="plans" picked={picked} />
       {!caps.payments && <p className="t2 plansp__note">Payments aren't open yet, so nobody can be charged. Ask to be told and you'll get a notification when they open.</p>}
 
       <section className="panel" aria-label="Compare plans">
@@ -107,7 +90,7 @@ export default function Plans() {
       </section>
 
       <section className="faq" aria-label="Questions">
-        <Q q="What happens when the free trial ends?">You go back to Basic. No card is taken, so nothing can be charged. Your watchlist, holdings and results stay in your account.</Q>
+        <Q q="What happens when the free trial ends?">You go back to Basic. No card is taken, so nothing can be charged. Your watchlist, alerts and tracked list stay in your account.</Q>
         <Q q="What if I pay before my days run out?">On the same plan, the new 30 days are added to what's left. Moving from Intermediate to Pro, the unused value of the days you paid for is turned into extra Pro days.</Q>
         <Q q="My UPI app declined the payment. Why?">Each UPI app runs its own safety checks and can stop a payment another app allows. Nothing is charged when that happens. Try another UPI app or a card. If money left your account, <Link className="u-link" to="/app/support">tell support</Link>.</Q>
         <Q q="How good are the calls?">

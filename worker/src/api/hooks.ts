@@ -27,6 +27,7 @@ interface Note {
   b: string; // body
   l: string; // link
   d: string; // dedupe key
+  m?: Omit<EmailMessage, "to">; // its own email instead of the plain copy
 }
 
 function fmt(n: unknown): string {
@@ -48,7 +49,7 @@ async function insertNotes(env: Env, notes: Note[]): Promise<number> {
             json_extract(value, '$.b'), json_extract(value, '$.l'), ?1, json_extract(value, '$.d')
      FROM json_each(?2)`,
   )
-    .bind(nowIso(), JSON.stringify(notes))
+    .bind(nowIso(), JSON.stringify(notes.map(({ m: _, ...n }) => n)))
     .run();
   return Number(res.meta?.changes ?? 0);
 }
@@ -67,10 +68,10 @@ async function emailNotes(env: Env, notes: Note[], siteUrl: string): Promise<num
   for (const n of notes) {
     const to = emailOf.get(n.u);
     if (!to) continue;
-    msgs.push({
+    msgs.push(n.m ? { ...n.m, to } : {
       to,
       subject: `Tudumm: ${n.t}`,
-      text: `${n.t}\n\n${n.b}\n\nOpen: ${siteUrl}${n.l}\n\nYou get this because of your plan, an alert, or something you follow, save or hold in Tudumm. Manage it in your Tudumm account.`,
+      text: `${n.t}\n\n${n.b}\n\nOpen: ${siteUrl}${n.l}\n\nYou get this because of your plan, an alert, or a call you track in Tudumm. Manage it in your Tudumm account.`,
     });
     if (msgs.length >= 100) break;
   }
@@ -86,8 +87,8 @@ function siteUrl(env: Env): string {
 }
 
 /** Notes from Tudumm itself (plan ending, payments open), with an email copy when email is on. */
-export async function systemNotes(env: Env, items: { user: string; title: string; body: string; link: string; dedupe: string }[]): Promise<number> {
-  const notes: Note[] = items.map((i) => ({ id: newId(), u: i.user, k: "system", t: i.title, b: i.body, l: i.link, d: i.dedupe }));
+export async function systemNotes(env: Env, items: { user: string; title: string; body: string; link: string; dedupe: string; email?: Omit<EmailMessage, "to"> }[]): Promise<number> {
+  const notes: Note[] = items.map((i) => ({ id: newId(), u: i.user, k: "system", t: i.title, b: i.body, l: i.link, d: i.dedupe, m: i.email }));
   const n = await insertNotes(env, notes);
   if (n > 0) await emailNotes(env, notes, siteUrl(env));
   return n;
@@ -204,9 +205,8 @@ export async function onSignalEvent(env: Env, event: SignalEvent): Promise<void>
     const symKey = `sym:${event.symbol}`;
 
     // Recipients: matching alerts (exact symbol, or '*' + symbol on the watchlist) UNION trackers
-    // of this signal or of the symbol UNION trade-room followers of this signal. One query; UNION de-duplicates users.
-    // Free covers new calls on chosen symbols; updates on a call and whole-watchlist alerts need a current paid
-    // plan. Followers paid when they followed, so they hear about that call until it closes.
+    // of this signal or of the symbol. One query; UNION de-duplicates users.
+    // Free covers new calls on chosen symbols; updates on a call and whole-watchlist alerts need a current paid plan.
     const res = await env.DB.prepare(
       `SELECT a.user_id AS user_id FROM alerts a JOIN users u ON u.id = a.user_id AND u.status = 'active'
         WHERE a.active = 1 AND a.kind = ?2
@@ -215,9 +215,6 @@ export async function onSignalEvent(env: Env, event: SignalEvent): Promise<void>
        UNION
        SELECT t.user_id FROM tracked t JOIN users u ON u.id = t.user_id AND u.status = 'active'
         WHERE (t.signal_id = ?3 OR t.signal_id = ?4) AND (?2 = 'new_signal' OR ${CURRENT_PAID})
-       UNION
-       SELECT f.user_id FROM room_follows f JOIN users u ON u.id = f.user_id AND u.status = 'active'
-        WHERE f.signal_id = ?3
        LIMIT ?5`,
     )
       .bind(event.symbol, desc.kind, sid, symKey, MAX_RECIPIENTS_PER_EVENT, nowIso())
@@ -246,36 +243,5 @@ export async function onSignalEvent(env: Env, event: SignalEvent): Promise<void>
   } catch (err) {
     logError("hooks.onSignalEvent", err);
     throw err; // the outbox keeps the event and retries
-  }
-}
-
-/* ---------------- trade room / invest room posts ---------------- */
-
-export interface RoomPost {
-  /** call: followers of a call. idea: people who saved or hold an idea. elite: everyone with the invest room. */
-  to: "call" | "idea" | "elite";
-  ref: string;
-  title: string;
-  body: string;
-  link: string;
-  dedupe: string;
-}
-
-// The post itself is paid content, so only people whose plan is current get the text.
-const PAID = (plans: string) => `u.status = 'active' AND u.plan IN (${plans}) AND (u.plan_expires_at IS NULL OR u.plan_expires_at > ?2)`;
-const AUDIENCE: Record<RoomPost["to"], string> = {
-  call: `SELECT u.id FROM room_follows f JOIN users u ON u.id = f.user_id WHERE f.signal_id = ?1 AND ${PAID("'pro', 'elite'")} LIMIT ?3`,
-  idea: `SELECT u.id FROM users u WHERE u.id IN (SELECT user_id FROM idea_saves WHERE idea_id = ?1 UNION SELECT user_id FROM holdings WHERE idea_id = ?1 AND sold_on IS NULL) AND ${PAID("'elite'")} LIMIT ?3`,
-  elite: `SELECT u.id FROM users u WHERE ?1 IS NOT NULL AND ${PAID("'elite'")} LIMIT ?3`,
-};
-
-export async function onRoomPost(env: Env, p: RoomPost): Promise<void> {
-  try {
-    const res = await env.DB.prepare(AUDIENCE[p.to]).bind(p.ref, nowIso(), MAX_RECIPIENTS_PER_EVENT).all<{ id: string }>();
-    const body = `${p.body.length > 280 ? `${p.body.slice(0, 279)}…` : p.body} ${ANALYST_DISCLAIMER}`;
-    const notes: Note[] = (res.results ?? []).map((r) => ({ id: newId(), u: r.id, k: "room_post", t: p.title, b: body, l: p.link, d: p.dedupe }));
-    if ((await insertNotes(env, notes)) > 0) await emailNotes(env, notes, siteUrl(env));
-  } catch (err) {
-    logError("hooks.onRoomPost", err);
   }
 }

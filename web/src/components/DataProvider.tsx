@@ -5,7 +5,7 @@ import { nseSession, pace } from "../engine/sessions";
 import type { Instrument, Universe } from "../engine/types";
 import { marketApi, normalizeUniverse, type UnavailableInstrument } from "../api/market";
 import { lastPrices, onCalls, onFlow, onPrices, pricesFlow, startLive } from "../api/live";
-import { pushOntoInstruments, type PricePush } from "../engine/livePush";
+import { pushOntoIndices, pushOntoInstruments, type PricePush } from "../engine/livePush";
 import { ApiError } from "../api/client";
 import { useConfig } from "../api/config";
 import { toast } from "./ui";
@@ -100,7 +100,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (!last.length || Date.now() - lastAt < SHOW_MAX_MS || nseSession().state !== "open") return;
       const old = last.map((i) => ({ ...i, stale: true }));
       last = [];
-      setDataset({ ...lastUniverse!, instruments: old });
+      setDataset({ ...lastUniverse!, instruments: old, indices: lastUniverse!.indices.map((i) => ({ ...i, price: null, changePct: null })) });
       storeRef.current?.applyUniverse(old);
       setState((s) => ({ ...s, stale: true }));
     }, 1_000);
@@ -135,6 +135,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         const sent = nseSession().state === "open" ? lastPrices() : null;
         const insts = sent ? pushOntoInstruments(u.universe.instruments, sent) : u.universe.instruments;
         u.universe.instruments = insts;
+        if (sent) u.universe.indices = pushOntoIndices(u.universe.indices, sent);
         last = insts;
         lastAt = Date.now();
         lastUniverse = u.universe;
@@ -194,7 +195,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         if (!last.length || !lastUniverse || !storeRef.current) return;
         last = pushOntoInstruments(last, p);
         lastAt = Date.now();
-        lastUniverse = { ...lastUniverse, instruments: last };
+        lastUniverse = { ...lastUniverse, instruments: last, indices: pushOntoIndices(lastUniverse.indices, p) };
         setDataset(lastUniverse);
         storeRef.current.applyUniverse(last);
         setState((s) => ({ ...s, phase: "ready", lastPollAt: lastAt, stale: false }));

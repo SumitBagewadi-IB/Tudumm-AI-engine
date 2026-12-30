@@ -81,3 +81,14 @@ test("the live row's own time limit is a minute or less", () => {
   assert.ok(L.LIVE_MAX_SEC <= 60);
   assert.match(readFileSync(new URL("../../web/src/components/DataProvider.tsx", import.meta.url), "utf8"), /SHOW_MAX_MS = 45_000/);
 });
+
+test("Sensex in the header: live in the session, the close after it, nothing old", async () => {
+  const L = await import("../../worker/src/market/live.ts");
+  const ms = (x: string) => Date.parse(`2026-12-${x}:00+05:30`);
+  const row = (x: string) => ({ at: new Date(ms(x)).toISOString(), q: { SENSEX: { p: 81000, c: 0.5, a: ms(x) / 1000 } } });
+  const px = (r: string, now: string) => L.headlineIndices(row(r), ms(now))[0]?.price;
+  assert.equal(px("30T11:00", "30T11:00"), 81000);
+  assert.equal(px("30T11:00", "30T11:05"), null, "not confirmed for 5 minutes");
+  assert.equal(px("30T15:33", "31T08:00"), 81000);
+  assert.equal(px("29T15:33", "30T18:00"), null, "yesterday's close isn't today's");
+});

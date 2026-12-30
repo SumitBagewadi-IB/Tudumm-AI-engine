@@ -64,6 +64,13 @@ export function listPrices(live: LiveSnapshot | null, listDate: string, nowMs: n
   };
 }
 
+/** Indices with a price in the site header only. The rule is the same as for lists: current, today's close, or nothing. */
+export const HEADLINE_INDICES = [{ symbol: "SENSEX", name: "BSE Sensex" }] as const;
+export const headlineIndices = (live: LiveSnapshot | null, nowMs: number) => {
+  const px = listPrices(live, "", nowMs);
+  return HEADLINE_INDICES.map((i) => ({ ...i, ...px.price({ symbol: i.symbol, price: 0, changePct: 0 }) }));
+};
+
 /** Puts today's bar (or the newest 15-minute bars) from the live row over the stored ones. */
 export function withLiveBars(bars: Candle[], q: LivePrice | undefined, at: string | undefined, tf: "15m" | "1D"): Candle[] {
   if (!q || !at) return bars;

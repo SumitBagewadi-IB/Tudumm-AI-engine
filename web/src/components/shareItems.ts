@@ -1,7 +1,6 @@
 // Turns each kind of card into the same shareable item.
 import type { FuturePrice, FnoRow } from "../api/market";
 import type { ListPrices, OppRow } from "../api/opps";
-import type { Idea } from "../api/rooms";
 import type { Instrument, LiveStatus } from "../engine/types";
 import { isTrade } from "../engine/types";
 import { mood } from "../engine/mood";
@@ -91,22 +90,5 @@ export function oppItem(r: OppRow, date: string, covered: boolean, prices: ListP
     by: "A stock to research, not a call to buy",
     path: covered ? `/app/i/${encodeURIComponent(r.symbol)}` : `/app/opportunities?stock=${encodeURIComponent(r.symbol)}`,
     from: "opportunities",
-  };
-}
-
-/** Only what a free visitor can already see: never the reasoning, which is part of a plan. */
-export function ideaItem(i: Idea, move: number | null): ShareItem {
-  return {
-    symbol: i.symbol,
-    name: i.title,
-    headline: "Long-term idea",
-    tone: "wait",
-    price: null,
-    changePct: null,
-    when: null,
-    rows: [["Held for", `${i.horizonMonths} months or more`], ...(move !== null ? [[i.status === "closed" ? "Price move, start to close" : "Price move since published", fmtSignedPct(move, 1)] as [string, string]] : [])],
-    by: `By ${i.analyst.name}${i.analyst.regNo ? ` (${i.analyst.regNo})` : ""}`,
-    path: `/app/invest?idea=${encodeURIComponent(i.id)}`,
-    from: "invest-room",
   };
 }

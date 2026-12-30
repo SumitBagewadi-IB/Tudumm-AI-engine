@@ -7,7 +7,7 @@ import type { Env } from "../env";
 import { all, first, nowIso } from "../lib/db";
 import { hashSecret, randomToken } from "../lib/crypto";
 import { json } from "../lib/edge";
-import { emailConfigured, escapeHtml, sendEmail, sendEmailBatch, type EmailMessage } from "../lib/email";
+import { button, emailConfigured, escapeHtml, sendEmail, sendEmailBatch, shell, type EmailMessage } from "../lib/email";
 import { isFlagOn } from "../lib/flags";
 import { HttpError, readJsonObject } from "../lib/http";
 import { enforce, hit } from "../lib/ratelimit";
@@ -33,11 +33,6 @@ const longDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en
 const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /* ---------------- the emails ---------------- */
-const FONT = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif";
-const button = (href: string, label: string) => `<a href="${href}" style="display:inline-block;background:#f5b841;color:#14100a;text-decoration:none;font-weight:600;font-size:15px;padding:12px 20px;border-radius:8px">${label}</a>`;
-const shell = (inner: string, foot: string) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light"></head><body style="margin:0;background:#f4f3ef"><div style="${FONT};max-width:560px;margin:0 auto;padding:28px 16px;color:#1b1c1f"><p style="margin:0 0 18px;font-size:19px;font-weight:700">tudumm</p><div style="background:#ffffff;border:1px solid #e4e1d8;border-radius:12px;padding:24px 22px">${inner}</div><div style="padding:16px 6px;font-size:12.5px;line-height:1.55;color:#66655f">${foot}</div></div></body></html>`;
-
 export function confirmEmail(origin: string, to: string, token: string): EmailMessage {
   const link = `${origin}/nightly?confirm=${token}`;
   return {

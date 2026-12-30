@@ -34,3 +34,11 @@ test("segments: futures and commodities take the newer figures and keep the date
   assert.equal(out.fno[1].future?.price, 1);
   assert.deepEqual([out.commodity.items.length, out.commodity.live, out.currency.items.length], [1, true, 0]);
 });
+
+test("header indices: the pushed price, or none once it is no longer sent", async () => {
+  const { pushOntoIndices } = await import("../src/engine/livePush.ts");
+  const list = [{ symbol: "SENSEX", name: "BSE Sensex", price: 80000, changePct: 1 }];
+  const push = (q: object) => ({ t: "p", at: "2026-12-30T05:00:00Z", q, f: {} }) as never;
+  assert.equal(pushOntoIndices(list, push({ SENSEX: [81000.5, 0.4, 1] }))[0]?.price, 81000.5);
+  assert.equal(pushOntoIndices(list, push({}))[0]?.price, null);
+});

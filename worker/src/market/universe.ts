@@ -6,7 +6,7 @@ import type { InstrumentDef } from "./types";
 import type { MarketDb, Row } from "./store";
 import { ledgerHeadStmt, parseJson, stmt } from "./store";
 import type { SignalRow } from "./service";
-import { isCurrent, LIVE_MAX_SEC, liveStmt, parseLive } from "./live";
+import { headlineIndices, isCurrent, LIVE_MAX_SEC, liveStmt, parseLive } from "./live";
 
 const STALE_SEC: Record<string, number> = { realtime: 1800, eod: 6 * 86400 };
 
@@ -237,6 +237,7 @@ export async function buildUniverse(db: MarketDb, now = Date.now(), reuse = fals
     markets: MARKETS,
     layers: LAYERS,
     instruments,
+    indices: headlineIndices(row, now),
     ledger: (ledger ?? []).map(ledgerOut),
   };
 }
