@@ -3,7 +3,7 @@ import { segmentsView } from "./segments";
 import { sharesView } from "./opps";
 import type { Env } from "../env";
 import { json } from "../lib/edge";
-import { resolveSymbol, SOURCES } from "./instruments";
+import { nseSessionOpen, resolveSymbol, SOURCES } from "./instruments";
 import { d1Db, ledgerHeadStmt, stmt } from "./store";
 import type { MarketDb } from "./store";
 import { buildUniverse, ledgerOut, publicSignal } from "./universe";
@@ -122,8 +122,9 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
         });
       case "ledger": {
         const cursor = intParam(p.get("cursor"), 0, 0, 1e9);
-        const limit = intParam(p.get("limit"), 100, 1, 500);
-        if (cursor === null || limit === null) return bad("cursor must be an integer >= 0; limit 1..500");
+        const asked = intParam(p.get("limit"), 100, 1, 500);
+        if (cursor === null || asked === null || cursor % 100) return bad("cursor must be 0 or the nextCursor of the page before; limit 1..500");
+        const limit = asked <= 100 ? 100 : 500; // fixed pages, so made-up numbers can't get past the cache
         return cached(request, ctx, 30, `ledger?cursor=${cursor}&limit=${limit}`, async () => {
           const [rows, head] = await db.read([
             stmt(`SELECT * FROM live_ledger WHERE seq > ? ORDER BY seq LIMIT ?`, cursor, limit + 1),
@@ -156,8 +157,8 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
         if (!TFS.has(tf)) return bad("tf must be one of 15m, 1H, 4H, 1D, 1W");
         const asked = intParam(p.get("limit"), 300, 1, 1000);
         if (asked === null) return bad("limit must be 1..1000");
-        const limit = [50, 100, 300, 500, 1000].find((n) => n >= asked) as number; // few sizes, so few cached copies
-        return cached(request, ctx, 10, `candles?symbol=${inst.symbol}&tf=${tf}&limit=${limit}`, () => candlesView(db, inst, tf, limit));
+        const limit = asked <= 300 ? 300 : 1000; // few sizes, so few cached copies
+        return cached(request, ctx, nseSessionOpen(Date.now()) ? 10 : 120, `candles?symbol=${inst.symbol}&tf=${tf}&limit=${limit}`, () => candlesView(db, inst, tf, limit));
       }
       case "depth":
         return cached(request, ctx, 5, `depth?symbol=${inst.symbol}`, async () => depthView(inst));

@@ -144,7 +144,7 @@ const dhan: Broker = {
   async finish(env, q) {
     const id = q.get("tokenId") ?? "";
     if (!/^[\w-]{6,200}$/.test(id)) throw new HttpError(400, "cancelled");
-    const d = rec(await call(`${DHAN_LOGIN}/partner/consume-consent?tokenId=${encodeURIComponent(id)}`, { headers: dhanKeys(env) }));
+    const d = rec(await call(`${DHAN_LOGIN}/partner/consume-consent?tokenId=${encodeURIComponent(id)}`, { method: "POST", headers: dhanKeys(env) }));
     const token = text(d.accessToken);
     if (!token) throw new Error("dhan: no token");
     // Dhan gives its expiry without a time zone, so ours is the shorter, certain one

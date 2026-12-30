@@ -154,7 +154,9 @@ test("after a plan ends only Basic's number of alerts keeps working, oldest firs
   d1.raw.prepare("UPDATE users SET plan_expires_at = '2026-01-02T00:00:00.000Z'").run();
   await hooks.onPricesUpdated(env, { TCS: 200 });
   assert.equal(fired(), "a0,a1,a2,a3,a4");
+  assert.equal(d1.raw.prepare("SELECT COUNT(*) AS n FROM alerts WHERE active = 1").get().n, 5, "the rest are off, so later pushes don't look at them again");
   d1.raw.prepare("UPDATE users SET plan_expires_at = ?").run(later);
+  d1.raw.prepare("UPDATE alerts SET active = 1").run(); // switched back on by hand
   await hooks.onPricesUpdated(env, { TCS: 200 });
   assert.equal(fired(), "a0,a1,a2,a3,a4,a5,a6,a7", "all of them on a running plan");
 });
@@ -418,6 +420,7 @@ test("a payment that matches no price or account is kept for the owner to see", 
   await dodoHook(s, "payment.succeeded", dodoPay("elite", 19900, { payment_id: "odd1" }));
   await dodoHook(s, "payment.succeeded", dodoPay("pro", 19900, { payment_id: "odd2", metadata: {} }));
   const rows = s.d1.raw.prepare("SELECT provider_ref, status, amount_minor FROM payments ORDER BY provider_ref").all().map((r) => ({ ...r }));
+  assert.equal(s.d1.raw.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'billing.needs_attention'").get().n, 2, "in the admin audit log even when no alert can be sent");
   assert.deepEqual(rows, [{ provider_ref: "odd1", status: "needs_review", amount_minor: 19900 }, { provider_ref: "odd2", status: "needs_review", amount_minor: 19900 }]);
   assert.equal(s.user().plan, "free");
 });
@@ -559,6 +562,13 @@ test("Dodo webhook: pays once, refuses forgeries and short amounts, and a refund
   near(s.left(), 30, "paid");
   assert.equal((await dodoHook(s, "refund.succeeded", { payment_id: "pay_d1", is_partial: true })).json.ignored, "partial_refund");
   near(s.left(), 30, "partial refund changes nothing");
+  const part = (id, amount) => dodoHook(s, "refund.succeeded", { payment_id: "pay_d2", refund_id: id, amount, is_partial: true });
+  await dodoHook(s, "payment.succeeded", dodoPay("pro", 19900, { payment_id: "pay_d2" }));
+  await part("r1", 10000);
+  assert.equal((await part("r1", 10000)).json.ignored, "partial_refund", "the same part told twice counts once");
+  near(s.left(), 60, "half refunded");
+  assert.equal((await part("r2", 9900)).json.reversed, true);
+  near(s.left(), 30, "the parts add up to all of it");
   assert.equal((await dodoHook(s, "refund.succeeded", { payment_id: "pay_d1", is_partial: false })).json.reversed, true);
   near(s.left(), 0, "refunded");
   assert.equal((await dodoHook(s, "refund.succeeded", { payment_id: "pay_d1" })).json.reversed, false);

@@ -40,6 +40,17 @@ test("published after hours, a call waits: a price nobody could trade never fill
   const db = await setup(1005, at(9, 59)); // the 15:29 price, inside the entry range
   assert.equal((await pub(db, {}, at(12))).status, "pending");
   assert.equal((await pub(await setup(), {}, at(6))).status, "active", "the same price in the session fills it");
+  await runCycle(db, { now: at(12, 15), runBy: "cron", evaluate: [] });
+  assert.equal((await sig(db)).status, "pending", "nor does the evening cron");
+  await runCycle(db, { now: at(24 + 3, 0), runBy: "cron", evaluate: [] });
+  assert.equal((await sig(db)).status, "pending", "nor yesterday's close before the next open");
+  const next = DAY0 + 86_400;
+  await db.write([...quote(1065, at(24 + 3, 46), 1066, 1062), ...upsertCandles([{ symbol: "RELIANCE", tf: "1D", t: next, o: 1062, h: 1066, l: 1062, c: 1065, v: 1 }])]);
+  await runCycle(db, { now: at(24 + 3, 46), runBy: "ingest", evaluate: [] });
+  assert.equal((await sig(db)).status, "pending", "a gap past the target is no win: nobody got in");
+  await db.write([...quote(1008, at(24 + 5), 1066, 1007), ...upsertCandles([{ symbol: "RELIANCE", tf: "1D", t: next, o: 1062, h: 1066, l: 1007, c: 1008, v: 2 }])]);
+  await runCycle(db, { now: at(24 + 5), runBy: "ingest", evaluate: [] });
+  assert.equal((await sig(db)).status, "active", "a price people can trade fills it");
 });
 
 test("an open call can't be closed at an old price", async () => {

@@ -35,11 +35,11 @@ async function authStart(c: Ctx): Promise<Response> {
 
   await enforce(c.env, `auth_start:ip:${ipH}`, 20, 3600);
   if (turnstileConfigured(c.env)) await requireTurnstile(c.env, c.req, body.turnstileToken);
-  // Per person asking first, so a stranger can't use up someone else's tries; then per address and for the whole
-  // site, because the email service sends 100 a day.
+  // Per person asking first, so a stranger can't use up someone else's tries; then per address, and per person
+  // over a day, because the email service sends only 100 a day for the whole site.
   await enforce(c.env, `auth_start:email:${emailH}:${ipH}`, 5, 900);
   await enforce(c.env, `auth_start:email:${emailH}`, 15, 900);
-  await enforce(c.env, `auth_start:ip:day:${ipH}`, 40, 86_400);
+  await enforce(c.env, `auth_start:ip:day:${ipH}`, 20, 86_400);
 
   const delivery: "email" | "dev" | null = emailConfigured(c.env) ? "email" : devCodesActive(c.env) ? "dev" : null;
   if (!delivery) throw new HttpError(503, "email_unavailable", { message: "Sign-in by email isn't available right now." });

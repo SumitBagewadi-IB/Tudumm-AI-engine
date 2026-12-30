@@ -6,7 +6,7 @@
 //   POST /api/v1/billing/webhook/stripe             -> Stripe-Signature t=..,v1=HMAC(t.body), 5-min tolerance
 // The webhook (never the browser) is the source of truth for the plan change.
 import type { Env } from "../env";
-import { auditStmt } from "../lib/audit";
+import { audit, auditStmt } from "../lib/audit";
 import { constantTimeEqual, hashSecret, hmacHex, standardWebhookSignature } from "../lib/crypto";
 import { json } from "../lib/edge";
 import { all, first, newId, nowIso } from "../lib/db";
@@ -412,8 +412,11 @@ async function applyPayment(
   return done !== "duplicate";
 }
 
-const reviewAlert = (env: Env, provider: string, ref: string, why: string) =>
-  tellOwner(env, { title: "Tudumm: a payment needs your attention", body: `${why}. Provider: ${provider}. Payment: ${ref}. Check it on the provider's dashboard and refund it if needed.`, priority: "high", tags: "warning" });
+/** Kept in the audit log too, which the admin pages show, in case no alert can be sent. */
+async function reviewAlert(env: Env, provider: string, ref: string, why: string, detail: Record<string, unknown> = {}): Promise<void> {
+  await audit(env, `system:billing:${provider}`, "billing.needs_attention", "payment", ref, { why, ...detail });
+  await tellOwner(env, { title: "Tudumm: a payment needs your attention", body: `${why}. Provider: ${provider}. Payment: ${ref}. Check it on the provider's dashboard and refund it if needed.`, priority: "high", tags: "warning" });
+}
 
 /** Money arrived that we can't match to a plan or a price: no plan is given, but it's recorded and the owner is told. */
 async function mismatch(env: Env, provider: PaymentProvider, ref: string, x: { userId?: string; plan?: unknown; amount: number; currency: string; why?: string }): Promise<Response> {
@@ -469,7 +472,14 @@ async function dodoWebhook(c: Ctx): Promise<Response> {
   const d = evt.data ?? {};
   const ref = typeof d.payment_id === "string" ? d.payment_id : "";
   if (evt.type === "refund.succeeded" && d.is_partial === true) {
-    await reviewAlert(c.env, "dodo", ref || "unknown", "Part of it was refunded. The plan was left as it is");
+    // each part once, by its refund id; parts that add up to the whole payment end the plan like a full refund
+    const id = typeof d.refund_id === "string" ? d.refund_id.slice(0, 100) : "";
+    const parts = await all<{ id: string | null; amount: number | null }>(c.env, "SELECT json_extract(detail, '$.refundId') AS id, json_extract(detail, '$.amount') AS amount FROM audit_log WHERE action = 'billing.needs_attention' AND target_type = 'payment' AND target_id = ?", ref || "unknown");
+    if (id && parts.some((x) => x.id === id)) return json({ ok: true, ignored: "partial_refund" });
+    const amount = Number(d.amount ?? 0) || 0;
+    const pay = await first<{ amount_minor: number }>(c.env, "SELECT amount_minor FROM payments WHERE provider = 'dodo' AND provider_ref = ? AND status = 'captured'", ref);
+    if (id && pay && pay.amount_minor > 0 && parts.reduce((n, x) => n + (x.id ? Number(x.amount ?? 0) : 0), amount) >= pay.amount_minor) return json({ ok: true, reversed: await reversePayment(c.env, "dodo", ref) });
+    await reviewAlert(c.env, "dodo", ref || "unknown", "Part of it was refunded. The plan was left as it is", { refundId: id || null, amount });
     return json({ ok: true, ignored: "partial_refund" });
   }
   if (evt.type === "refund.succeeded" || evt.type === "dispute.lost" || evt.type === "dispute.accepted") {

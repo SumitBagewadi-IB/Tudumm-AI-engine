@@ -32,8 +32,8 @@ globalThis.fetch = (async (u: any, init: any) => {
   if (url.includes("validate-authcode")) return ok({ s: "ok", access_token: "fyersTokenSecret" });
   if (url.endsWith("/profile")) return ok({ s: "ok", data: { fy_id: "XF00012" } });
   if (url.endsWith("fyers.in/api/v3/holdings")) return ok({ s: "ok", holdings: [{ symbol: "NSE:SBIN-EQ", remainingQuantity: 5, costPrice: 700 }] });
-  if (url.includes("generate-consent")) return ok({ consentId: "consent-123" });
-  if (url.includes("consume-consent")) return ok({ dhanClientId: "1100001234", accessToken: "dhanTokenSecret" });
+  if (url.includes("generate-consent") && init.method === "POST") return ok({ consentId: "consent-123" });
+  if (url.includes("consume-consent") && init.method === "POST") return ok({ dhanClientId: "1100001234", accessToken: "dhanTokenSecret" });
   if (url.endsWith("dhan.co/v2/holdings")) return ok([{ tradingSymbol: "TCS", isin: "INE467B01029", totalQty: 3, avgCostPrice: 3100 }]);
   return ok({}, 404);
 }) as typeof fetch;

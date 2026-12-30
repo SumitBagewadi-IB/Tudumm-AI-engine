@@ -22,9 +22,10 @@ const ENGINE_DISCLAIMER = "Engine v0 signals are rule-based and uncalibrated. No
 const ANALYST_DISCLAIMER = "Published by a research analyst; open it in Tudumm for the author and disclosures. You can lose money.";
 
 const CURRENT_PAID = (now: string) => `(u.plan IN ('pro', 'elite') AND (u.plan_expires_at IS NULL OR u.plan_expires_at > ${now}))`;
-/** Alerts made on a paid plan stay in the account when it ends, but only Basic's number of them (the oldest) keep working. */
+/** Alerts made on a paid plan stay in the account when it ends, but only Basic's number of them (the oldest that Basic can use) keep working.
+ *  Reads every older alert of the person, so never run it on alerts that haven't otherwise matched. */
 const WITHIN_PLAN = (now: string) =>
-  `(${CURRENT_PAID(now)} OR (SELECT COUNT(*) FROM alerts b WHERE b.user_id = a.user_id AND b.active = 1 AND (b.created_at < a.created_at OR (b.created_at = a.created_at AND b.id < a.id))) < ${PLAN_BY_ID.free.limits.alerts})`;
+  `(${CURRENT_PAID(now)} OR (SELECT COUNT(*) FROM alerts b WHERE b.user_id = a.user_id AND b.active = 1 AND b.kind <> 'signal_update' AND b.symbol <> '*' AND (b.created_at < a.created_at OR (b.created_at = a.created_at AND b.id < a.id))) < ${PLAN_BY_ID.free.limits.alerts})`;
 /** The email service sends 100 a day. Alerts may use this many, so sign-in codes always have room. */
 const ALERT_EMAILS_PER_DAY = 40;
 /** Per person: after this many notes in a day the rest are in the app only. */
@@ -129,18 +130,32 @@ export async function onPricesUpdated(env: Env, prices: Record<string, number>):
 
     // 1) Candidates: one query, comparison done in SQL against json_each({SYMBOL: price}).
     const cand = await env.DB.prepare(
-      `SELECT a.id, a.user_id, a.symbol, a.kind, a.threshold, p.value AS price
+      `SELECT a.id, a.user_id, a.symbol, a.kind, a.threshold, p.value AS price, ${CURRENT_PAID("?4")} AS paid
        FROM json_each(?1) p
        JOIN alerts a ON a.symbol = p.key AND a.active = 1 AND a.kind IN ('price_above', 'price_below')
        JOIN users u ON u.id = a.user_id AND u.status = 'active'
-       WHERE ${WITHIN_PLAN("?4")} AND ((a.kind = 'price_above' AND p.value >= a.threshold) OR (a.kind = 'price_below' AND p.value <= a.threshold))
+       WHERE ((a.kind = 'price_above' AND p.value >= a.threshold) OR (a.kind = 'price_below' AND p.value <= a.threshold))
          AND (a.one_shot = 1 OR a.last_triggered_at IS NULL OR a.last_triggered_at < ?2)
        LIMIT ?3`,
     )
       .bind(JSON.stringify(clean), cooldown, MAX_TRIGGERS_PER_RUN, nowStr)
-      .all<{ id: string; user_id: string; symbol: string; kind: string; threshold: number; price: number }>();
-    const rows = cand.results ?? [];
+      .all<{ id: string; user_id: string; symbol: string; kind: string; threshold: number; price: number; paid: number }>();
+    let rows = cand.results ?? [];
     if (!rows.length) return;
+    // This runs every few seconds, so the plan is checked only for alerts whose price was reached. One beyond Basic's
+    // number is switched off there and then: it would otherwise match, and be counted, on every push.
+    const unpaid = rows.filter((r) => r.paid !== 1).map((r) => r.id);
+    if (unpaid.length) {
+      const over = await env.DB.prepare(
+        `UPDATE alerts SET active = 0 WHERE active = 1 AND id IN (
+           SELECT a.id FROM json_each(?1) j JOIN alerts a ON a.id = j.value JOIN users u ON u.id = a.user_id WHERE NOT ${WITHIN_PLAN("?2")}) RETURNING id`,
+      )
+        .bind(JSON.stringify(unpaid), nowStr)
+        .all<{ id: string }>();
+      const off = new Set((over.results ?? []).map((r) => r.id));
+      rows = rows.filter((r) => !off.has(r.id));
+      if (!rows.length) return;
+    }
 
     // 2) Claim atomically (one-shot alerts deactivate) — concurrent runs can't double-fire.
     const claimed = await env.DB.prepare(

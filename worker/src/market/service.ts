@@ -401,6 +401,8 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
 
   // ---------- lifecycle for every open signal
   const stillOpen = new Set<string>();
+  // Outside the session the last price is one nobody can trade at, so only completed bars move a call.
+  const tradable = nseSessionOpen(now.getTime());
   for (const row of open) {
     const i = BY_SYMBOL.get(row.symbol);
     if (!i) continue;
@@ -415,7 +417,7 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
     }
     const bars = (data.bars.get(row.symbol) ?? []).filter((b) => b.t > row.issued_bar_t);
     const lateBar = partial(i); // not final yet: keep treating it as forming
-    const { signal: next, transitions } = stepLifecycle(toLifecycle(row), bars, priceOf(i), nowSec, lateBar ? nowSec - lateBar.t + 1 : i.closeOffsetSec);
+    const { signal: next, transitions } = stepLifecycle(toLifecycle(row), bars, tradable ? priceOf(i) : null, nowSec, lateBar ? nowSec - lateBar.t + 1 : i.closeOffsetSec);
     const changed =
       transitions.length > 0 ||
       next.barsElapsed !== row.bars_elapsed ||
