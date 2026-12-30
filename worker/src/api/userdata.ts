@@ -123,6 +123,12 @@ export async function getUser(env: Env, id: string): Promise<UserRow | null> {
   return first<UserRow>(env, `SELECT ${USER_COLS} FROM users u WHERE u.id = ?`, id);
 }
 
+async function worthProtecting(env: Env, u: UserRow): Promise<boolean> {
+  if (u.plan !== "free") return true;
+  const r = await first<{ n: number }>(env, "SELECT EXISTS (SELECT 1 FROM payments WHERE user_id = ?1) OR EXISTS (SELECT 1 FROM broker_links WHERE user_id = ?1) AS n", u.id);
+  return r?.n === 1;
+}
+
 /**
  * Find a user by email or create one. A dev-code login can never upgrade email_verified; an
  * email/Google login sets it to 1. Throws 403 for suspended accounts or closed signups.
@@ -139,7 +145,8 @@ export async function findOrCreateUser(
     if (existing.status === "deleted") throw new HttpError(403, "account_unavailable");
     // UAT dev codes prove nothing about mailbox ownership, so they can never open an account
     // whose email was verified by real delivery (email OTP or Google).
-    if (!verified && existing.email_verified === 1) throw new HttpError(403, "email_verification_required");
+    // The same goes for an account with something to lose: a plan, a payment or a linked broker.
+    if (!verified && (existing.email_verified === 1 || (await worthProtecting(env, existing)))) throw new HttpError(403, "email_verification_required");
     if (verified && existing.email_verified !== 1) {
       // whoever used on-screen codes before this never proved they own the mailbox: end their sessions
       await env.DB.batch([
