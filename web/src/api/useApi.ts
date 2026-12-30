@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { pace } from "../engine/sessions";
+import { nseSession, pace } from "../engine/sessions";
 import { onFlow } from "./live";
 
 /**
@@ -15,6 +15,8 @@ interface Entry<T = unknown> {
   error: unknown;
   at: number;
   inflight: Promise<T> | null;
+  /** Live prices: true when nothing newer is being pushed, so data that can't be refreshed must go. */
+  mayAge?: () => boolean;
   listeners: Set<() => void>;
   snap: Snapshot<T>;
 }
@@ -25,6 +27,8 @@ export interface Snapshot<T> {
   loading: boolean;
 }
 
+/** In market hours, prices that can't be refreshed for this long are taken off the page. */
+const LIVE_KEEP_MS = 35_000;
 const cache = new Map<string, Entry>();
 
 function entry<T>(key: string): Entry<T> {
@@ -53,6 +57,7 @@ export function revalidate<T>(key: string, fetcher: () => Promise<T>): Promise<T
     })
     .catch((err) => {
       e.error = err;
+      if (e.mayAge?.() && Date.now() - e.at > LIVE_KEEP_MS && nseSession().state === "open") e.data = undefined;
       throw err;
     })
     .finally(() => {
@@ -109,6 +114,7 @@ export function useApi<T>(
     const e = entry<T>(key);
     if (Date.now() - e.at > staleMs) revalidate(key, fetcher).catch(() => undefined);
     if (!refreshMs) return;
+    if (refreshMs <= 5_000) e.mayAge = () => !pushed?.();
     let t = 0;
     const wait = () => (pushed?.() ? Math.max(pushedMs, paced(refreshMs)) : paced(refreshMs));
     const arm = (ms = wait()) => {

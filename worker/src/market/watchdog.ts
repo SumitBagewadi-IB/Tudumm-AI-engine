@@ -118,6 +118,7 @@ const mins = (s: number | null) => (s === null ? "no data" : s < 120 ? `${Math.r
 
 export function alertText(kind: "down" | "still_down" | "recovered", ageSec: number | null, nowMs: number): { title: string; body: string; priority: "high" | "default"; tags: string } {
   const p = ist(nowMs);
+  if (kind === "recovered" && p.min < 9 * 60 + 15) return { title: "Tudumm: ready for the 9:15 open", body: `The price feed has signed in (checked ${p.hhmm}).`, priority: "default", tags: "white_check_mark" };
   if (kind === "recovered") return { title: "Tudumm: live prices are back", body: `Prices are updating again as of ${p.hhmm}. Any missed 15-minute bars are filled in by themselves.`, priority: "default", tags: "white_check_mark" };
   const fix = "Check that the Mac is plugged in, open and online. The price feed then starts by itself within a few minutes.";
   if (p.min < 9 * 60 + 15) return { title: "Tudumm: not ready for the 9:15 open", body: `The price feed hasn't signed in this morning (checked ${p.hhmm}). ${fix}`, priority: "high", tags: "warning" };
@@ -126,7 +127,7 @@ export function alertText(kind: "down" | "still_down" | "recovered", ageSec: num
 }
 
 /** Email and phone, whichever are set up. True when at least one went out. */
-async function tellOwner(env: Env, t: ReturnType<typeof alertText>): Promise<boolean> {
+export async function tellOwner(env: Env, t: ReturnType<typeof alertText>): Promise<boolean> {
   const [phone, mail] = await Promise.all([
     pushAlert(env, t.title, t.body, t.priority, t.tags),
     env.ALERT_EMAIL ? sendEmail(env, { to: env.ALERT_EMAIL, subject: t.title, text: t.body }) : false,
@@ -137,6 +138,18 @@ const canTell = (env: Env) => !!env.NTFY_TOPIC || (!!env.ALERT_EMAIL && emailCon
 
 /** One watchdog pass (cron). Returns a short summary for the cron log. */
 export async function runWatchdog(env: Env, db: MarketDb, nowMs: number): Promise<string> {
+  try {
+    return await watchdogPass(env, db, nowMs);
+  } catch (e) {
+    // The database can't say what was already sent, so the clock spaces these: at :00 and :30 only.
+    if (ist(nowMs).min % 30 === 0 && nseSessionOpen(nowMs)) {
+      await tellOwner(env, { title: "Tudumm: the database isn't answering", body: `Checked at ${ist(nowMs).hhmm}. Prices and sign-in may be down. The free daily limit may be used up; it resets at 5:30 am.`, priority: "high", tags: "warning" });
+    }
+    throw e;
+  }
+}
+
+async function watchdogPass(env: Env, db: MarketDb, nowMs: number): Promise<string> {
   const key = "meta:watchdog:india";
   const [qRows, stRows, kiteRows, healthRows] = await db.read([
     stmt(
@@ -154,12 +167,20 @@ export async function runWatchdog(env: Env, db: MarketDb, nowMs: number): Promis
   const prev = parseJson<WatchdogState | null>(stRows?.[0]?.json, null);
   const { next, alerts } = decide(prev, nowMs, ages);
   const sent: string[] = [];
+  const iso = new Date(nowMs).toISOString();
+  const save = () => db.write([stmt(`INSERT INTO snapshots (key, json, as_of, source, updated_at) VALUES (?, ?, ?, 'engine', ?) ON CONFLICT (key) DO UPDATE SET json = excluded.json, as_of = excluded.as_of, source = excluded.source, updated_at = excluded.updated_at`, key, JSON.stringify(next), iso, iso)]);
+  // Saved before anything is sent: if saving fails, the same alert must not go out again every minute.
+  await save();
+  let unsent = false;
   for (const a of alerts) {
     const t = alertText(a.kind, a.ageSec, nowMs);
     const ok = await tellOwner(env, t);
     // nothing got through: the next minute tries again
     const f = next.feeds[a.feed];
-    if (!ok && f && a.kind !== "recovered" && canTell(env)) f.lastAlertAt = null;
+    if (!ok && f && a.kind !== "recovered" && canTell(env)) {
+      f.lastAlertAt = null;
+      unsent = true;
+    }
     sent.push(`${a.feed}:${a.kind}${ok ? "" : "(not sent)"}`);
     console.log(JSON.stringify({ component: "watchdog", feed: a.feed, kind: a.kind, ageSec: a.ageSec, pushed: ok }));
   }
@@ -167,11 +188,11 @@ export async function runWatchdog(env: Env, db: MarketDb, nowMs: number): Promis
   const p = ist(nowMs);
   if (env.KITE_API_KEY && p.dow >= 1 && p.dow <= 5 && p.min >= 9 * 60 && p.min < 9 * 60 + 15 && next.kiteReminderDay !== p.ymd && Number(kiteRows?.[0]?.n ?? 0) === 0) {
     next.kiteReminderDay = p.ymd;
+    unsent = true;
     const ok = await pushAlert(env, "Tudumm: log in to Kite for today", "Kite sessions end at 06:00 IST. Open tudumm.in/admin -> Broker -> Connect Kite before you trade.", "default", "key");
     sent.push(`kite:reminder${ok ? "" : "(not sent)"}`);
   }
-  const iso = new Date(nowMs).toISOString();
-  await db.write([stmt(`INSERT INTO snapshots (key, json, as_of, source, updated_at) VALUES (?, ?, ?, 'engine', ?) ON CONFLICT (key) DO UPDATE SET json = excluded.json, as_of = excluded.as_of, source = excluded.source, updated_at = excluded.updated_at`, key, JSON.stringify(next), iso, iso)]);
+  if (unsent) await save();
   const st = (Object.entries(next.feeds) as [FeedName, FeedState][]).map(([f, s]) => `${f}:${s.ok ? "ok" : "DOWN"}(${mins(s.ageSec)})`).join(" ");
   return `watchdog ${st || "idle (market closed)"}${sent.length ? `; alerts ${sent.join(",")}` : ""}`;
 }

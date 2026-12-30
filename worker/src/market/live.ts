@@ -6,8 +6,9 @@ import type { MarketDb } from "./store";
 import { parseJson, readSnapshotsStmt } from "./store";
 
 export const LIVE_KEY = "live:prices";
-/** In the NSE session a price must have been confirmed within this many seconds, or it isn't shown. */
-export const LIVE_MAX_SEC = 60;
+/** In the NSE session the feed's row must be this recent, or its prices aren't shown. The feed sends one every
+ *  5 s with prices up to 20 s old, and a page keeps them for 20 s, so nothing on screen is over a minute old. */
+export const LIVE_MAX_SEC = 20;
 
 export interface LivePrice {
   /** Last price, change on the day in %, and when it last traded (epoch seconds). */
@@ -34,7 +35,7 @@ export async function readLive(db: MarketDb): Promise<LiveSnapshot | null> {
   return parseLive(rows?.[0]?.json);
 }
 /** The runner wrote this row moments ago, so its prices are today's current ones. */
-export const isCurrent = (l: LiveSnapshot | null, nowMs: number): l is LiveSnapshot => !!l && nowMs - Date.parse(l.at) <= LIVE_MAX_SEC * 1000;
+export const isCurrent = (l: LiveSnapshot | null, nowMs: number): l is LiveSnapshot => !!l && nowMs - Date.parse(l.at) <= LIVE_MAX_SEC * 1000 && Date.parse(l.at) - nowMs <= 10_000;
 
 /** The day whose close is the newest one there is: today once the market has shut, else the trading day before. */
 export function lastCloseDay(nowMs: number): string {
@@ -45,6 +46,9 @@ export function lastCloseDay(nowMs: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** True for a price from the middle of a session: right then, but not that day's close. */
+export const midSession = (ms: number): boolean => nseSessionOpen(ms) && nseSessionOpen(ms + 10 * 60_000);
+
 /** What a list made after an earlier close should show now: the current price, today's last one once the
  *  market has shut, or nothing at all (null) while no price from the newest session is known. */
 export function listPrices(live: LiveSnapshot | null, listDate: string, nowMs: number) {
@@ -52,7 +56,7 @@ export function listPrices(live: LiveSnapshot | null, listDate: string, nowMs: n
   const newest = lastCloseDay(nowMs);
   // once the market has shut, the list's own closes are right only if no session has ended since it was made
   const own = !open && listDate >= newest;
-  const use = !own && !!live && (open ? isCurrent(live, nowMs) : istDay(Date.parse(live.at)) >= newest);
+  const use = !own && !!live && (open ? isCurrent(live, nowMs) : istDay(Date.parse(live.at)) >= newest && !midSession(Date.parse(live.at)));
   return {
     state: (open ? (use ? "live" : "updating") : own || use ? "close" : "updating") as "live" | "updating" | "close",
     asOf: use && live ? live.at : null,

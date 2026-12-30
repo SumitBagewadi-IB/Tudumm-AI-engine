@@ -165,6 +165,9 @@ export interface AdminInfo {
   expiresAt: string;
 }
 
+/** Tied to the password: changing it ends every open admin session. */
+const adminHash = (env: Env, token: string) => hashSecret(env, "admin", `${token}:${env.ADMIN_PASSWORD ?? ""}`);
+
 export async function createAdminSession(env: Env, ipHashValue: string, ua: string | null): Promise<{ id: string; token: string; expiresAt: string }> {
   const token = randomToken();
   const id = newId();
@@ -173,7 +176,7 @@ export async function createAdminSession(env: Env, ipHashValue: string, ua: stri
     env,
     "INSERT INTO admin_sessions (id, token_hash, created_at, expires_at, ip_hash, user_agent) VALUES (?, ?, ?, ?, ?, ?)",
     id,
-    await hashSecret(env, "admin", token),
+    await adminHash(env, token),
     nowIso(),
     expiresAt,
     ipHashValue,
@@ -193,7 +196,7 @@ export async function resolveAdmin(env: Env, request: Request): Promise<AdminInf
   const row = await first<{ id: string; expires_at: string }>(
     env,
     "SELECT id, expires_at FROM admin_sessions WHERE token_hash = ? AND revoked_at IS NULL",
-    await hashSecret(env, "admin", c),
+    await adminHash(env, c),
   );
   if (!row || Date.parse(row.expires_at) <= Date.now()) return null;
   return { sessionId: row.id, actor: `admin:${row.id.slice(0, 8)}`, expiresAt: row.expires_at };

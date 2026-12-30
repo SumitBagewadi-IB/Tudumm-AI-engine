@@ -97,6 +97,12 @@ async function patchAlert(c: Ctx): Promise<Response> {
     if (!PRICE_KINDS.includes(row.kind)) throw v.invalid("threshold", "only price alerts have a threshold");
     threshold = v.num(body.threshold, "threshold", { gt: 0, max: 1e12 });
   }
+  if (active && row.active !== 1) {
+    const plan = effectivePlan(user.plan, user.plan_expires_at);
+    const limit = PLAN_BY_ID[plan].limits.alerts;
+    const on = await first<{ n: number }>(c.env, "SELECT COUNT(*) AS n FROM alerts WHERE user_id = ? AND active = 1", user.id);
+    if ((on?.n ?? 0) >= limit) throw new HttpError(409, "alert_limit_reached", { limit, plan });
+  }
   await c.env.DB.prepare("UPDATE alerts SET active = ?, one_shot = ?, threshold = ? WHERE id = ? AND user_id = ?")
     .bind(active ? 1 : 0, oneShot ? 1 : 0, threshold, id, user.id)
     .run();

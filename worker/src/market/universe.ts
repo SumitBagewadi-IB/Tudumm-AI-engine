@@ -6,7 +6,7 @@ import type { InstrumentDef } from "./types";
 import type { MarketDb, Row } from "./store";
 import { ledgerHeadStmt, parseJson, stmt } from "./store";
 import type { SignalRow } from "./service";
-import { headlineIndices, isCurrent, LIVE_MAX_SEC, liveStmt, parseLive } from "./live";
+import { headlineIndices, isCurrent, LIVE_MAX_SEC, liveStmt, midSession, parseLive } from "./live";
 
 const STALE_SEC: Record<string, number> = { realtime: 1800, eod: 6 * 86400 };
 
@@ -15,6 +15,7 @@ const STALE_SEC: Record<string, number> = { realtime: 1800, eod: 6 * 86400 };
 function isStale(i: InstrumentDef, freshness: string, asOf: string | null, now: number, confirmed: string | null): boolean {
   if (!asOf) return true;
   if (nseSessionOpen(now)) return freshness !== "realtime" || now - Date.parse(confirmed ?? asOf) > LIVE_MAX_SEC * 1000 || now - Date.parse(asOf) > 180_000;
+  if (freshness === "realtime" && midSession(Date.parse(asOf))) return true; // the feed stopped before the close
   const age = (now - Date.parse(asOf)) / 1000;
   if (i.market === "IN" && freshness === "realtime") return age > 5 * 86400;
   return age > (STALE_SEC[freshness] ?? 86400);

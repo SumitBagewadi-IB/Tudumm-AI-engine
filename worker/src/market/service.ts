@@ -9,7 +9,8 @@ import { invalidate, stepLifecycle } from "../engine/lifecycle";
 import type { LedgerEntry } from "../engine/ledger";
 import { appendEntry, GENESIS_HASH } from "../engine/ledger";
 import type { InstrumentDef, SignalEvent } from "./types";
-import { BY_SYMBOL, INSTRUMENTS } from "./instruments";
+import { BY_SYMBOL, INSTRUMENTS, nseSessionOpen } from "./instruments";
+import { indiaQuoteProblem } from "./watchdog";
 import { isCurrent, LIVE_KEY, type LiveSnapshot, withLiveBars } from "./live";
 import type { MarketDb, Row, SqlStmt } from "./store";
 import { jsonList, parseJson, readCandlesStmt, readSnapshotsStmt, stmt } from "./store";
@@ -469,7 +470,7 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
         const id = sigId(i.symbol, now);
         const lv = view.levels;
         const inZone = price >= lv.entryLow && price <= lv.entryHigh;
-        const status = !lv.pending && inZone ? "active" : "pending";
+        const status = !lv.pending && inZone && nseSessionOpen(now.getTime()) ? "active" : "pending";
         const held = input.requireApproval ? 1 : 0;
         const row: SignalRow = {
           id,
@@ -613,6 +614,7 @@ async function holdOnce(db: MarketDb, id: string, hold: boolean, actor: string, 
     // public record that nobody could have taken.
     const [q] = await db.read([stmt(`SELECT price FROM quotes_now WHERE symbol = ?`, row.symbol)]);
     const px = Number(q?.[0]?.price ?? 0);
+    if (!nseSessionOpen(now.getTime())) return { ok: false, error: "market_closed" };
     if (row.status !== "active" || px < row.entry_low || px > row.entry_high) return { ok: false, error: "already_moved" };
   }
   const p: Pending = { stmts: [], events: [], ledger: [], head: await readHead(db) };
@@ -642,8 +644,10 @@ async function invalidateOnce(db: MarketDb, id: string, actor: string, reason: s
   const row = await loadSignal(db, id);
   if (!row) return { ok: false, error: "not_found" };
   if (row.status === "closed") return { ok: false, error: "already_closed" };
-  const [q] = await db.read([stmt(`SELECT price FROM quotes_now WHERE symbol = ?`, row.symbol)]);
+  const [q] = await db.read([stmt(`SELECT price, as_of, source FROM quotes_now WHERE symbol = ?`, row.symbol)]);
   const price = q?.[0] ? Number(q[0].price) : null;
+  // A call people may hold is closed at a real, current price or not at all.
+  if (row.status !== "pending" && row.published && indiaQuoteProblem(q?.[0] ? { as_of: String(q[0].as_of), source: String(q[0].source) } : null, now.getTime())) return { ok: false, error: "stale_price" };
   const nowIso = now.toISOString();
   const { signal: next, transitions } = invalidate(toLifecycle(row), price, Math.floor(now.getTime() / 1000));
   const p: Pending = { stmts: [], events: [], ledger: [], head: await readHead(db) };

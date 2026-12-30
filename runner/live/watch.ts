@@ -58,6 +58,10 @@ export function nearFutures(rows: ScripRow[], nowMs: number): Map<string, { scri
   return out;
 }
 
+const HEADLINE_CODES = new Set(HEADLINE.map(([, s]) => s.code));
+/** An index is worked out every second or so, so an older time on it means it is frozen. */
+const INDEX_MAX_MS = 20_000;
+
 interface Seen { p: number; c: number | null; a: number; seenAt: number }
 
 export class WatchBook {
@@ -112,6 +116,7 @@ export class WatchBook {
     const f: Record<string, LiveFuture> = {};
     for (const [code, x] of this.seen) {
       if (nowMs - x.seenAt > maxMs || istYmd(x.a * 1000) !== istYmd(nowMs)) continue;
+      if (HEADLINE_CODES.has(code) && nowMs - x.a * 1000 > INDEX_MAX_MS) continue;
       const sym = this.stocks.get(code);
       const fut = this.futures.get(code);
       if (sym) q[sym] = { p: x.p, c: x.c, a: x.a };

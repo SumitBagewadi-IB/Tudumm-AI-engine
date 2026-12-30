@@ -12,6 +12,7 @@
 import type { Env } from "../env";
 import type { Ctx, RouteDef } from "../api/context";
 import { param, requireUser } from "../api/context";
+import { resolveUser } from "../lib/session";
 import { audit } from "../lib/audit";
 import { constantTimeEqual, hashSecret, randomToken, sha256Hex } from "../lib/crypto";
 import { all, first, nowIso } from "../lib/db";
@@ -55,7 +56,7 @@ const text = (x: unknown): string => (typeof x === "string" ? x.trim() : typeof 
 const amount = (x: unknown): number => (Number.isFinite(Number(x)) ? Number(x) : 0);
 
 async function call(url: string, init: RequestInit): Promise<Record<string, unknown> | unknown[]> {
-  const res = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(8000) });
+  const res = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(8000) }); // Cloudflare has no "error"; a redirect is refused below
   const body = (await res.json().catch(() => null)) as Record<string, unknown> | unknown[] | null;
   if (res.status === 401 || res.status === 403) throw new LoggedOut();
   if (!res.ok || !body) throw new Error(`broker status ${res.status}`);
@@ -227,6 +228,8 @@ async function callback(c: Ctx): Promise<Response> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(state) || (b.echoes && !constantTimeEqual(state, q.get("state") ?? ""))) return fail("expired");
   const st = await first<{ user_id: string }>(c.env, "DELETE FROM broker_link_states WHERE state_hash = ? AND broker = ? AND expires_at > ? RETURNING user_id", await hashSecret(c.env, "connect_state", state), b.id, nowIso());
   if (!st) return fail("expired");
+  // someone else may have signed in to Tudumm on this browser meanwhile
+  if ((await resolveUser(c.env, c.req))?.user.id !== st.user_id) return fail("expired");
   try {
     const t = await b.finish(c.env, q);
     const s = await seal(c.env, box(b), t.token, aad(b, st.user_id));

@@ -234,7 +234,7 @@ async function close(c: Ctx): Promise<Response> {
   const row = await loadSignal(db, id);
   if (!row || row.analyst_id !== a.id) throw new HttpError(404, "not_found");
   const r = await invalidateSignalRow(db, id, a.name, reason, new Date());
-  if (!r.ok) throw new HttpError(409, r.error ?? "close_failed", { message: r.error === "already_closed" ? "This call has already closed." : "The call couldn't be closed." });
+  if (!r.ok) throw new HttpError(409, r.error ?? "close_failed", { message: r.error === "already_closed" ? "This call has already closed." : r.error === "stale_price" ? "Live prices aren't current right now. Close the call once they're back, so it closes at a real price." : "The call couldn't be closed." });
   await audit(c.env, a.actor, "analyst.close", "signal", id, { reason });
   c.exec.waitUntil(dispatchOutbox(c.env, db));
   return json({ ok: true });

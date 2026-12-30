@@ -343,7 +343,7 @@ export class IndiaBook {
     const last = Number(t.LastRate);
     if (!Number.isFinite(last) || last <= 0) return;
     const tickMs = parseNetDate(t.TickDt);
-    if (tickMs === null || tickMs > nowMs || nowMs - tickMs > MAX_LIVE_QUOTE_AGE_MS) return;
+    if (tickMs === null || tickMs > nowMs + 5_000 || nowMs - tickMs > MAX_LIVE_QUOTE_AGE_MS) return;
     if (tickMs < (this.lastMarketTickMs.get(sym) ?? 0)) return;
     this.lastMarketTickMs.set(sym, tickMs);
     const previousClose = Number(t.PClose);
@@ -370,7 +370,7 @@ export class IndiaBook {
       ask: pos(t.OffRate),
       bidSize: nonNegative(t.BidQty),
       askSize: nonNegative(t.OffQty),
-      asOf: new Date(tickMs).toISOString(),
+      asOf: new Date(Math.min(tickMs, nowMs)).toISOString(), // this Mac's clock may run a little behind
       source: "5paisa",
     };
     // unchanged prices wait for the once-a-minute heartbeat (daily write quota)
@@ -426,13 +426,14 @@ export class IndiaBook {
     });
   }
 
-  /** Every tracked price for the live row, with today's bar and the two newest 15-minute bars. */
-  livePrices(nowMs: number): Record<string, LivePrice> {
+  /** Every tracked price for the live row, with today's bar and the two newest 15-minute bars.
+   *  `maxMs`: how long ago the feed may have last confirmed a price. */
+  livePrices(nowMs: number, maxMs: number): Record<string, LivePrice> {
     const out: Record<string, LivePrice> = {};
     const bucket = Math.floor(nowMs / 900_000) * 900;
     for (const [sym, q] of this.quotes) {
       const at = Date.parse(q.asOf);
-      if (q.source !== "5paisa" || !(nowMs - at <= MAX_LIVE_QUOTE_AGE_MS)) continue;
+      if (q.source !== "5paisa" || !(nowMs - at <= MAX_LIVE_QUOTE_AGE_MS) || nowMs - (this.lastTickMs.get(sym) ?? 0) > maxMs) continue;
       const day = this.bars.get(sym);
       const b = [bucket - 900, bucket].flatMap((t) => {
         const x = this.intradayBars.get(`${sym}|${t}`);

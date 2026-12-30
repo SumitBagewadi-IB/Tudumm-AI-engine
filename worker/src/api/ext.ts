@@ -97,8 +97,8 @@ async function linkPoll(c: Ctx): Promise<Response> {
   );
   if (!row) throw new HttpError(404, "unknown_device");
   if (row.consumed_at) return json({ status: "consumed" }, {}, 410);
+  if (Date.parse(row.expires_at) <= Date.now()) return json({ status: "expired" }, {}, 410);
   if (!row.approved_at || !row.user_id) {
-    if (Date.parse(row.expires_at) <= Date.now()) return json({ status: "expired" }, {}, 410);
     return json({ status: "pending", interval: POLL_INTERVAL_S });
   }
   // Claim exactly once (two concurrent polls can't both get a token).

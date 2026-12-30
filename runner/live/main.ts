@@ -16,7 +16,7 @@ import { FivePaisa, FpError, FpFeed } from "./fivepaisa.ts";
 import type { FpConfig } from "./fivepaisa.ts";
 import { IN_DEFS, IndiaBook, VIX, backfillDaily, dayT, istYmd, loadScripCatalog, loadScrips, vixSnapshot } from "./india.ts";
 import type { ScripRow } from "./india.ts";
-import { Gaps, historyBars, type GapState } from "./gaps.ts";
+import { Gaps, historyBars, type GapState, filledBars } from "./gaps.ts";
 import { IndiaDerivativesBook, selectNseIndexDerivatives } from "./derivatives.ts";
 import { contractTrends, segmentSnapshots, selectSegmentContracts } from "./segments.ts";
 import type { SegmentContract } from "./segments.ts";
@@ -261,10 +261,11 @@ export async function main(argv: string[]): Promise<number> {
       const msg = e instanceof Error ? e.message : "login failed";
       // repeated wrong-PIN/TOTP attempts can lock a broker account: stop after two refusals
       if (e instanceof FpError && /refused/.test(msg)) ist.refusals++;
-      ist.nextLoginAt = now + Math.min(10 * 60_000, 60_000 * 2 ** Math.min(ist.refusals + 1, 3));
+      ist.nextLoginAt = now + (ist.refusals >= 2 ? 3_600_000 : Math.min(10 * 60_000, 60_000 * 2 ** Math.min(ist.refusals + 1, 3)));
       warn("india", msg);
       await indiaHealth(false, msg.slice(0, 180), true);
-      if (ist.refusals >= 2) warn("india", "5paisa refused the login twice; India is paused so the account isn't locked. Fix runner/live.env and restart.");
+      if (ist.refusals >= 5) warn("india", "5paisa keeps refusing the login; India is paused so the account isn't locked. Check runner/live.env and restart.");
+      else if (ist.refusals >= 2) warn("india", "5paisa refused the login again; the next try is in an hour so the account isn't locked. Check runner/live.env.");
       return false;
     }
   };
@@ -303,8 +304,9 @@ export async function main(argv: string[]): Promise<number> {
   };
 
   /** Fetch the 15-minute bars missed while the stream was silent. Unchanged bars cost no database write. */
+  let refillBusy = false;
   const refillBars = async (now: number) => {
-    if (!fp || now < nextRefillAt) return;
+    if (!fp || refillBusy || now < nextRefillAt) return;
     gaps.silent(now);
     const want = gaps.due(now);
     const first = want[0];
@@ -315,7 +317,13 @@ export async function main(argv: string[]): Promise<number> {
     const candles: CandleRow[] = [];
     const failed: string[] = [];
     const symbols = [...book.bySymbol].filter(([s]) => s !== VIX);
+    refillBusy = true;
+    try {
     for (const [symbol, scrip] of symbols) {
+      if (Date.now() - now > 240_000) {
+        failed.push(symbol); // slow history: the rest gets its turn next time
+        continue;
+      }
       try {
         candles.push(...historyBars(symbol, await fp.historical(scrip, "15m", istYmd(first * 1000), istYmd(last * 1000)), wanted));
       } catch (e) {
@@ -329,12 +337,17 @@ export async function main(argv: string[]): Promise<number> {
     for (let i = 0; ist.busy && i < 150; i++) await new Promise((r) => setTimeout(r, 200));
     book.replaceIntraday(candles);
     for (let i = 0; i < candles.length; i += 1500) await send({ job: "live-india", candles: candles.slice(i, i + 1500) });
-    // one failed instrument keeps every bar on the list: asking again is free where nothing changed
-    const got = failed.length ? new Set<number>() : new Set(candles.map((c) => c.t));
-    const lost = gaps.settle(want, got);
+    if (!candles.length && failed.length >= 5) {
+      nextRefillAt = Date.now() + 600_000; // the broker's history is down, which says nothing about these bars
+      return;
+    }
+    const lost = gaps.settle(want, filledBars(candles, symbols.length));
     saveGaps();
     log("india", `missed bars: ${candles.length} bars at ${new Set(candles.map((c) => c.t)).size} of ${want.length} times fetched for ${symbols.length - failed.length} of ${symbols.length} instruments`);
     if (lost.length) warn("india", `gave up on ${lost.length} missed bar times; 5paisa has no history for them`);
+    } finally {
+      refillBusy = false;
+    }
   };
 
   const storedHistory = (save?: string[]): string[] => {
@@ -386,7 +399,6 @@ export async function main(argv: string[]): Promise<number> {
       onOpenInterest: (rows) => derivativesBook?.applyOpenInterest(rows, Date.now()),
       onState: (s, detail) => {
         ist.feedOpen = s === "open";
-        if (s === "open") ist.lastMsgAt = Date.now();
         (s === "open" ? log : warn)("india", `feed ${s}: ${detail}`);
       },
     });
@@ -458,7 +470,7 @@ export async function main(argv: string[]): Promise<number> {
     ist.busy = true;
     let quotes: QuoteRow[] = [];
     try {
-      const alive = ist.feedOpen && now - ist.lastMsgAt < 30_000;
+      const alive = ist.feedOpen && now - ist.lastMsgAt < 15_000;
       const open = nseSessionOpen(now);
       // the first push after the close stores the closing prices at once
       const due = now - ist.lastStore > (open ? STORE_MS : STORE_CLOSED_MS) || (!open && ist.storedInSession);
@@ -469,8 +481,10 @@ export async function main(argv: string[]): Promise<number> {
       const candles = [...(dayDue ? book.bars.values() : []), ...intradayCandles];
       // One row with every current price: this is what users see, so it goes out with every push.
       if (open) {
-        const w = watch.take(now, alive ? 90_000 : 30_000);
-        const q = { ...w.q, ...book.livePrices(now) };
+        // While the stream runs, a quiet stock simply hasn't traded. Once it stops, nothing older than 20 s goes
+        // out: with 20 s on the server and 20 s in the browser, no price is ever shown more than a minute old.
+        const w = watch.take(now, alive ? 90_000 : 20_000);
+        const q = { ...w.q, ...book.livePrices(now, alive ? 45_000 : 20_000) };
         if (Object.keys(q).length) snapshots.push({ key: LIVE_KEY, json: { at: iso, q, f: w.f } satisfies LiveSnapshot, asOf: iso, source: "5paisa" });
       }
       if (!quotes.length && !candles.length && !snapshots.length) return;
@@ -548,8 +562,10 @@ export async function main(argv: string[]): Promise<number> {
 
   /** Daily rhythm (IST, weekdays): 08:45 login + top-up history · 09:00–15:35 stream · 16:01 evaluate. */
   const indiaClock = async () => {
-    if (!fp || ist.refusals >= 2) return;
+    if (!fp) return;
     const now = Date.now();
+    // Two refusals can be a wrong PIN or a fault at the broker. One careful try an hour, three in all, then stop.
+    if (ist.refusals >= 5) return;
     const p = istParts(now);
     const weekday = p.dow >= 1 && p.dow <= 5;
     if (ist.loginDay !== p.ymd && now >= ist.nextLoginAt && (ist.loginDay === "" || (weekday && p.min >= 8 * 60 + 45 && p.min < 16 * 60 + 30))) {
@@ -623,11 +639,9 @@ export async function main(argv: string[]): Promise<number> {
         warn("india", `history: ${e instanceof Error ? e.message : "failed"}; retrying in 2 minutes`);
       }
     }
-    try {
-      await refillBars(now);
-    } catch (e) {
-      warn("india", `missed bars: ${e instanceof Error ? e.message : "failed"}; retrying in 5 minutes`);
-    }
+    // On its own: a slow history must hold up neither prices nor the next sign-in.
+    const refill = refillBars(now).catch((e) => warn("india", `missed bars: ${e instanceof Error ? e.message : "failed"}; retrying in 5 minutes`));
+    if (cfg.once) await refill;
     if (weekday && p.min >= 16 * 60 + 1 && ist.evalDay !== p.ymd && (ist.closeDay === p.ymd || ist.finalDay === p.ymd)) {
       try {
         const r = cfg.dryRun ? null : await ingest.evaluate("live-india", IN_SYMBOLS);

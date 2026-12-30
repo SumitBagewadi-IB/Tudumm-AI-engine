@@ -66,7 +66,7 @@ export async function handleIngest(request: Request, env: Env, ctx: ExecutionCon
     });
     quotes = arr("quotes", 120).map((x) => {
       const q = x as QuoteRow;
-      need((!!BY_SYMBOL.get(q?.symbol) || AUX.has(q?.symbol)) && fin(q.price, true) && typeof q.asOf === "string" && ISO_RE.test(q.asOf) && SRC.has(q.source), "quote invalid");
+      need((!!BY_SYMBOL.get(q?.symbol) || AUX.has(q?.symbol)) && fin(q.price, true) && typeof q.asOf === "string" && ISO_RE.test(q.asOf) && Date.parse(q.asOf) < now.getTime() + 300_000 && SRC.has(q.source), "quote invalid");
       for (const k of ["prevClose", "changePct", "dayOpen", "dayHigh", "dayLow", "volume", "bid", "ask", "bidSize", "askSize"] as const) need(finOrNull(q[k]), `quote ${k} invalid`);
       return q;
     });
@@ -100,7 +100,7 @@ export async function handleIngest(request: Request, env: Env, ctx: ExecutionCon
   const alertPrices = Object.fromEntries(Object.entries(fresh).map(([s, x]) => [s, x.price]));
   const db = d1Db(env.DB);
   // Pruning reads ~400 rows per instrument, so it runs only with a history top-up (each morning), never with live pushes.
-  const pairs = candles.length > 200 ? [...new Set(candles.map((c) => c.symbol))].flatMap((symbol) => [{ symbol, tf: "1D" }, { symbol, tf: "15m" }]) : [];
+  const pairs = candles.length > 200 && candles.some((c) => c.tf === "1D") ? [...new Set(candles.map((c) => c.symbol))].flatMap((symbol) => [{ symbol, tf: "1D" }, { symbol, tf: "15m" }]) : [];
   try {
     await db.write([
       ...upsertCandles(candles),

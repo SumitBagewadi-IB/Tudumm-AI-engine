@@ -7,7 +7,7 @@
 // The webhook (never the browser) is the source of truth for the plan change.
 import type { Env } from "../env";
 import { auditStmt } from "../lib/audit";
-import { constantTimeEqual, hmacHex, standardWebhookSignature } from "../lib/crypto";
+import { constantTimeEqual, hashSecret, hmacHex, standardWebhookSignature } from "../lib/crypto";
 import { json } from "../lib/edge";
 import { all, first, newId, nowIso } from "../lib/db";
 import { FLAG_DEFAULTS, isFlagOn } from "../lib/flags";
@@ -19,6 +19,7 @@ import { effectivePlan, PLAN_BY_ID, PLAN_PERIOD_MS, planRank, PLANS, TRIAL_DAYS,
 import type { UserRow } from "../lib/session";
 import * as v from "../lib/validate";
 import { dodoConfigured, paymentProviders, razorpayConfigured, stripeConfigured, type PaymentProvider } from "./config";
+import { tellOwner } from "../market/watchdog";
 import type { Ctx, RouteDef } from "./context";
 import { requireUser } from "./context";
 import { systemNotes } from "./hooks";
@@ -53,19 +54,30 @@ async function getBilling(c: Ctx): Promise<Response> {
 
 /* ---------------- free Intermediate trial, and "tell me when it opens" ---------------- */
 
+/** One trial per mailbox: name+anything@ is the same person, and Gmail ignores dots. */
+export function trialEmail(email: string): string {
+  const at = email.lastIndexOf("@");
+  const domain = email.slice(at + 1).replace(/^googlemail\.com$/, "gmail.com");
+  const name = email.slice(0, at).replace(/\+.*$/, "");
+  return `${domain === "gmail.com" ? name.replaceAll(".", "") : name}@${domain}`;
+}
+export const trialHash = (env: Env, email: string) => hashSecret(env, "trial", trialEmail(email));
+
 /** What this person can still do about plans; shown everywhere the app offers an upgrade. */
 export async function planOffer(env: Env, user: UserRow): Promise<{ trial: { available: boolean; active: boolean; days: number }; interest: string[] }> {
-  const r = await first<{ ends: string | null; interest: string | null; flag: number | null }>(
+  const r = await first<{ ends: string | null; interest: string | null; flag: number | null; used: number }>(
     env,
     `SELECT (SELECT ends_at FROM plan_trials WHERE user_id = ?1) AS ends,
             (SELECT group_concat(plan) FROM plan_interest WHERE user_id = ?1) AS interest,
-            (SELECT enabled FROM feature_flags WHERE key = 'pro_trial') AS flag`,
+            (SELECT enabled FROM feature_flags WHERE key = 'pro_trial') AS flag,
+            EXISTS (SELECT 1 FROM trials_used WHERE email_hash = ?2) AS used`,
     user.id,
+    await trialHash(env, user.email),
   );
   const on = r?.flag === null || r?.flag === undefined ? FLAG_DEFAULTS.pro_trial === true : r.flag === 1;
   const plan = effectivePlan(user.plan, user.plan_expires_at);
   return {
-    trial: { available: on && !r?.ends && plan === "free", active: plan === "pro" && !!r?.ends && r.ends === user.plan_expires_at, days: TRIAL_DAYS },
+    trial: { available: on && !r?.ends && !r?.used && plan === "free", active: plan === "pro" && !!r?.ends && r.ends === user.plan_expires_at, days: TRIAL_DAYS },
     interest: r?.interest ? r.interest.split(",") : [],
   };
 }
@@ -80,11 +92,12 @@ async function startTrial(c: Ctx): Promise<Response> {
     // One transaction: the primary key lets one trial through, and a trial is never used up without its plan.
     await c.env.DB.batch([
       c.env.DB.prepare("INSERT INTO plan_trials (user_id, plan, started_at, ends_at) VALUES (?, 'pro', ?, ?)").bind(user.id, now, ends),
-      c.env.DB.prepare("UPDATE users SET plan = 'pro', plan_source = 'default', plan_expires_at = ? WHERE id = ?").bind(ends, user.id),
+      c.env.DB.prepare("INSERT INTO trials_used (email_hash, used_at) VALUES (?, ?)").bind(await trialHash(c.env, user.email), now),
+      planChange(c.env, user, "pro", "default", ends), // fails if a payment landed meanwhile
       auditStmt(c.env, `user:${user.id}`, "billing.trial_start", "user", user.id, { plan: "pro", expiresAt: ends }),
     ]);
   } catch (e) {
-    if (/UNIQUE constraint failed: plan_trials/i.test(e instanceof Error ? e.message : "")) throw new HttpError(409, "trial_unavailable", { message: "The free trial has already been used on this account." });
+    if (/UNIQUE constraint failed: (plan_trials|trials_used)|NOT NULL constraint failed: users\.plan/i.test(e instanceof Error ? e.message : "")) throw new HttpError(409, "trial_unavailable", { message: "The free trial has already been used." });
     throw e;
   }
   return json({ ok: true, plan: "pro", expiresAt: ends }, {}, 201);
@@ -157,7 +170,7 @@ export async function planNotices(env: Env): Promise<number> {
        FROM users u WHERE u.plan IN ('pro', 'elite') AND u.status = 'active' AND u.plan_expires_at > ?2 AND u.plan_expires_at <= ?5) x
      WHERE NOT (trial AND key LIKE 'plan-ending-7:%')
        AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = x.id AND n.dedupe_key = x.key)
-     ORDER BY ends LIMIT 50`,
+     ORDER BY ends LIMIT 8`,
     new Date(now).toISOString(),
     inDays(-3 * 86_400_000),
     inDays(86_400_000),
@@ -247,7 +260,7 @@ async function checkout(c: Ctx): Promise<Response> {
         billing_address: { country: "IN" },
         allowed_payment_method_types: ["upi_intent", "credit", "debit"],
         feature_flags: { allow_discount_code: false },
-        metadata: { userId: user.id, plan },
+        metadata: { userId: user.id, plan, paise: String(p.priceInrPaise) }, // the price shown now, in case ours changes before they pay
         return_url: `${origin}/app/plans?billing=success`,
         cancel_url: `${origin}/app/plans?billing=cancelled`,
       }),
@@ -329,60 +342,115 @@ export function carriedOver(u: { plan: string; plan_source: string; plan_expires
   return u.plan_source === "billing" && from ? Math.round((left * from.priceInrPaise) / PLAN_BY_ID[to].priceInrPaise) : 0;
 }
 
+type Holder = { plan: string; plan_source: string; plan_expires_at: string | null };
+
+/** Changes a plan only if it is still what we read: otherwise the whole batch fails and is worked out again. */
+function planChange(env: Env, was: Holder & { id: string }, plan: string, source: string, expires: string | null): D1PreparedStatement {
+  return env.DB.prepare("UPDATE users SET plan = CASE WHEN plan = ?1 AND plan_source = ?2 AND plan_expires_at IS ?3 THEN ?4 ELSE NULL END, plan_source = ?5, plan_expires_at = ?6 WHERE id = ?7").bind(
+    was.plan, was.plan_source, was.plan_expires_at, plan, source, expires, was.id,
+  );
+}
+/** Two payments, or a payment and a refund, at the same moment: the second one starts over with fresh values. */
+async function retryPlanRace<T>(run: () => Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await run();
+    } catch (e) {
+      if (i >= 3 || !/NOT NULL constraint failed: users\.plan/i.test(e instanceof Error ? e.message : "")) throw e;
+    }
+  }
+}
+
+/** What someone holds after paying for `paid`: never less than before. A cheaper plan bought while a better one
+ *  runs becomes extra days on the better one, and a plan with no end date stays that way. */
+export function afterPayment(u: Holder | null, paid: PlanId, now = Date.now()): { plan: PlanId; expires: string | null; source: string } {
+  const has = u ? effectivePlan(u.plan, u.plan_expires_at, now) : "free";
+  if (u && planRank(has) >= planRank(paid)) {
+    if (!u.plan_expires_at) return { plan: has, expires: null, source: u.plan_source };
+    if (has !== paid) {
+      const worth = Math.round((PLAN_PERIOD_MS * PLAN_BY_ID[paid].priceInrPaise) / PLAN_BY_ID[has].priceInrPaise);
+      return { plan: has, expires: new Date(Date.parse(u.plan_expires_at) + worth).toISOString(), source: "billing" };
+    }
+  }
+  return { plan: paid, expires: new Date(now + carriedOver(u, paid, now) + PLAN_PERIOD_MS).toISOString(), source: "billing" };
+}
+
 /** Record the payment idempotently and extend the plan. Returns false when it was a duplicate. */
 async function applyPayment(
   env: Env,
   p: { provider: PaymentProvider; ref: string; userId: string; plan: PlanId; amountMinor: number; currency: string; raw: Record<string, unknown> },
 ): Promise<boolean> {
-  const user = await first<{ id: string; plan: string; plan_source: string; plan_expires_at: string | null; status: string }>(
-    env,
-    "SELECT id, plan, plan_source, plan_expires_at, status FROM users WHERE id = ?",
-    p.userId,
-  );
-  const live = user && user.status !== "deleted" ? user : null;
-  const expires = new Date(Date.now() + carriedOver(live, p.plan) + PLAN_PERIOD_MS).toISOString();
-  const stmts = [
-    env.DB.prepare(
-      "INSERT INTO payments (id, user_id, provider, provider_ref, amount_minor, currency, plan, status, created_at, raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ).bind(newId(), user ? p.userId : null, p.provider, p.ref, p.amountMinor, p.currency, p.plan, user ? "captured" : "orphaned", nowIso(), JSON.stringify(p.raw).slice(0, 4000)),
-  ];
-  if (live) {
-    stmts.push(
-      env.DB.prepare("UPDATE users SET plan = ?, plan_source = 'billing', plan_expires_at = ? WHERE id = ?").bind(p.plan, expires, p.userId),
-      auditStmt(env, `system:billing:${p.provider}`, "billing.plan_set", "user", p.userId, { plan: p.plan, expiresAt: expires, ref: p.ref }),
+  const done = await retryPlanRace(async () => {
+    const user = await first<{ id: string; plan: string; plan_source: string; plan_expires_at: string | null; status: string }>(
+      env,
+      "SELECT id, plan, plan_source, plan_expires_at, status FROM users WHERE id = ?",
+      p.userId,
     );
-  }
-  // One transaction: a payment is never recorded without its plan (the provider's retry would be ignored).
-  try {
-    await env.DB.batch(stmts);
-  } catch (e) {
-    if (/UNIQUE constraint failed: payments\.provider/i.test(e instanceof Error ? e.message : "")) return false; // replayed webhook
-    throw e;
-  }
-  return true;
+    const live = user && user.status !== "deleted" ? user : null;
+    const stmts = [
+      env.DB.prepare(
+        "INSERT INTO payments (id, user_id, provider, provider_ref, amount_minor, currency, plan, status, created_at, raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      ).bind(newId(), user ? p.userId : null, p.provider, p.ref, p.amountMinor, p.currency, p.plan, live ? "captured" : "orphaned", nowIso(), JSON.stringify(p.raw).slice(0, 4000)),
+    ];
+    if (live) {
+      const next = afterPayment(live, p.plan);
+      stmts.push(
+        planChange(env, live, next.plan, next.source, next.expires),
+        auditStmt(env, `system:billing:${p.provider}`, "billing.plan_set", "user", p.userId, { plan: next.plan, paidFor: p.plan, expiresAt: next.expires, ref: p.ref }),
+      );
+    }
+    // One transaction: a payment is never recorded without its plan (the provider's retry would be ignored).
+    try {
+      await env.DB.batch(stmts);
+    } catch (e) {
+      if (/UNIQUE constraint failed: payments\.provider/i.test(e instanceof Error ? e.message : "")) return "duplicate"; // replayed, or refunded before it arrived
+      throw e;
+    }
+    return live ? "applied" : "orphaned";
+  });
+  if (done === "orphaned") await reviewAlert(env, p.provider, p.ref, "The account that paid no longer exists");
+  return done !== "duplicate";
 }
 
-/** Money arrived that doesn't match a price: no plan is given, and it's logged so someone can refund it. */
-function mismatch(provider: string, ref: string): Response {
+const reviewAlert = (env: Env, provider: string, ref: string, why: string) =>
+  tellOwner(env, { title: "Tudumm: a payment needs your attention", body: `${why}. Provider: ${provider}. Payment: ${ref}. Check it on the provider's dashboard and refund it if needed.`, priority: "high", tags: "warning" });
+
+/** Money arrived that we can't match to a plan or a price: no plan is given, but it's recorded and the owner is told. */
+async function mismatch(env: Env, provider: PaymentProvider, ref: string, x: { userId?: string; plan?: unknown; amount: number; currency: string; why?: string }): Promise<Response> {
   logError("billing.amount_mismatch", new Error(`${provider} ${ref}`));
-  return json({ ok: true, ignored: "amount_mismatch" });
+  const plan = PAID.includes(x.plan as PlanId) ? (x.plan as string) : null;
+  const known = x.userId && v.UUID_RE.test(x.userId) ? x.userId : null;
+  const r = await env.DB.prepare("INSERT OR IGNORE INTO payments (id, user_id, provider, provider_ref, amount_minor, currency, plan, status, created_at, raw) VALUES (?, (SELECT id FROM users WHERE id = ?), ?, ?, ?, ?, ?, 'needs_review', ?, NULL)")
+    .bind(newId(), known, provider, ref, Number.isFinite(x.amount) ? Math.round(x.amount) : 0, x.currency.slice(0, 8), plan, nowIso())
+    .run();
+  if (Number(r.meta?.changes ?? 0)) await reviewAlert(env, provider, ref, x.why ?? "Its amount doesn't match the plan's price, so no plan was given");
+  return json({ ok: true, ignored: x.why ? "unrecognised_metadata" : "amount_mismatch" });
 }
 
-/** A full refund (or a lost dispute) takes back the 30 days that payment bought, once. */
+/** A full refund (or a lost dispute) takes back what that payment bought, once. */
 async function reversePayment(env: Env, provider: PaymentProvider, ref: string): Promise<boolean> {
-  const pay = await first<{ id: string; user_id: string | null; plan: PlanId }>(env, "SELECT id, user_id, plan FROM payments WHERE provider = ? AND provider_ref = ? AND status = 'captured'", provider, ref);
-  if (!pay) return false;
-  const u = pay.user_id ? await first<{ plan: string; plan_expires_at: string | null }>(env, "SELECT plan, plan_expires_at FROM users WHERE id = ? AND plan_source = 'billing'", pay.user_id) : null;
-  const stmts = [env.DB.prepare("UPDATE payments SET status = 'refunded' WHERE id = ? AND status = 'captured'").bind(pay.id)];
-  if (u?.plan_expires_at && u.plan === pay.plan) {
-    const ends = new Date(Math.max(Date.now(), Date.parse(u.plan_expires_at) - PLAN_PERIOD_MS)).toISOString();
-    stmts.push(
-      env.DB.prepare("UPDATE users SET plan_expires_at = ? WHERE id = ?").bind(ends, pay.user_id),
-      auditStmt(env, `system:billing:${provider}`, "billing.refunded", "user", pay.user_id as string, { plan: pay.plan, expiresAt: ends, ref }),
-    );
-  }
-  await env.DB.batch(stmts);
-  return true;
+  return retryPlanRace(async () => {
+    const pay = await first<{ id: string; user_id: string | null; plan: PlanId | null; status: string }>(env, "SELECT id, user_id, plan, status FROM payments WHERE provider = ? AND provider_ref = ?", provider, ref);
+    if (!pay) {
+      // The refund overtook its payment. Kept, so the payment gives nothing when it does arrive.
+      await env.DB.prepare("INSERT OR IGNORE INTO payments (id, user_id, provider, provider_ref, amount_minor, currency, plan, status, created_at, raw) VALUES (?, NULL, ?, ?, 0, 'INR', NULL, 'refunded', ?, NULL)")
+        .bind(newId(), provider, ref, nowIso())
+        .run();
+      return false;
+    }
+    if (pay.status === "refunded") return false;
+    const u = pay.status === "captured" && pay.user_id ? await first<Holder & { id: string }>(env, "SELECT id, plan, plan_source, plan_expires_at FROM users WHERE id = ? AND plan_source = 'billing'", pay.user_id) : null;
+    const stmts = [env.DB.prepare("UPDATE payments SET status = 'refunded' WHERE id = ?").bind(pay.id)];
+    const from = u ? PLAN_BY_ID[u.plan as PlanId] : null;
+    if (u?.plan_expires_at && from && from.priceInrPaise > 0 && pay.plan && Date.parse(u.plan_expires_at) > Date.now()) {
+      // on another plan by now: take back the days that money became there
+      const bought = Math.round((PLAN_PERIOD_MS * PLAN_BY_ID[pay.plan].priceInrPaise) / from.priceInrPaise);
+      const ends = new Date(Math.max(Date.now(), Date.parse(u.plan_expires_at) - (u.plan === pay.plan ? PLAN_PERIOD_MS : bought))).toISOString();
+      stmts.push(planChange(env, u, u.plan, u.plan_source, ends), auditStmt(env, `system:billing:${provider}`, "billing.refunded", "user", u.id, { plan: pay.plan, expiresAt: ends, ref }));
+    }
+    await env.DB.batch(stmts);
+    return true;
+  });
 }
 
 async function dodoWebhook(c: Ctx): Promise<Response> {
@@ -400,18 +468,25 @@ async function dodoWebhook(c: Ctx): Promise<Response> {
   }
   const d = evt.data ?? {};
   const ref = typeof d.payment_id === "string" ? d.payment_id : "";
-  if ((evt.type === "refund.succeeded" && d.is_partial !== true) || evt.type === "dispute.lost") {
+  if (evt.type === "refund.succeeded" && d.is_partial === true) {
+    await reviewAlert(c.env, "dodo", ref || "unknown", "Part of it was refunded. The plan was left as it is");
+    return json({ ok: true, ignored: "partial_refund" });
+  }
+  if (evt.type === "refund.succeeded" || evt.type === "dispute.lost" || evt.type === "dispute.accepted") {
     return json({ ok: true, reversed: ref ? await reversePayment(c.env, "dodo", ref) : false });
   }
   if (evt.type !== "payment.succeeded") return json({ ok: true, ignored: evt.type ?? null });
   const meta = (d.metadata && typeof d.metadata === "object" ? d.metadata : {}) as Record<string, unknown>;
   const plan = meta.plan as PlanId;
   const userId = typeof meta.userId === "string" ? meta.userId : "";
-  if (!PAID.includes(plan) || !v.UUID_RE.test(userId) || !ref) return json({ ok: true, ignored: "unrecognised_metadata" });
   const amount = Number(d.total_amount ?? 0); // includes tax, as our prices do
   const currency = String(d.currency ?? "").toUpperCase();
+  if (!ref) return json({ ok: true, ignored: "unrecognised_metadata" });
+  if (!PAID.includes(plan) || !v.UUID_RE.test(userId)) return mismatch(c.env, "dodo", ref, { userId, plan, amount, currency, why: "It doesn't say which account it is for" });
+  // our own checkout wrote the price it showed; the signature covers it
+  const price = /^[1-9]\d{2,7}$/.test(String(meta.paise ?? "")) ? Number(meta.paise) : PLAN_BY_ID[plan].priceInrPaise;
   const cart = Array.isArray(d.product_cart) ? (d.product_cart as { product_id?: string }[]) : null;
-  if (currency !== "INR" || amount < PLAN_BY_ID[plan].priceInrPaise || (cart && !cart.some((x) => x.product_id === dodoProduct(c.env, plan)))) return mismatch("dodo", ref);
+  if (currency !== "INR" || amount < price || (cart && !cart.some((x) => x.product_id === dodoProduct(c.env, plan)))) return mismatch(c.env, "dodo", ref, { userId, plan, amount, currency });
   const applied = await applyPayment(c.env, { provider: "dodo", ref, userId, plan, amountMinor: amount, currency, raw: { type: evt.type, paymentId: ref, method: d.payment_method_type ?? d.payment_method ?? null } });
   return json({ ok: true, applied });
 }
@@ -441,7 +516,7 @@ async function razorpayWebhook(c: Ctx): Promise<Response> {
   const currency = String(pay.currency ?? order.currency ?? "");
   const ref = String(pay.id ?? order.id ?? "");
   if (!PAID.includes(plan) || !v.UUID_RE.test(userId) || !ref) return json({ ok: true, ignored: "unrecognised_notes" });
-  if (currency !== "INR" || amount < PLAN_BY_ID[plan].priceInrPaise) return mismatch("razorpay", ref);
+  if (currency !== "INR" || amount < PLAN_BY_ID[plan].priceInrPaise) return mismatch(c.env, "razorpay", ref, { userId, plan, amount, currency });
   const applied = await applyPayment(c.env, {
     provider: "razorpay",
     ref,
@@ -488,7 +563,7 @@ async function stripeWebhook(c: Ctx): Promise<Response> {
   const currency = String(s.currency ?? "").toUpperCase();
   if (s.payment_status !== "paid") return json({ ok: true, ignored: "unpaid" });
   if (!PAID.includes(plan) || !v.UUID_RE.test(userId) || typeof s.id !== "string") return json({ ok: true, ignored: "unrecognised_metadata" });
-  if (currency !== "INR" || amount < PLAN_BY_ID[plan].priceInrPaise) return mismatch("stripe", s.id);
+  if (currency !== "INR" || amount < PLAN_BY_ID[plan].priceInrPaise) return mismatch(c.env, "stripe", s.id, { userId, plan, amount, currency });
   const applied = await applyPayment(c.env, {
     provider: "stripe",
     ref: s.id,

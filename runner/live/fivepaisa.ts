@@ -343,7 +343,6 @@ export class FpFeed {
     this.ws = ws;
     this.connectAt = Date.now();
     ws.addEventListener("open", () => {
-      this.backoff = 2_000;
       this.lastMsg = Date.now();
       this.request(ws, "Subscribe", this.scrips, false);
       if (this.extra.length) this.request(ws, "Subscribe", this.extra, true);
@@ -356,7 +355,10 @@ export class FpFeed {
       try {
         const { ticks, openInterest } = parseFeedMessage(raw);
         if (openInterest.length) this.h.onOpenInterest?.(openInterest);
-        if (ticks.length) this.h.onTicks(ticks);
+        if (ticks.length) {
+          this.backoff = 2_000; // only data proves the connection: one that is closed at once keeps waiting longer
+          this.h.onTicks(ticks);
+        }
       } catch {
         /* non-JSON keepalive / status text */
       }

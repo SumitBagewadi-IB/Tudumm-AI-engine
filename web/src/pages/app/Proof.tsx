@@ -32,7 +32,7 @@ export default function Proof() {
         </div>
         <div className="proof__intro">
           <p className="phead__note">
-            Every call is locked into a public record when it’s published, and again when it closes. Nobody can change it later without the check below failing.
+            Every call is locked into a public record when it’s published, and again when it closes. If any single entry were changed later, the check below would fail.
           </p>
         </div>
       </header>

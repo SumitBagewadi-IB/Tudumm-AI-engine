@@ -27,10 +27,17 @@ function intParam(v: string | null, def: number, min: number, max: number): numb
   return n < min || n > max ? null : n;
 }
 
+/** Who closed or released a call, and their note, stay inside Tudumm. */
+function publicDetail(d: Record<string, unknown> | null) {
+  if (!d) return null;
+  const { actor: _a, reason: _r, ...rest } = d;
+  return rest;
+}
+
 /** Serve from the Workers Cache API when possible (a no-op where the cache isn't available). */
-async function cached(request: Request, ctx: ExecutionContext, maxAge: number, build: () => Promise<unknown>): Promise<Response> {
+async function cached(request: Request, ctx: ExecutionContext, maxAge: number, name: string, build: () => Promise<unknown>): Promise<Response> {
   const cache = (globalThis as unknown as { caches?: { default?: Cache } }).caches?.default;
-  const key = new Request(new URL(request.url).toString(), { method: "GET" });
+  const key = new Request(new URL(`/api/v1/market/${name}`, request.url).toString(), { method: "GET" }) // never the raw address: a made-up parameter would skip the cache and read the database;
   if (cache) {
     try {
       const hit = await cache.match(key);
@@ -71,13 +78,13 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
     switch (route) {
       case "universe":
         // Clients poll every 5 s and the runner writes every 5 s, so a longer cache would only add delay.
-        return cached(request, ctx, 3, () => buildUniverse(db, Date.now(), true));
+        return cached(request, ctx, 3, "universe", () => buildUniverse(db, Date.now(), true));
       case "segments":
-        return cached(request, ctx, 4, () => segmentsView(db));
+        return cached(request, ctx, 4, "segments", () => segmentsView(db));
       case "shares":
-        return cached(request, ctx, 300, () => sharesView(db)); // changes once a day
+        return cached(request, ctx, 300, "shares", () => sharesView(db)); // changes once a day
       case "sources":
-        return cached(request, ctx, 60, async () => {
+        return cached(request, ctx, 60, "sources", async () => {
           const h = await engineHealth(env);
           const by = new Map(h.sources.map((s) => [s.source, s]));
           const [rows] = await db.read([stmt(`SELECT source, last_run_at FROM source_health`)]);
@@ -91,7 +98,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
           };
         });
       case "health":
-        return cached(request, ctx, 30, async () => {
+        return cached(request, ctx, 30, "health", async () => {
           const h = await engineHealth(env);
           const [rows] = await db.read([stmt(`SELECT key, as_of FROM snapshots WHERE key = 'meta:runner:nse-eod'`)]);
           const r = new Map((rows ?? []).map((x) => [String(x.key), String(x.as_of)]));
@@ -107,7 +114,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
           };
         });
       case "ledger/head":
-        return cached(request, ctx, 15, async () => {
+        return cached(request, ctx, 15, "ledger/head", async () => {
           const [head] = await db.read([ledgerHeadStmt()]);
           const row = head?.[0];
           const headSeq = Number(row?.seq ?? 0);
@@ -117,7 +124,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
         const cursor = intParam(p.get("cursor"), 0, 0, 1e9);
         const limit = intParam(p.get("limit"), 100, 1, 500);
         if (cursor === null || limit === null) return bad("cursor must be an integer >= 0; limit 1..500");
-        return cached(request, ctx, 30, async () => {
+        return cached(request, ctx, 30, `ledger?cursor=${cursor}&limit=${limit}`, async () => {
           const [rows, head] = await db.read([
             stmt(`SELECT * FROM live_ledger WHERE seq > ? ORDER BY seq LIMIT ?`, cursor, limit + 1),
             ledgerHeadStmt(),
@@ -136,7 +143,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
         ]);
         const row = rows?.[0] as unknown as SignalRow | undefined;
         if (!row) return json({ error: "not_found" }, {}, 404);
-        return json({ signal: publicSignal(row, Date.now()), events: (evs ?? []).map((e) => ({ type: e.type, at: e.at, detail: parseJson(e.detail, null) })) }, { "Cache-Control": "public, max-age=5" });
+        return json({ signal: publicSignal(row, Date.now()), events: (evs ?? []).map((e) => ({ type: e.type, at: e.at, detail: publicDetail(parseJson<Record<string, unknown> | null>(e.detail, null)) })) }, { "Cache-Control": "public, max-age=5" });
       }
     }
     // symbol routes
@@ -147,18 +154,19 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
       case "candles": {
         const tf = p.get("tf") ?? inst.tf;
         if (!TFS.has(tf)) return bad("tf must be one of 15m, 1H, 4H, 1D, 1W");
-        const limit = intParam(p.get("limit"), 300, 1, 1000);
-        if (limit === null) return bad("limit must be 1..1000");
-        return cached(request, ctx, 10, () => candlesView(db, inst, tf, limit));
+        const asked = intParam(p.get("limit"), 300, 1, 1000);
+        if (asked === null) return bad("limit must be 1..1000");
+        const limit = [50, 100, 300, 500, 1000].find((n) => n >= asked) as number; // few sizes, so few cached copies
+        return cached(request, ctx, 10, `candles?symbol=${inst.symbol}&tf=${tf}&limit=${limit}`, () => candlesView(db, inst, tf, limit));
       }
       case "depth":
-        return cached(request, ctx, 5, async () => depthView(inst));
+        return cached(request, ctx, 5, `depth?symbol=${inst.symbol}`, async () => depthView(inst));
       case "derivatives":
-        return cached(request, ctx, 5, () => derivativesView(db, inst));
+        return cached(request, ctx, 5, `derivatives?symbol=${inst.symbol}`, () => derivativesView(db, inst));
       case "fundamentals":
-        return cached(request, ctx, 300, () => fundamentalsView(db, inst));
+        return cached(request, ctx, 300, `fundamentals?symbol=${inst.symbol}`, () => fundamentalsView(db, inst));
       case "context":
-        return cached(request, ctx, 15, () => contextView(db, inst));
+        return cached(request, ctx, 15, `context?symbol=${inst.symbol}`, () => contextView(db, inst));
     }
     return null;
   } catch (e) {

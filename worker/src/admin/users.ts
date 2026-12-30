@@ -141,6 +141,7 @@ async function suspend(c: Ctx): Promise<Response> {
   await c.env.DB.batch([
     c.env.DB.prepare("UPDATE users SET status = 'suspended' WHERE id = ? AND status <> 'deleted'").bind(u.id),
     c.env.DB.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(now, u.id),
+    c.env.DB.prepare("DELETE FROM ext_link_codes WHERE user_id = ? AND consumed_at IS NULL").bind(u.id),
     auditStmt(c.env, a.actor, "user.suspend", "user", u.id, { reason: why, previous: u.status }),
   ]);
   return json({ ok: true, user: publicUser({ ...u, status: "suspended" }) });
@@ -197,6 +198,7 @@ async function revokeSessions(c: Ctx): Promise<Response> {
   const u = await loadUser(c);
   const [res] = await c.env.DB.batch([
     c.env.DB.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(nowIso(), u.id),
+    c.env.DB.prepare("DELETE FROM ext_link_codes WHERE user_id = ? AND consumed_at IS NULL").bind(u.id),
     auditStmt(c.env, a.actor, "user.revoke_sessions", "user", u.id),
   ]);
   return json({ ok: true, revoked: Number(res?.meta?.changes ?? 0) });

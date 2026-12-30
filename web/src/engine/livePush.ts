@@ -41,7 +41,7 @@ export function pushOntoRows<T extends Row>(rows: T[], p: PricePush): T[] {
 
 export function pushOntoSegments(d: SegmentsRes, p: PricePush | null, segs: SegmentPush[]): SegmentsRes {
   const out = { ...d };
-  for (const s of segs) if (!d[s.kind].asOf || Date.parse(s.at) > Date.parse(d[s.kind].asOf!)) out[s.kind] = { open: true, live: true, asOf: s.at, items: s.items };
+  for (const s of segs) if (!d[s.kind].asOf || Date.parse(s.at) > Date.parse(d[s.kind].asOf!)) out[s.kind] = { ...d[s.kind], live: d[s.kind].open, asOf: s.at, items: s.items }; // a push alone doesn't mean the market is open
   if (p) {
     out.fno = d.fno.map((r): FnoRow => {
       const x = p.f[r.symbol];

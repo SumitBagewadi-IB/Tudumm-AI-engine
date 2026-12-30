@@ -4,7 +4,7 @@ import type { MarketDb } from "./store";
 import { parseJson, readSnapshotsStmt } from "./store";
 import type { ChainSnapshot } from "./snapshots";
 import { NSE_HOLIDAYS, nseSessionOpen } from "./instruments";
-import { isCurrent, LIVE_KEY, parseLive, istDay, lastCloseDay } from "./live";
+import { isCurrent, LIVE_KEY, parseLive, istDay, lastCloseDay, midSession } from "./live";
 
 export type SegmentKind = "commodity" | "currency";
 export interface SegmentItem {
@@ -40,7 +40,7 @@ export async function segmentsView(db: MarketDb, nowMs = Date.now()) {
   const row = parseLive((rows ?? []).find((r) => r.key === LIVE_KEY)?.json);
   const newest = lastCloseDay(nowMs);
   // after the close the feed's closing row stands in until the evening files arrive
-  const closing = !session && row && istDay(Date.parse(row.at)) >= newest ? row : null;
+  const closing = !session && row && istDay(Date.parse(row.at)) >= newest && !midSession(Date.parse(row.at)) ? row : null;
   const live = session && isCurrent(row, nowMs) ? row : null;
   const by = new Map((rows ?? []).map((r) => [String(r.key), { json: parseJson<unknown>(r.json, null), source: String(r.source) }]));
   const prices = (kind: SegmentKind) => {

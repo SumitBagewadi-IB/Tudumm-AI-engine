@@ -25,6 +25,7 @@ import { findOrCreateUser, getProfile, serverEventStmt } from "./userdata";
 
 const OTP_TTL_MS = 10 * 60_000;
 const OTP_MAX_ATTEMPTS = 5;
+const OTP_COOKIE = "__Host-tdm_c";
 
 async function authStart(c: Ctx): Promise<Response> {
   const body = await readJsonObject(c.req, 8192);
@@ -34,7 +35,11 @@ async function authStart(c: Ctx): Promise<Response> {
 
   await enforce(c.env, `auth_start:ip:${ipH}`, 20, 3600);
   if (turnstileConfigured(c.env)) await requireTurnstile(c.env, c.req, body.turnstileToken);
-  await enforce(c.env, `auth_start:email:${emailH}`, 5, 900);
+  // Per person asking first, so a stranger can't use up someone else's tries; then per address and for the whole
+  // site, because the email service sends 100 a day.
+  await enforce(c.env, `auth_start:email:${emailH}:${ipH}`, 5, 900);
+  await enforce(c.env, `auth_start:email:${emailH}`, 15, 900);
+  await enforce(c.env, `auth_start:ip:day:${ipH}`, 40, 86_400);
 
   const delivery: "email" | "dev" | null = emailConfigured(c.env) ? "email" : devCodesActive(c.env) ? "dev" : null;
   if (!delivery) throw new HttpError(503, "email_unavailable", { message: "Sign-in by email isn't available right now." });
@@ -45,8 +50,8 @@ async function authStart(c: Ctx): Promise<Response> {
   const now = nowIso();
   const expiresAt = isoIn(OTP_TTL_MS);
   const stmts = [
-    // Only the newest code for an email is valid.
-    c.env.DB.prepare("UPDATE otp_codes SET consumed_at = ? WHERE email_hash = ? AND consumed_at IS NULL").bind(now, emailH),
+    // Only the newest code this browser asked for is valid. Codes asked for elsewhere are left alone.
+    c.env.DB.prepare("UPDATE otp_codes SET consumed_at = ? WHERE id = ? AND email_hash = ? AND consumed_at IS NULL").bind(now, parseCookies(c.req.headers.get("cookie"))[OTP_COOKIE] ?? "", emailH),
     c.env.DB.prepare(
       "INSERT INTO otp_codes (id, email_hash, code_hash, purpose, delivery, attempts, created_at, expires_at, ip_hash) VALUES (?, ?, ?, 'login', ?, 0, ?, ?, ?)",
     ).bind(id, emailH, await hashSecret(c.env, "otp", `${email}:${code}`), delivery, now, expiresAt, ipH),
@@ -64,6 +69,8 @@ async function authStart(c: Ctx): Promise<Response> {
     );
   }
   await c.env.DB.batch(stmts);
+  // The code works only in the browser that asked for it, so nobody else can guess at it or burn its tries.
+  c.cookies.push(hostCookie(OTP_COOKIE, id, { maxAge: OTP_TTL_MS / 1000, sameSite: "Strict" }));
 
   if (delivery === "email") {
     const ok = await sendEmail(c.env, {
@@ -97,7 +104,8 @@ async function authVerify(c: Ctx): Promise<Response> {
   const emailH = await hashSecret(c.env, "email", email);
   const row = await first<{ id: string; code_hash: string; expires_at: string; delivery: "email" | "dev" }>(
     c.env,
-    "SELECT id, code_hash, expires_at, delivery FROM otp_codes WHERE email_hash = ? AND purpose = 'login' AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1",
+    "SELECT id, code_hash, expires_at, delivery FROM otp_codes WHERE id = ? AND email_hash = ? AND purpose = 'login' AND consumed_at IS NULL",
+    parseCookies(c.req.headers.get("cookie"))[OTP_COOKIE] ?? "",
     emailH,
   );
   if (!row) throw new HttpError(400, "invalid_code");
@@ -144,9 +152,12 @@ async function logout(c: Ctx): Promise<Response> {
 
 async function logoutAll(c: Ctx): Promise<Response> {
   const user = requireUser(c);
-  const res = await c.env.DB.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(nowIso(), user.id).run();
+  const [res] = await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(nowIso(), user.id),
+    c.env.DB.prepare("DELETE FROM ext_link_codes WHERE user_id = ? AND consumed_at IS NULL").bind(user.id), // an approved link that hasn't been picked up yet
+  ]);
   c.cookies.push(clearHostCookie(SESSION_COOKIE));
-  return json({ ok: true, revoked: Number(res.meta?.changes ?? 0) });
+  return json({ ok: true, revoked: Number(res?.meta?.changes ?? 0) });
 }
 
 /* ---------------- Google OAuth (only when GOOGLE_CLIENT_ID/SECRET are set) ---------------- */

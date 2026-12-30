@@ -104,6 +104,7 @@ async function replyMyTicket(c: Ctx): Promise<Response> {
   const text = v.str(body.body, "body", { min: 1, max: 5000, multiline: true });
   const t = await first<{ status: string }>(c.env, "SELECT status FROM support_tickets WHERE id = ? AND user_id = ?", id, user.id);
   if (!t) throw notFound();
+  await enforce(c.env, `support:reply:${user.id}`, 10, 3600);
   if (t.status === "closed") throw new HttpError(409, "ticket_closed");
   const now = nowIso();
   await c.env.DB.batch([

@@ -10,6 +10,8 @@ import type { SignalEvent } from "../market/types";
 import { newId, nowIso } from "../lib/db";
 import { emailConfigured, sendEmailBatch, type EmailMessage } from "../lib/email";
 import { logError } from "../lib/log";
+import { PLAN_BY_ID } from "../lib/plans";
+import { hit } from "../lib/ratelimit";
 import { SYMBOL_RE } from "../lib/validate";
 
 const MAX_TRIGGERS_PER_RUN = 500;
@@ -18,6 +20,15 @@ const MAX_RECIPIENTS_PER_EVENT = 1000;
 const REPEAT_COOLDOWN_MS = 24 * 3_600_000;
 const ENGINE_DISCLAIMER = "Engine v0 signals are rule-based and uncalibrated. Not investment advice.";
 const ANALYST_DISCLAIMER = "Published by a research analyst; open it in Tudumm for the author and disclosures. You can lose money.";
+
+const CURRENT_PAID = (now: string) => `(u.plan IN ('pro', 'elite') AND (u.plan_expires_at IS NULL OR u.plan_expires_at > ${now}))`;
+/** Alerts made on a paid plan stay in the account when it ends, but only Basic's number of them (the oldest) keep working. */
+const WITHIN_PLAN = (now: string) =>
+  `(${CURRENT_PAID(now)} OR (SELECT COUNT(*) FROM alerts b WHERE b.user_id = a.user_id AND b.active = 1 AND (b.created_at < a.created_at OR (b.created_at = a.created_at AND b.id < a.id))) < ${PLAN_BY_ID.free.limits.alerts})`;
+/** The email service sends 100 a day. Alerts may use this many, so sign-in codes always have room. */
+const ALERT_EMAILS_PER_DAY = 40;
+/** Per person: after this many notes in a day the rest are in the app only. */
+const EMAILS_PER_PERSON = 5;
 
 interface Note {
   id: string;
@@ -59,9 +70,9 @@ async function emailNotes(env: Env, notes: Note[], siteUrl: string): Promise<num
   if (!emailConfigured(env) || !notes.length) return 0;
   const userIds = [...new Set(notes.map((n) => n.u))].slice(0, 100);
   const res = await env.DB.prepare(
-    "SELECT id, email FROM users WHERE id IN (SELECT value FROM json_each(?1)) AND email_verified = 1 AND status = 'active'",
+    "SELECT id, email FROM users WHERE id IN (SELECT value FROM json_each(?1)) AND email_verified = 1 AND status = 'active' AND (?3 OR (SELECT COUNT(*) FROM notifications n WHERE n.user_id = users.id AND n.created_at > ?2) <= ?4)",
   )
-    .bind(JSON.stringify(userIds))
+    .bind(JSON.stringify(userIds), new Date(Date.now() - 86_400_000).toISOString(), notes.every((n) => n.k === "system") ? 1 : 0, EMAILS_PER_PERSON)
     .all<{ id: string; email: string }>();
   const emailOf = new Map((res.results ?? []).map((r) => [r.id, r.email]));
   const msgs: EmailMessage[] = [];
@@ -74,6 +85,11 @@ async function emailNotes(env: Env, notes: Note[], siteUrl: string): Promise<num
       text: `${n.t}\n\n${n.b}\n\nOpen: ${siteUrl}${n.l}\n\nYou get this because of your plan, an alert, or a call you track in Tudumm. Manage it in your Tudumm account.`,
     });
     if (msgs.length >= 100) break;
+  }
+  if (notes.some((n) => n.k !== "system")) {
+    // the ones over the day's share are in the app only
+    const used = await hit(env, "mail:alerts:day", ALERT_EMAILS_PER_DAY, 86_400, msgs.length);
+    msgs.length = Math.max(0, msgs.length - Math.max(0, used.count - ALERT_EMAILS_PER_DAY));
   }
   return sendEmailBatch(env, msgs);
 }
@@ -117,11 +133,11 @@ export async function onPricesUpdated(env: Env, prices: Record<string, number>):
        FROM json_each(?1) p
        JOIN alerts a ON a.symbol = p.key AND a.active = 1 AND a.kind IN ('price_above', 'price_below')
        JOIN users u ON u.id = a.user_id AND u.status = 'active'
-       WHERE ((a.kind = 'price_above' AND p.value >= a.threshold) OR (a.kind = 'price_below' AND p.value <= a.threshold))
+       WHERE ${WITHIN_PLAN("?4")} AND ((a.kind = 'price_above' AND p.value >= a.threshold) OR (a.kind = 'price_below' AND p.value <= a.threshold))
          AND (a.one_shot = 1 OR a.last_triggered_at IS NULL OR a.last_triggered_at < ?2)
        LIMIT ?3`,
     )
-      .bind(JSON.stringify(clean), cooldown, MAX_TRIGGERS_PER_RUN)
+      .bind(JSON.stringify(clean), cooldown, MAX_TRIGGERS_PER_RUN, nowStr)
       .all<{ id: string; user_id: string; symbol: string; kind: string; threshold: number; price: number }>();
     const rows = cand.results ?? [];
     if (!rows.length) return;
@@ -190,7 +206,6 @@ function describe(event: SignalEvent): { kind: "new_signal" | "signal_update"; t
   }
 }
 
-const CURRENT_PAID = "(u.plan IN ('pro', 'elite') AND (u.plan_expires_at IS NULL OR u.plan_expires_at > ?6))";
 
 /** Called for every signal lifecycle event (issued, activated, t1_hit, closed, invalidated, held). */
 export async function onSignalEvent(env: Env, event: SignalEvent): Promise<void> {
@@ -206,15 +221,15 @@ export async function onSignalEvent(env: Env, event: SignalEvent): Promise<void>
 
     // Recipients: matching alerts (exact symbol, or '*' + symbol on the watchlist) UNION trackers
     // of this signal or of the symbol. One query; UNION de-duplicates users.
-    // Free covers new calls on chosen symbols; updates on a call and whole-watchlist alerts need a current paid plan.
+    // Free covers new-call alerts on chosen symbols; tracking, updates and whole-watchlist alerts need a current paid plan.
     const res = await env.DB.prepare(
       `SELECT a.user_id AS user_id FROM alerts a JOIN users u ON u.id = a.user_id AND u.status = 'active'
         WHERE a.active = 1 AND a.kind = ?2
-          AND ((?2 = 'new_signal' AND a.symbol <> '*') OR ${CURRENT_PAID})
+          AND ((?2 = 'new_signal' AND a.symbol <> '*') OR ${CURRENT_PAID("?6")}) AND ${WITHIN_PLAN("?6")}
           AND (a.symbol = ?1 OR (a.symbol = '*' AND EXISTS (SELECT 1 FROM watchlist w WHERE w.user_id = a.user_id AND w.symbol = ?1)))
        UNION
        SELECT t.user_id FROM tracked t JOIN users u ON u.id = t.user_id AND u.status = 'active'
-        WHERE (t.signal_id = ?3 OR t.signal_id = ?4) AND (?2 = 'new_signal' OR ${CURRENT_PAID})
+        WHERE (t.signal_id = ?3 OR t.signal_id = ?4) AND ${CURRENT_PAID("?6")}
        LIMIT ?5`,
     )
       .bind(event.symbol, desc.kind, sid, symKey, MAX_RECIPIENTS_PER_EVENT, nowIso())

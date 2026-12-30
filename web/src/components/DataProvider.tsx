@@ -51,7 +51,7 @@ const POLL_PUSHED_MS = 120_000;
 const POLL_HIDDEN_MS = 300_000;
 const RETRY_MAX_MS = 60_000;
 /** Nothing on screen may be older than this in market hours, even if this browser stops hearing from us. */
-const SHOW_MAX_MS = 45_000;
+const SHOW_MAX_MS = 20_000; // with the feed's 20 s and the server's 20 s, never over a minute in all
 const pollMs = () => (typeof document !== "undefined" && document.visibilityState === "hidden" ? POLL_HIDDEN_MS : pricesFlow() ? POLL_PUSHED_MS : pace(POLL_VISIBLE_MS));
 
 async function fetchUniverse() {
