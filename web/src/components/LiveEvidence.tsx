@@ -5,7 +5,8 @@ import { chainFlows, usePushed, watchChain } from "../api/live";
 import type { Instrument, LayerId } from "../engine/types";
 import { isTrade } from "../engine/types";
 import { marketApi, type ContextRes, type DepthRes, type DerivativesRes, type FundamentalsRes } from "../api/market";
-import { useApi } from "../api/useApi";
+import { useAged, useApi } from "../api/useApi";
+import { withoutChainPrices, withoutLevels } from "../engine/livePush";
 import { errorText } from "../api/client";
 import { useTick } from "../engine/live";
 import { fmtCompact, fmtLevel, fmtNum, MINUS } from "../engine/format";
@@ -97,12 +98,16 @@ function FlowLive({ inst }: { inst: Instrument }) {
 }
 
 /* ---------------- derivatives ---------------- */
+/** Option prices are up to 40 s old when sent and the edge keeps an answer 5 s: a minute in all. */
+const CHAIN_KEEP_MS = 15_000;
 function DerivLive({ inst }: { inst: Instrument }) {
   const indexDerivatives = inst.symbol === "NIFTY" || inst.symbol === "BANKNIFTY";
   const api = useApi<DerivativesRes>(`mkt:deriv:${inst.symbol}`, () => marketApi.derivatives(inst.symbol), { refreshMs: indexDerivatives ? 5_000 : 60_000, staleMs: 5_000, pushed: () => chainFlows(inst.symbol) });
   useEffect(() => (indexDerivatives ? watchChain(inst.symbol) : undefined), [indexDerivatives, inst.symbol]);
   const sent = usePushed().chain(inst.symbol);
-  const q = { ...api, data: sent && (!api.data?.available || Date.parse(sent.at) > Date.parse(api.data.asOf ?? "")) ? sent.view : api.data };
+  const old = useAged(api.at, CHAIN_KEEP_MS);
+  const own = old && api.data ? withoutChainPrices(api.data) : api.data;
+  const q = { ...api, data: sent && (!own?.available || own.stale || Date.parse(sent.at) > Date.parse(own.asOf ?? "")) ? sent.view : own };
   const t = useTick(inst.symbol);
   if (q.error && !q.data) return <Failed err={q.error} retry={() => void q.reload()} />;
   if (!q.data) return <Loading what="derivatives" />;
@@ -305,11 +310,14 @@ function FundLive({ inst }: { inst: Instrument }) {
 }
 
 /* ---------------- context ---------------- */
+/** India VIX is up to 30 s old when sent and the edge keeps an answer 15 s: a minute in all. */
+const LEVEL_KEEP_MS = 15_000;
 function ContextLive({ inst }: { inst: Instrument }) {
-  const q = useApi<ContextRes>(`mkt:ctx:${inst.symbol}`, () => marketApi.context(inst.symbol), { refreshMs: 30_000, staleMs: 15_000 });
+  const q = useApi<ContextRes>(`mkt:ctx:${inst.symbol}`, () => marketApi.context(inst.symbol), { refreshMs: 10_000, staleMs: 5_000 });
+  const old = useAged(q.at, LEVEL_KEEP_MS);
   if (q.error && !q.data) return <Failed err={q.error} retry={() => void q.reload()} />;
   if (!q.data) return <Loading what="context" />;
-  const d = q.data;
+  const d = old ? withoutLevels(q.data) : q.data;
   if (!d.available || !d.items?.length) return <NAState title="No context reading" reason={d.reason ?? "There's no market-mood data for this one yet."} />;
   return (
     <Block title="Context & sentiment" foot={<SourceLine source={d.source} asOf={d.asOf} />}>

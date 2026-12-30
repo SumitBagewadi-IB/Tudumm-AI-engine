@@ -39,3 +39,9 @@ test("in market hours a held-up price is not sent as new, nor one the feed confi
 test("a new connection is told how old its first prices are", () => {
   assert.deepEqual(JSON.parse(lateCopy(JSON.stringify({ t: "p", at }), 4_000.4)), { late: 4000, t: "p", at });
 });
+
+test("commodities are sent in the evening too, but not once their newest trade is old", () => {
+  const evening = Date.parse("2026-12-30T14:00:00Z"); // 19:30 IST, NSE shut
+  const seg = (seenAgo: number) => hubMessages([snap("seg:commodity", { asOf: new Date(evening).toISOString(), seen: new Date(evening - seenAgo * 1000).toISOString(), items: [{ symbol: "GOLD" }] })], evening).length;
+  assert.deepEqual([seg(5), seg(30), seg(31)], [1, 1, 0]);
+});

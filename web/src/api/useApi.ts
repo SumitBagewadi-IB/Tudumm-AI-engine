@@ -16,11 +16,7 @@ interface Entry<T = unknown> {
   error: unknown;
   /** When the data was asked for: it may have been made then, however long the answer took. */
   at: number;
-  /** When the request under way was sent. */
-  asked: number;
   inflight: Promise<T> | null;
-  /** Live prices: true when nothing newer is being pushed, so data that can't be refreshed must go. */
-  mayAge?: () => boolean;
   listeners: Set<() => void>;
   snap: Snapshot<T>;
 }
@@ -33,14 +29,12 @@ export interface Snapshot<T> {
   at: number;
 }
 
-/** In market hours, prices that can't be refreshed for this long are taken off the page. */
-const LIVE_KEEP_MS = 35_000;
 const cache = new Map<string, Entry>();
 
 function entry<T>(key: string): Entry<T> {
   let e = cache.get(key) as Entry<T> | undefined;
   if (!e) {
-    e = { data: undefined, error: null, at: 0, asked: 0, inflight: null, listeners: new Set(), snap: { data: undefined, error: null, loading: false, at: 0 } };
+    e = { data: undefined, error: null, at: 0, inflight: null, listeners: new Set(), snap: { data: undefined, error: null, loading: false, at: 0 } };
     cache.set(key, e as Entry);
   }
   return e;
@@ -51,26 +45,18 @@ function publish<T>(e: Entry<T>) {
   e.listeners.forEach((l) => l());
 }
 
-const expired = (e: Entry) => !!e.mayAge?.() && tooOld(e.at, LIVE_KEEP_MS, Date.now(), nseSession().state === "open");
-
-/** On a timer, because a request can also hang, or never be sent. One just sent may still bring newer prices. */
-function dropOld(e: Entry) {
-  if (e.data === undefined || !expired(e) || (e.inflight && Date.now() - e.asked < 5_000)) return;
-  e.data = undefined;
-  publish(e);
-}
-
 const everySecond = (f: () => void) => {
   const t = window.setInterval(f, 1_000);
   return () => window.clearInterval(t);
 };
-/** True once prices asked for at `at` are more than `ms` old in market hours, even if nothing else happens. */
-export const useAged = (at: number, ms: number) => useSyncExternalStore(everySecond, () => tooOld(at, ms, Date.now(), nseSession().state === "open"));
+const nseOpen = () => nseSession().state === "open";
+/** True once prices asked for at `at` are more than `ms` old while their market is open, even if nothing else happens. */
+export const useAged = (at: number, ms: number, open: () => boolean = nseOpen) => useSyncExternalStore(everySecond, () => tooOld(at, ms, Date.now(), open()));
 
 export function revalidate<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
   const e = entry<T>(key);
   if (e.inflight) return e.inflight;
-  const asked = (e.asked = Date.now());
+  const asked = Date.now();
   const p = fetcher()
     .then((d) => {
       e.data = d;
@@ -80,7 +66,6 @@ export function revalidate<T>(key: string, fetcher: () => Promise<T>): Promise<T
     })
     .catch((err) => {
       e.error = err;
-      if (expired(e)) e.data = undefined;
       throw err;
     })
     .finally(() => {
@@ -137,8 +122,6 @@ export function useApi<T>(
     const e = entry<T>(key);
     if (Date.now() - e.at > staleMs) revalidate(key, fetcher).catch(() => undefined);
     if (!refreshMs) return;
-    if (refreshMs <= 5_000) e.mayAge = () => !pushed?.();
-    const offAge = e.mayAge ? everySecond(() => dropOld(e as Entry)) : undefined;
     let t = 0;
     const wait = () => (pushed?.() ? Math.max(pushedMs, paced(refreshMs)) : paced(refreshMs));
     const arm = (ms = wait()) => {
@@ -161,7 +144,6 @@ export function useApi<T>(
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       offFlow?.();
-      offAge?.();
       window.clearTimeout(t);
       document.removeEventListener("visibilitychange", onVisible);
     };

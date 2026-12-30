@@ -5,8 +5,9 @@ import { roundTo } from "../../worker/src/engine/util.ts";
 import { INSTRUMENTS } from "../../worker/src/market/instruments.ts";
 import type { FpScrip, FpTick } from "./fivepaisa.ts";
 import { parseNetDate } from "./fivepaisa.ts";
+import type { IndiaDerivativesBook } from "./derivatives.ts";
 import type { IndiaBook, ScripRow } from "./india.ts";
-import { INDEX_MAX_MS, istYmd, unconfirmed } from "./india.ts";
+import { istYmd, unconfirmed } from "./india.ts";
 
 /** Written by the nightly scan (runner/jobs/scan.ts) next to the scrip master cache. */
 export const WATCH_FILE = "watch-symbols.json";
@@ -88,12 +89,12 @@ export class FeedClock {
 }
 
 /** The row with every current price, or null when there is none to send. */
-export function liveRow(book: IndiaBook, watch: WatchBook, clock: FeedClock, nowMs: number, alive: boolean): LiveSnapshot | null {
+export function liveRow(book: IndiaBook, watch: WatchBook, clock: FeedClock, nowMs: number, alive: boolean, indices?: IndiaDerivativesBook | null): LiveSnapshot | null {
   if (clock.frozen("NC", nowMs)) return null;
   const maxMs = alive ? SEND_MAX_MS : SEND_MAX_DOWN_MS;
   const w = watch.take(nowMs, maxMs);
   const q = { ...w.q, ...book.livePrices(nowMs, maxMs) };
-  return Object.keys(q).length ? { at: new Date(nowMs).toISOString(), q, f: clock.frozen("ND", nowMs) ? {} : w.f } : null;
+  return Object.keys(q).length ? { at: new Date(nowMs).toISOString(), q, f: clock.frozen("ND", nowMs) ? {} : { ...w.f, ...indices?.futures(nowMs, maxMs) } } : null;
 }
 
 interface Seen { p: number; c: number | null; a: number; seenAt: number }
@@ -152,11 +153,11 @@ export class WatchBook {
     const q: Record<string, LivePrice> = {};
     const f: Record<string, LiveFuture> = {};
     for (const [code, x] of this.seen) {
-      if (nowMs - x.seenAt > maxMs || istYmd(x.a * 1000) !== istYmd(nowMs)) continue;
-      if (HEADLINE_CODES.has(code) && nowMs - x.a * 1000 > INDEX_MAX_MS) continue;
+      const quietMs = Math.max(nowMs - x.seenAt, HEADLINE_CODES.has(code) ? nowMs - x.a * 1000 : 0); // an index: only a newer value confirms it
+      if (quietMs > maxMs || istYmd(x.a * 1000) !== istYmd(nowMs)) continue;
       const sym = this.stocks.get(code);
       const fut = this.futures.get(code);
-      const k = unconfirmed(nowMs - x.seenAt);
+      const k = unconfirmed(quietMs);
       if (sym) q[sym] = { p: x.p, c: x.c, a: x.a, ...k };
       else if (fut) f[fut.symbol] = { p: x.p, c: x.c, a: x.a, e: fut.expiry, ...k };
     }

@@ -357,6 +357,10 @@ test("segments: snapshots skip untraded contracts and closed markets", () => {
   const items = (open[0]!.json as { items: { symbol: string; changePct: number; dayHigh: null }[] }).items;
   assert.deepEqual(items.map((i) => [i.symbol, i.changePct, i.dayHigh]), [["GOLD", 10, null]]);
   assert.equal(segmentSnapshots(cs, ticks, now, true).length, 2);
+  // a contract that rarely trades is as current as the newest trade in the same answer; a frozen broker's answer is not
+  const seen = (at: number) => (segmentSnapshots(cs, [...ticks, { ...tick("M", "D", 3, 50), TickDt: `/Date(${now - 3_600_000})/` }], at)[0]!.json as { seen: string }).seen;
+  assert.equal(seen(now), new Date(now - 5000).toISOString());
+  assert.equal(seen(now + 600_000), new Date(now - 5000).toISOString());
 });
 
 test("segments: trend needs enough history and compares with a moving average", () => {

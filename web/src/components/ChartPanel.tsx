@@ -166,6 +166,7 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
   // the newest bar follows the live price between refreshes
   const sec = TF_SECONDS[effTf] ?? 86400;
   const tickable = realtime && effTf === tf && !past;
+  const waiting = !(tick.price > 0) && nseSession().state === "open"; // its price is too old to show
   const liveBars = useMemo(() => (tickable ? withPrice(bars, tick.price, Math.floor((tick.at ?? 0) / 1000), sec) : bars), [bars, tickable, tick.price, tick.at, sec]);
   const shown = bar ?? liveBars[liveBars.length - 1] ?? null;
   const at = shown ? liveBars.findIndex((b) => b.t === shown.t) : -1;
@@ -337,7 +338,7 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
         {d && bars.length > 0 && (
           <>
             {TF_NAME[effTf] ?? effTf} chart, {bars.length} {bars.length === 1 ? "bar" : "bars"}{intraday && d.asOf ? `, latest from ${fmtAsOf(d.asOf, { date: true })}` : ""}
-            {tickable ? "; the last one follows the live price" : ""}.{past ? " Later prices are hidden." : canAlert ? " Tap a price on the right to set an alert." : ""} {look === "heikin" ? "Heikin-Ashi bars are averages, not traded prices. " : ""}
+            {!tickable ? "" : waiting ? "; the last one is waiting for a new price" : "; the last one follows the live price"}.{past ? " Later prices are hidden." : canAlert ? " Tap a price on the right to set an alert." : ""} {look === "heikin" ? "Heikin-Ashi bars are averages, not traded prices. " : ""}
             {d.note ? `${d.note} ` : ""}
           </>
         )}

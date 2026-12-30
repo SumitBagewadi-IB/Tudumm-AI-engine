@@ -167,3 +167,48 @@ test("segments: marks stale or missing prices honestly and hides expired option 
   assert.deepEqual([v.commodity.open, v.commodity.live, v.commodity.items.length], [true, false, 1]);
   assert.deepEqual([v.currency.open, v.currency.live, v.currency.items], [true, false, []]);
 });
+
+test("segments: prices follow their own market's hours, and a day without trades shows the last close as that", async () => {
+  const { segmentsView } = await import("../src/market/segments.ts");
+  const now = Date.parse("2026-12-30T14:00:00Z"); // 19:30 IST: only MCX is open
+  const iso = (sec) => new Date(now - sec * 1000).toISOString();
+  const view = async (seen, trade) => (await segmentsView({ read: async () => [[{ key: "seg:commodity", source: "5paisa", json: JSON.stringify({ kind: "commodity", items: [{ symbol: "GOLD", asOf: iso(trade) }], asOf: iso(5), seen: iso(seen) }) }]] }, now)).commodity;
+  assert.deepEqual([(await view(10, 10)).live, (await view(30, 3_000)).live, (await view(31, 31)).live], [true, true, false]);
+  const holiday = await view(86_400, 86_400);
+  assert.deepEqual([holiday.open, holiday.live, holiday.asOf, holiday.items.length], [false, false, iso(86_400), 1]);
+});
+
+test("option chain: after 20 s without news the strikes stay and the prices go", async () => {
+  const { chainView } = await import("../src/market/views.ts");
+  const { BY_SYMBOL } = await import("../src/market/instruments.ts");
+  const at = Date.parse("2026-12-30T05:00:00Z");
+  const c = { asOf: new Date(at).toISOString(), source: "5paisa", spot: 100, rows: [{ strike: 100, callOI: 5, putOI: 6, callLTP: 7, putLTP: 8 }], futuresMarket: { price: 101 }, quoteCoverage: { selected: 2, listed: 2, live: 2 } };
+  const v = (sec, x = {}) => chainView(BY_SYMBOL.get("NIFTY"), { ...c, ...x }, at + sec * 1000);
+  assert.deepEqual([v(20).spot, v(20).rows[0].callLTP, v(20).stale], [100, 7, false]);
+  assert.deepEqual([v(21).spot, v(21).futuresMarket, v(21).quoteCoverage.live, v(21).stale, v(21).rows], [null, null, 0, true, [{ strike: 100, callOI: 5, putOI: 6, callLTP: null, putLTP: null }]]);
+  assert.equal(v(301).available, false);
+  assert.equal(v(3_000, { source: "nse-archives" }).rows[0].callLTP, 7, "a day-end chain carries its date");
+});
+
+test("candles and India VIX use the live row only while the feed confirms the price", async (t) => {
+  const { candlesView, contextView } = await import("../src/market/views.ts");
+  const { BY_SYMBOL } = await import("../src/market/instruments.ts");
+  const now = Date.parse("2026-12-30T05:00:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const bucket = Math.floor(now / 900_000) * 900;
+  const day = Date.parse("2026-12-30T00:00:00Z") / 1000;
+  const db = (ago, x) => ({ read: async (stmts) => stmts.map(({ sql }) => {
+    if (sql.includes("FROM snapshots")) return [{ key: "live:prices", source: "5paisa", as_of: "", json: JSON.stringify({ at: new Date(now - ago * 1000).toISOString(), q: { SBIN: { p: 800, c: 1, a: now / 1000 - 200, pc: 790, d: [1, 900, 1, 9], b: [[bucket, 1, 900, 1, 800, 9]], ...x }, INDIAVIX: { p: 13.5, c: 1, a: now / 1000 - ago, ...x } } }) }];
+    if (sql.includes("quotes_now")) return [{ symbol: "INDIAVIX", price: 12, change_pct: 1, source: "5paisa", as_of: new Date(now - 200_000).toISOString() }];
+    return sql.includes("candles") ? [{ t: sql.includes("15m") ? bucket : day, o: 1, h: 1, l: 1, c: 700, v: 1 }] : [];
+  }) });
+  const last = async (tf, ...a) => (await candlesView(db(...a), BY_SYMBOL.get("SBIN"), tf, 300)).bars.at(-1)?.c;
+  const vix = async (...a) => (await contextView(db(...a), BY_SYMBOL.get("SBIN"))).items[0].value;
+  for (const tf of ["15m", "1D"]) {
+    assert.equal(await last(tf, 5, {}), 800);
+    assert.equal(await last(tf, 5, { k: 30 }), 800);
+    assert.notEqual(await last(tf, 6, { k: 35 }), 800);
+    assert.notEqual(await last(tf, 21, {}), 800);
+  }
+  assert.deepEqual([await vix(5, {}), await vix(6, { k: 35 }), await vix(21, {})], [13.5, "—", "—"]);
+});

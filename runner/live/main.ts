@@ -395,7 +395,7 @@ export async function main(argv: string[]): Promise<number> {
         }
         clock.note(ticks, at);
         for (const t of ticks) book.apply(t, at, clock.seen("NC", at));
-        derivativesBook?.apply(ticks, at);
+        derivativesBook?.apply(ticks, at, clock.seen("ND", at));
         watch.apply(ticks, at, clock);
         startDerivatives();
       },
@@ -467,7 +467,7 @@ export async function main(argv: string[]): Promise<number> {
   const indiaPush = async () => {
     if (!fp || ist.busy || !book.bySymbol.size) return;
     const now = Date.now();
-    const snapshots = now - ist.lastDerivatives >= 10_000 ? (derivativesBook?.takeSnapshots(book.quotes, now) ?? []) : [];
+    const snapshots = now - ist.lastDerivatives >= 9_000 ? (derivativesBook?.takeSnapshots(book.quotes, now) ?? []) : [];
     if (snapshots.length) ist.lastDerivatives = now;
     if (!nseSessionOpen(now) && !book.dirty.size && !snapshots.length && !book.pendingIntradayCandles().length) return;
     ist.busy = true;
@@ -486,7 +486,7 @@ export async function main(argv: string[]): Promise<number> {
       if (open) {
         // Each price says how long ago it was confirmed when that is over 20 s, and the server and the browser
         // allow it that much less time: no price is ever shown more than a minute after its last confirmation.
-        const row = liveRow(book, watch, clock, now, alive);
+        const row = liveRow(book, watch, clock, now, alive, derivativesBook);
         if (row) snapshots.push({ key: LIVE_KEY, json: row, asOf: iso, source: "5paisa" });
         const stuck = clock.frozen("NC", now);
         if (stuck !== frozen) (stuck ? warn : log)("india", stuck ? "no new trades from 5paisa for 20 s: prices are withheld" : "new trades are arriving");
@@ -513,15 +513,17 @@ export async function main(argv: string[]): Promise<number> {
   /** REST fallback for scrips the websocket hasn't ticked recently (also covers indices if the feed omits them). */
   let restBusy = false;
   let restAt = 0;
+  let restSent = 0;
   const indiaRest = async () => {
     if (!fp || !fp.accessToken || !nseSessionOpen(Date.now())) return;
-    // every 5 s is for the few quiet stocks; with the stream down it is every price, so half as often
-    if (restBusy || (!ist.feedOpen && Date.now() - restAt < 9_000)) return;
+    // every 5 s is for the few quiet stocks; with the stream down or frozen it is every price, so less often
+    if (restBusy || Date.now() - restAt < (clock.frozen("NC", Date.now()) ? 14_000 : ist.feedOpen ? 0 : 9_000)) return;
     const quiet = book.quiet(Date.now(), ASK_MS);
     const others = watch.quiet(Date.now(), ASK_MS);
     if (!quiet.length && !others.length) return;
     restBusy = true;
     restAt = Date.now();
+    restSent += Math.ceil((quiet.length + others.length) / 50);
     try {
       const ticks = await fp.marketFeed([...quiet.map((s) => book.bySymbol.get(s)).filter((x): x is NonNullable<typeof x> => !!x), ...others]);
       const at = Date.now();
@@ -539,7 +541,7 @@ export async function main(argv: string[]): Promise<number> {
     }
   };
 
-  /** Commodity and currency futures: latest prices every 15 s while MCX or NSE currency is open. */
+  /** Commodity and currency futures: latest prices every 10 s while MCX or NSE currency is open. */
   const segmentsPoll = async (force = false) => {
     const now = Date.now();
     if (!fp?.accessToken || seg.busy || (!force && !segmentSessionOpen("commodity", now, 2) && !segmentSessionOpen("currency", now, 2))) return;
@@ -605,6 +607,9 @@ export async function main(argv: string[]): Promise<number> {
         await send({ job: "live-india", candles: [...book.bars.values()].filter((c) => c.t === dayT(p.ymd)), snapshots: book.vixHist.length ? [vixSnapshot(book.vixHist, new Date(now).toISOString())] : [], lifecycle: true });
         ist.closeDay = p.ymd; // only once stored, so a failed push is retried on the next tick
         log("india", "session closed: final daily bars pushed");
+        log("india", `longest time between index values: ${[...book.indexGapMs].map(([s, ms]) => `${s} ${Math.round(ms / 1000)} s`).join(", ") || "none seen"}; ${restSent} REST price requests`);
+        book.indexGapMs.clear();
+        restSent = 0;
       } catch (e) {
         warn("india", e instanceof Error ? e.message : "close push failed");
       }
