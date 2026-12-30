@@ -4,7 +4,7 @@ import { percentileRank, roundTo } from "../engine/util";
 import type { InstrumentDef } from "./types";
 import { naReasons, nseSessionOpen } from "./instruments";
 import type { MarketDb } from "./store";
-import { parseJson, readCandlesStmt, readSnapshotsStmt, stmt } from "./store";
+import { newestCandlesStmt, parseJson, readCandlesStmt, readSnapshotsStmt, stmt } from "./store";
 import { toHours } from "./bars";
 import type { ChainSnapshot, IndexFundSnapshot, VixHistorySnapshot } from "./snapshots";
 import { benchmarkTrend } from "./snapshots";
@@ -158,10 +158,10 @@ export function depthView(i: InstrumentDef) {
 /* ---------------- candles ---------------- */
 /** Hourly bars kept per instrument: about half a year. */
 export const HOUR_BARS = 1000;
-/** Stored 1-hour bars. They change once a day, so the route keeps them for a few minutes. */
+/** Stored 1-hour bars. They change once a day, so the route keeps them for half an hour. */
 export async function storedHours(db: MarketDb, symbol: string): Promise<Bar[]> {
-  const [rows] = await db.read([readCandlesStmt([symbol], "1H", HOUR_BARS)]);
-  return (rows ?? []).map(rowBar);
+  const [rows] = await db.read([newestCandlesStmt(symbol, "1H", HOUR_BARS)]);
+  return inOrder(rows);
 }
 const INTRADAY_NOTE: Record<string, [some: string, none: string]> = {
   "15m": ["Each candle covers 15 minutes. The latest one is still forming.", "No 15-minute candles yet. They build up during market hours."],
@@ -172,18 +172,19 @@ const INTRADAY_NOTE: Record<string, [some: string, none: string]> = {
 export async function candlesView(db: MarketDb, i: InstrumentDef, tf: string, limit: number, hours: (symbol: string) => Promise<Bar[]> = (s) => storedHours(db, s)) {
   if (tf === "15m" || tf === "1H" || tf === "4H") {
     const long = tf !== "15m";
-    const [[rows, quote], live, past] = await Promise.all([
-      db.read([readCandlesStmt([i.symbol], "15m", long ? 400 : limit), stmt(`SELECT source, as_of FROM quotes_now WHERE symbol = ?`, i.symbol)]),
+    // Only the 15-minute bars after the stored hours are needed: about a day of them.
+    const past = long ? await hours(i.symbol) : [];
+    const till = past[past.length - 1]?.t ?? 0;
+    const [[rows, quote], live] = await Promise.all([
+      db.read([newestCandlesStmt(i.symbol, "15m", long ? 400 : limit, till), stmt(`SELECT source, as_of FROM quotes_now WHERE symbol = ?`, i.symbol)]),
       readLive(db),
-      long ? hours(i.symbol) : [],
     ]);
     const now = Date.now();
     // a price the feed no longer confirms adds nothing to the stored bars
     const cur = !nseSessionOpen(now) || confirmed(live, live?.q[i.symbol], now) ? live : null;
     // the feed can leave a flat bar just before the open or after the close
-    let bars = withLiveBars((rows ?? []).map(rowBar), cur?.q[i.symbol], cur?.at, "15m").filter((b) => nseSessionOpen(b.t * 1000));
+    let bars = withLiveBars(inOrder(rows), cur?.q[i.symbol], cur?.at, "15m").filter((b) => nseSessionOpen(b.t * 1000));
     if (long) {
-      const till = past[past.length - 1]?.t ?? 0;
       const one = [...past, ...toHours(bars, 1).filter((b) => b.t > till)];
       bars = tf === "1H" ? one : toHours(one, 4);
     }
@@ -203,8 +204,8 @@ export async function candlesView(db: MarketDb, i: InstrumentDef, tf: string, li
     };
   }
   const weekly = tf === "1W";
-  const [[rows], live] = await Promise.all([db.read([readCandlesStmt([i.symbol], "1D", weekly ? Math.min(400, limit * 5) : limit)]), readLive(db)]);
-  let bars = (rows ?? []).map(rowBar);
+  const [[rows], live] = await Promise.all([db.read([newestCandlesStmt(i.symbol, "1D", weekly ? Math.min(400, limit * 5) : limit)]), readLive(db)]);
+  let bars = inOrder(rows);
   // today's bar from the live row, unless the stored one is from a later day
   const lq = live?.q[i.symbol];
   if (lq && confirmed(live, lq, Date.now()) && (!bars.length || lq.a >= (bars[bars.length - 1]?.t ?? 0)) && nseSessionOpen(Date.now())) bars = withLiveBars(bars, lq, live?.at, "1D").slice(weekly ? 0 : -limit);
@@ -220,6 +221,7 @@ export async function candlesView(db: MarketDb, i: InstrumentDef, tf: string, li
 
 type Bar = Candle;
 const rowBar = (r: Record<string, unknown>): Bar => ({ t: Number(r.t), o: Number(r.o), h: Number(r.h), l: Number(r.l), c: Number(r.c), v: Number(r.v) });
+const inOrder = (rows: Record<string, unknown>[] | undefined): Bar[] => (rows ?? []).map(rowBar).sort((a, b) => a.t - b.t);
 
 export function toWeekly(bars: { t: number; o: number; h: number; l: number; c: number; v: number }[]) {
   const out: { t: number; o: number; h: number; l: number; c: number; v: number }[] = [];

@@ -180,6 +180,11 @@ export function readCandlesStmt(symbols: readonly string[], tf: string, perSymbo
   );
 }
 
+/** One symbol's newest bars after a time, newest first: each bar is read once. */
+export function newestCandlesStmt(symbol: string, tf: string, limit: number, after = 0): SqlStmt {
+  return stmt(`SELECT t, o, h, l, c, v FROM candles WHERE symbol = ? AND tf = ? AND t > ? ORDER BY t DESC LIMIT ?`, symbol, tf, after, limit);
+}
+
 export function readSnapshotsStmt(keys: readonly string[]): SqlStmt {
   return stmt(`SELECT key, json, as_of, source FROM snapshots WHERE key IN (SELECT value FROM json_each(?))`, jsonList(keys));
 }

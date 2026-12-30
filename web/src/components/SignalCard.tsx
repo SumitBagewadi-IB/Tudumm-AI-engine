@@ -114,7 +114,7 @@ function CardHeader({ inst, href }: { inst: Instrument; href: string | null }) {
         )}
         <span className="sc__name">{inst.name}</span>
         {isTrade(s) && (
-          <span className="chip chip--hash sc__id" title="Ledger id: this call is recorded on the public ledger" data-anchor="ledger">
+          <span className="chip chip--hash sc__id" title="This call's number" data-anchor="ledger">
             #{s.id}
           </span>
         )}

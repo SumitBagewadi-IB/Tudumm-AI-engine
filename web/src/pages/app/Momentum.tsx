@@ -436,9 +436,6 @@ function LastResults() {
     <section className="panel rpanel">
       <header className="panel__head">
         <span className="eyebrow">Last results</span>
-        <Link to="/app/proof" className="u-link rpanel__meta">
-          All
-        </Link>
       </header>
       <ul className="lastres">
         {last.map((e) => (
@@ -602,11 +599,6 @@ function EngineCadence() {
             <p className="cadence__main">
               Calls checked
               <span className="mono t2"> {mins === null ? (h.data ? "not yet" : "…") : mins === 0 ? "just now" : `${mins} min ago`}</span>
-            </p>
-            <p className="cadence__meta mono t3">
-              <Link to="/app/proof" className="u-link">
-                Verify the ledger
-              </Link>
             </p>
             {bad.length > 0 && (
               <p className="cadence__warn mono">

@@ -222,10 +222,10 @@ function describe(event: SignalEvent): { kind: "new_signal" | "signal_update"; t
     case "closed": {
       const outcome = typeof d.outcome === "string" ? d.outcome.replace(/[^a-z_]/g, "") : "closed";
       const r = typeof d.r === "number" && Number.isFinite(d.r) ? ` (${d.r >= 0 ? "+" : ""}${d.r.toFixed(2)}R)` : "";
-      return { kind: "signal_update", title: `${sym} signal closed: ${outcome}${r}`, body: `The ${dir} signal on ${sym} closed${typeof d.exit === "number" ? ` at ${fmt(d.exit)}` : ""}. Recorded in the public ledger. ${DISCLAIMER}` };
+      return { kind: "signal_update", title: `${sym} signal closed: ${outcome}${r}`, body: `The ${dir} signal on ${sym} closed${typeof d.exit === "number" ? ` at ${fmt(d.exit)}` : ""}. ${DISCLAIMER}` };
     }
     case "invalidated":
-      return { kind: "signal_update", title: `${sym} signal invalidated`, body: `The ${dir} signal on ${sym} was withdrawn before completion. It stays in the ledger as an event. ${DISCLAIMER}` };
+      return { kind: "signal_update", title: `${sym} signal invalidated`, body: `The ${dir} signal on ${sym} was withdrawn before completion. ${DISCLAIMER}` };
     default:
       return null; // "held": hidden from users, never notify
   }

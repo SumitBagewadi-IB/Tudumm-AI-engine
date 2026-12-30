@@ -24,7 +24,7 @@ npm run test:core                                   # integration + hooks tests 
 - **Compatibility date.** The local workerd bundled with wrangler 4.114.0 only supports compat dates up to `2026-07-29`, and `wrangler.jsonc` says `2026-10-01`. If `wrangler dev` refuses to start, run `npx wrangler dev --local --port 8787 --compatibility-date 2026-07-29`. The test harness works this out by itself.
 - **Admin locally:** add `--var ADMIN_PASSWORD:test`.
 - **Frontend dev from Vite** (another origin): add `--var APP_ENV:development`. This also allows `http://localhost:*` origins.
-- **Codes during UAT:** with no email provider and `AUTH_DEV_CODES=on`, `POST /auth/start` returns the code in `devCode`. Admins can also see the last 50 codes at `GET /api/admin/dev-outbox`.
+- **Codes during UAT:** with no email provider and `--var AUTH_DEV_CODES:on` (off in `wrangler.jsonc`, keep it so), `POST /auth/start` returns the code in `devCode`. Admins can also see the last 50 codes at `GET /api/admin/dev-outbox`.
 
 ## Conventions for clients
 

@@ -1,6 +1,6 @@
 // Polite fetching for the runner: browser-like UA for NSE, declared UA for SEC, ≤ 4 concurrent,
 // retries on 429/5xx, and a small disk cache of compact per-day rows.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "./sink.ts";
 
@@ -65,5 +65,8 @@ export function cacheGet<T>(name: string): T | null {
 
 export function cachePut(name: string, v: unknown): void {
   mkdirSync(join(CACHE, name.split("/").slice(0, -1).join("/")), { recursive: true });
-  writeFileSync(join(CACHE, name), JSON.stringify(v));
+  // written aside, then swapped in: a crash halfway leaves the old file whole
+  const f = join(CACHE, name);
+  writeFileSync(`${f}.new`, JSON.stringify(v));
+  renameSync(`${f}.new`, f);
 }

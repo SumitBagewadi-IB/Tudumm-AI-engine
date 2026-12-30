@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowUpRight, LayoutGrid, Radar, Search, ShieldCheck, Sparkles, Star, UserRound, UsersRound, Wallet } from "lucide-react";
+import { Activity, ArrowUpRight, LayoutGrid, Radar, Search, Sparkles, Star, UserRound, UsersRound, Wallet } from "lucide-react";
 import { LogoMark, Wordmark } from "../../components/Logo";
 import { SessionChip, Toaster } from "../../components/ui";
 import { IndexStrip } from "../../components/IndexStrip";
@@ -25,7 +25,6 @@ const NAV: { to: string; label: string; short?: string; icon: typeof Activity; e
   { to: "/app/opportunities", label: "Opportunities", short: "Scan", icon: Radar, end: false },
   { to: "/app/analysts", label: "Analysts", icon: UsersRound, end: false },
   { to: "/app/segments", label: "Segments", icon: LayoutGrid, end: false },
-  { to: "/app/proof", label: "Proof", icon: ShieldCheck, end: false },
   { to: "/app/profile", label: "Profile", icon: UserRound, end: false },
 ];
 
@@ -142,7 +141,6 @@ export function AppShell() {
           <p className="disclaimer disclaimer--key">Tudumm is in beta. It shows data and analysis, not investment advice. Trading involves risk of loss.</p>
           <Disclaimer />
           <nav className="app-foot__links" aria-label="Legal and help">
-            <Link to="/app/proof">Proof</Link>
             <Link to="/app/plans">Plans</Link>
             <LegalLinks />
           </nav>
@@ -153,7 +151,7 @@ export function AppShell() {
       </div>
 
       <nav className="tabbar" aria-label="Main navigation">
-        {NAV.filter((n) => n.to !== "/app/profile" && n.to !== "/app/proof").map((n) => (
+        {NAV.filter((n) => n.to !== "/app/profile").map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} className="tabbar__item">
             <n.icon size={19} aria-hidden="true" />
             <span>{n.short ?? n.label}</span>

@@ -140,7 +140,7 @@ function Desk({ me, active, onSignOut }: { me: AnalystMe; active: boolean; onSig
       <main className="adm-page an-page">
         <PageHead eyebrow="Research desk" title="Publish research">
           <p className="t2">
-            For a call, score the five research layers and set the levels. {me.approvalRequired ? "The owner reviews each call before users see it." : "Users see it straight away."} Calls go on the public ledger. Nothing you
+            For a call, score the five research layers and set the levels. {me.approvalRequired ? "The owner reviews each call before users see it." : "Users see it straight away."} Results are recorded. Nothing you
             publish can be edited afterwards.
           </p>
         </PageHead>

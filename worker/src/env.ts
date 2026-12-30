@@ -7,6 +7,9 @@ export interface Env {
   /** Open visitor connections (hub.ts). Optional: without it pages simply ask for prices. */
   HUB?: DurableObjectNamespace<import("./hub").PriceHub>;
 
+  /** Database reads per visitor per minute (market/routes.ts). Optional: without it there is no limit. */
+  READS?: RateLimit;
+
   // vars (wrangler.jsonc)
   APP_ENV: string; // "production" | "development"
   AUTH_DEV_CODES?: string; // "on" => if no email provider, OTP codes are returned to the client (UAT only)

@@ -22,7 +22,6 @@ const CARDS = {
   opportunities: ["Every NSE share,", "tested after the close.", "The ones that passed, to research yourself"],
   analysts: ["AI and human analysts,", "side by side.", "Every record is public"],
   segments: ["The whole market,", "on one page.", "Stocks, futures and options, commodity and currency"],
-  proof: ["Every call.", "Every result.", "Wins and losses, open for anyone to check"],
   plans: ["Start free.", "Pay for 30 days at a time.", "It never renews by itself"],
   nightly: ["Tonight's list,", "in your inbox.", "Five NSE shares that passed every test, free"],
 };

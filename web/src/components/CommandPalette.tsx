@@ -20,7 +20,7 @@ import { track } from "../api/events";
 
 const PAGES: [string, string][] = [
   ["Momentum", "/app"], ["Portfolio", "/app/portfolio"], ["Opportunities", "/app/opportunities"], ["Analysts", "/app/analysts"], ["Segments", "/app/segments"],
-  ["Proof", "/app/proof"], ["Plans", "/app/plans"], ["Profile", "/app/profile"], ["Account", "/app/account"], ["Support", "/app/support"],
+  ["Plans", "/app/plans"], ["Profile", "/app/profile"], ["Account", "/app/account"], ["Support", "/app/support"],
 ];
 const TRY: [string, string][] = [
   ["Hot picks", "hot picks"], ["Top gainers", "top gainers"], ["Top losers", "top losers"], ["Trend up", "bullish"], ["Trend down", "bearish"], ["Open calls", "open calls"], ["Buyers adding", "buyers adding"],

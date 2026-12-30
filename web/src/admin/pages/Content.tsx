@@ -226,7 +226,7 @@ function Announcements() {
             </label>
             <label className="field">
               <span>Link (optional)</span>
-              <input className="input mono" value={draft.link} onChange={(e) => setDraft({ ...draft, link: e.target.value })} placeholder="/app/proof or https://…" maxLength={500} aria-invalid={!linkOk(draft.link)} />
+              <input className="input mono" value={draft.link} onChange={(e) => setDraft({ ...draft, link: e.target.value })} placeholder="/app/plans or https://…" maxLength={500} aria-invalid={!linkOk(draft.link)} />
               {!linkOk(draft.link) && <span className="c-short adm-count">Use a /relative path or an https:// URL.</span>}
             </label>
             <label className="field">

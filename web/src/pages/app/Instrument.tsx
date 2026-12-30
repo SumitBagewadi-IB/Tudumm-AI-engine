@@ -350,10 +350,10 @@ function AnalystNote({ inst }: { inst: Inst }) {
   const trade = isTrade(s);
   const mind = s.live
     ? trade
-      ? `${weakest ? `${LAYER_LABEL[weakest.l]} is the weakest leg (${weakest.v > 0 ? "+" : ""}${weakest.v}). ` : ""}${s.analyst ? "The call closes at its stop, target 2 or expiry, and the analyst can close it early." : `The rules check again after every close; the stop or the condition above closes the call, and an entry that never fills expires.`} Every outcome is written to the public ledger.`
+      ? `${weakest ? `${LAYER_LABEL[weakest.l]} is the weakest leg (${weakest.v > 0 ? "+" : ""}${weakest.v}). ` : ""}${s.analyst ? "The call closes at its stop, target 2 or expiry, and the analyst can close it early." : `The rules check again after every close; the stop or the condition above closes the call, and an entry that never fills expires.`}`
       : `${verdict(s)?.why ?? ""} A call needs a clear trend, recent moves that match it, at least three checks agreeing at the close, and an analyst's approval.`
     : trade
-    ? `${weakest ? `${LAYER_LABEL[weakest.l]} is the weakest leg (${weakest.v > 0 ? "+" : ""}${weakest.v}); if it turns against the call, confidence falls below 55% and Tudumm stands aside. ` : ""}If the entry never fills, the call expires and is logged as expired on the ledger.`
+    ? `${weakest ? `${LAYER_LABEL[weakest.l]} is the weakest leg (${weakest.v > 0 ? "+" : ""}${weakest.v}); if it turns against the call, confidence falls below 55% and Tudumm stands aside. ` : ""}If the entry never fills, the call expires.`
     : `At least four of five layers agreeing on one side, with price leaving the ${regimeLabel(s.regime).toLowerCase()} regime on volume. Until then, no call.`;
   return (
     <section className="panel note">

@@ -14,7 +14,8 @@ export const HOUR_ROWS_PER_DAY = 24_000;
 
 /** For each instrument, the first and last day (YYYY-MM-DD) already stored. */
 export interface HourState {
-  days: Record<string, { from: string; to: string }>;
+  /** `none`: the last request for older days came back empty. */
+  days: Record<string, { from: string; to: string; none?: boolean }>;
   spentDay?: string;
   spent?: number;
 }
@@ -54,17 +55,28 @@ export function hourJobs(state: HourState, symbols: string[], nowMs: number): Ho
   return [...fresh, ...older.sort((a, b) => b.to.localeCompare(a.to))];
 }
 
-/** The state after a job's answer. An empty answer for older days means the broker has nothing further back. */
-export function afterJob(state: HourState, j: HourJob, firstDay: string | null, nowMs: number): HourState {
+const dayOf = (b: { t: number }) => ymd(b.t * 1000);
+/** The newest day may still be on its way: without its 15:15 bar it is left out and asked for again. An earlier day
+ *  that lacks one is a day without a late trade. */
+export function finishedDays(bars: CandleRow[]): CandleRow[] {
+  const last = bars[bars.length - 1];
+  if (!last || last.t >= Date.parse(`${dayOf(last)}T15:15:00+05:30`) / 1000) return bars;
+  return bars.filter((b) => dayOf(b) !== dayOf(last));
+}
+
+/** The state after a job's answer, which holds bars from `firstDay` to `lastDay`. Only days that arrived count as
+ *  stored. Two empty answers in a row for older days mean the broker has nothing further back. */
+export function afterJob(state: HourState, j: HourJob, firstDay: string | null, lastDay: string | null, nowMs: number): HourState {
   const old = state.days[j.symbol];
   const next = { ...state, days: { ...state.days } };
-  if (!j.older) next.days[j.symbol] = { from: old?.from ?? j.from, to: j.to };
+  if (!j.older) next.days[j.symbol] = { ...old, from: old?.from ?? j.from, to: lastDay ?? old?.to ?? j.from };
   else {
     const floor = plus(lastFullDay(nowMs), -HOUR_DAYS);
     // an answer that starts much later than asked was cut short: go on from where it starts
     const cut = firstDay !== null && firstDay > plus(j.from, 10);
-    next.days[j.symbol] = { from: firstDay === null ? floor : cut ? firstDay : j.from, to: old?.to ?? j.to };
-    if (firstDay === null && !old) delete next.days[j.symbol]; // no history at all yet: ask again another time
+    if (firstDay !== null) next.days[j.symbol] = { from: cut ? firstDay : j.from, to: old?.to ?? lastDay ?? j.to };
+    else if (old) next.days[j.symbol] = old.none ? { from: floor, to: old.to } : { ...old, none: true };
+    // no history at all yet: ask again another time
   }
   return next;
 }
@@ -85,24 +97,28 @@ export async function hourHistory(x: {
   if (state.spentDay !== day) state = { ...state, spentDay: day, spent: 0 };
   let stored = 0;
   let failed = 0;
+  let inRow = 0;
   let error: string | null = null;
   const jobs = hourJobs(state, x.symbols, start);
   let done = 0;
   for (const j of jobs) {
     if (x.now() - start > (x.maxMs ?? 240_000) || (j.older && (state.spent ?? 0) >= HOUR_ROWS_PER_DAY)) break;
     try {
-      const rows = toHours((await x.bars15(j.symbol, j.from, j.to)).sort((a, b) => a.t - b.t), 1).map((b): CandleRow => ({ symbol: j.symbol, tf: "1H", ...b }));
+      const got = (await x.bars15(j.symbol, j.from, j.to)).sort((a, b) => a.t - b.t);
+      const newest = !j.older || !state.days[j.symbol]; // this answer should end with the newest day
+      const rows = toHours(newest ? finishedDays(got) : got, 1).map((b): CandleRow => ({ symbol: j.symbol, tf: "1H", ...b }));
       if (!j.older && !rows.length) throw new Error("no bars for the new days yet"); // asked again later
       for (let i = 0; i < rows.length; i += 1500) await x.send(rows.slice(i, i + 1500));
-      state = afterJob(state, j, rows[0] ? ymd(rows[0].t * 1000) : null, start);
+      state = afterJob(state, j, rows[0] ? dayOf(rows[0]) : null, rows.length ? dayOf(rows[rows.length - 1] as CandleRow) : null, start);
       state = { ...state, spent: (state.spent ?? 0) + rows.length };
       stored += rows.length;
       done++;
+      inRow = 0;
       x.save(state);
     } catch (e) {
       failed++;
       error ??= e instanceof Error ? e.message : "failed";
-      if (failed >= 5 && !stored) break; // history is down: don't ask 50 times
+      if (++inRow >= 5) break; // history is down: don't ask 50 times
     }
     await new Promise((r) => setTimeout(r, x.pauseMs ?? 250));
   }

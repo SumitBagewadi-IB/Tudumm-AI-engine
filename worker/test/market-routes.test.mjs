@@ -113,7 +113,7 @@ test("a live price the feed confirmed too long ago is stale; a quiet but confirm
 
 test("Indian 15-minute candles serve stored 5paisa bars without daily-price fallback", async () => {
   const env = envFor(async (statements) => statements.map(({ sql }) => {
-    if (sql.includes("CROSS JOIN candles")) {
+    if (sql.includes("FROM candles")) {
       return { results: [{ symbol: "SBIN", t: 1_794_541_500, o: 800, h: 805, l: 799, c: 804, v: 250 }] };
     }
     return { results: [{ source: "5paisa", as_of: "2026-11-13T04:00:00.000Z" }] };
@@ -128,7 +128,7 @@ test("Indian 15-minute candles serve stored 5paisa bars without daily-price fall
 });
 
 test("Indian 15-minute candles are unavailable rather than mislabeled when only EOD data exists", async () => {
-  const env = envFor(async (statements) => statements.map(({ sql }) => sql.includes("CROSS JOIN candles")
+  const env = envFor(async (statements) => statements.map(({ sql }) => sql.includes("FROM candles")
     ? { results: [{ symbol: "SBIN", t: 1_794_541_500, o: 800, h: 805, l: 799, c: 804, v: 250 }] }
     : { results: [{ source: "nse-archives", as_of: "2026-11-12T10:30:00.000Z" }] }));
   const response = await handleMarket(new Request("https://api.test/api/v1/market/candles?symbol=SBIN&tf=15m"), env, ctx);
@@ -239,4 +239,18 @@ test("candles and India VIX use the live row only while the feed confirms the pr
     assert.notEqual(await last(tf, 21, {}), 800);
   }
   assert.deepEqual([await vix(5, {}), await vix(6, { k: 35 }), await vix(21, {})], [13.5, "—", "—"]);
+});
+
+test("a visitor who reads the database too often is told to wait; a broken limiter lets everyone through", async () => {
+  let reads = 0;
+  const db = { prepare: () => ({ bind() { return this; }, all: async () => (reads++, { results: [] }) }), batch: async (s) => (reads++, s.map(() => ({ results: [] }))) };
+  const keys = [];
+  const ask = (READS) => handleMarket(new Request("https://api.test/api/v1/market/ledger/head", { headers: { "cf-connecting-ip": "2001:db8:1:2:3::9" } }), { DB: db, READS }, { waitUntil() {} });
+  const no = await ask({ limit: async ({ key }) => (keys.push(key), { success: false }) });
+  assert.equal(no.status, 429);
+  assert.equal(no.headers.get("retry-after"), "60");
+  assert.equal(reads, 0);
+  assert.deepEqual(keys, ["2001:db8:1:2::/64"]);
+  assert.equal((await ask({ limit: async () => { throw new Error("down"); } })).status, 200);
+  assert.ok(reads > 0);
 });

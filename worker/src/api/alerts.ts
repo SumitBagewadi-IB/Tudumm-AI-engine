@@ -106,8 +106,8 @@ async function patchAlert(c: Ctx): Promise<Response> {
     const on = await first<{ n: number }>(c.env, "SELECT COUNT(*) AS n FROM alerts WHERE user_id = ? AND active = 1", user.id);
     if ((on?.n ?? 0) >= limit) throw new HttpError(409, "alert_limit_reached", { limit, plan });
   }
-  await c.env.DB.prepare("UPDATE alerts SET active = ?, one_shot = ?, threshold = ?, plan_paused = 0 WHERE id = ? AND user_id = ?")
-    .bind(active ? 1 : 0, oneShot ? 1 : 0, threshold, id, user.id)
+  await c.env.DB.prepare("UPDATE alerts SET active = ?, one_shot = ?, threshold = ?, plan_paused = CASE WHEN ? THEN 0 ELSE plan_paused END WHERE id = ? AND user_id = ?")
+    .bind(active ? 1 : 0, oneShot ? 1 : 0, threshold, body.active === undefined ? 0 : 1, id, user.id)
     .run();
   const fresh = await first<AlertRow>(c.env, `SELECT ${ALERT_COLS} FROM alerts WHERE id = ? AND user_id = ?`, id, user.id);
   return json({ alert: fresh ? mapAlert(fresh) : null });

@@ -18,7 +18,7 @@ export const PLANS: Plan[] = [
     id: "free",
     name: "Basic",
     priceInrPaise: 0,
-    features: ["Every call, with entry, stop and targets", "AI Analyst Basic: its full stock list every evening", "Basic chart tools: trend lines, key levels, 52-week range and more", "Opportunities: the 5 most traded stocks on today's list", "The evidence behind each call", "Position sizer for your capital", "The public ledger, checked in your browser", "5 price or new-call alerts"],
+    features: ["Every call, with entry, stop and targets", "AI Analyst Basic: its full stock list every evening", "Basic chart tools: trend lines, key levels, 52-week range and more", "Opportunities: the 5 most traded stocks on today's list", "The evidence behind each call", "Position sizer for your capital", "5 price or new-call alerts"],
     limits: { alerts: 5 },
   },
   {

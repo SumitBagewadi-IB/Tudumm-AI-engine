@@ -7,6 +7,7 @@ import { fmtAsOf } from "../../components/badges";
 import { useSession, openSignIn, requestSignOut, signedOutLocally, patchMe, refreshMe } from "../../api/session";
 import { alertsApi, consentApi, meApi } from "../../api/endpoints";
 import { offerForLimit, sleeping, useCallAlert } from "../../components/callAlerts";
+import { ExportCalls } from "../../components/ExportCalls";
 import { PlanButton, StaySignedIn } from "../../components/plans";
 import { useApi } from "../../api/useApi";
 import { ApiError, errorText } from "../../api/client";
@@ -289,6 +290,7 @@ function PlanSection({ me }: { me: Me }) {
       )}
       {p.id !== "elite" && <PlanButton plan={p.id === "free" || p.expiresAt ? "pro" : "elite"} from="account" className="btn--primary" />}
       {p.id === "elite" && p.expiresAt && <PlanButton plan="elite" from="account" />}
+      {p.id === "elite" && <ExportCalls />}
       <StaySignedIn />
     </Section>
   );

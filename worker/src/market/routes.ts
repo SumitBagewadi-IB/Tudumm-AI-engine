@@ -4,6 +4,7 @@ import { sharesView } from "./opps";
 import type { Candle } from "../engine/types";
 import type { Env } from "../env";
 import { json } from "../lib/edge";
+import { clientIp, ipBucket } from "../lib/http";
 import { nseSessionOpen, resolveSymbol, SOURCES } from "./instruments";
 import { d1Db, ledgerHeadStmt, stmt } from "./store";
 import type { MarketDb } from "./store";
@@ -35,8 +36,16 @@ function publicDetail(d: Record<string, unknown> | null) {
   return rest;
 }
 
+interface At {
+  request: Request;
+  ctx: ExecutionContext;
+  /** False once this visitor has read the database too often in a minute: the daily allowance is shared by everyone. */
+  allow: () => Promise<boolean>;
+}
+const TOO_MANY = () => json({ error: "rate_limited", retryAfter: 60 }, { "retry-after": "60" }, 429);
+
 /** Serve from the Workers Cache API when possible (a no-op where the cache isn't available). */
-async function cached(request: Request, ctx: ExecutionContext, maxAge: number, name: string, build: () => Promise<unknown>): Promise<Response> {
+async function cached({ request, ctx, allow }: At, maxAge: number, name: string, build: () => Promise<unknown>): Promise<Response> {
   const cache = (globalThis as unknown as { caches?: { default?: Cache } }).caches?.default;
   const key = new Request(new URL(`/api/v1/market/${name}`, request.url).toString(), { method: "GET" }); // never the raw address: a made-up parameter would skip the cache and read the database
   if (cache) {
@@ -47,6 +56,7 @@ async function cached(request: Request, ctx: ExecutionContext, maxAge: number, n
       /* ignore */
     }
   }
+  if (!(await allow())) return TOO_MANY();
   let body: unknown;
   try {
     body = await build();
@@ -75,17 +85,28 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
   if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, { Allow: "GET" }, 405);
   const db: MarketDb = d1Db(env.DB);
   const p = url.searchParams;
+  const at: At = {
+    request,
+    ctx,
+    allow: async () => {
+      try {
+        return !env.READS || (await env.READS.limit({ key: ipBucket(clientIp(request)) })).success;
+      } catch {
+        return true; // the limiter being down must not take prices down
+      }
+    },
+  };
   try {
     switch (route) {
       case "universe":
         // Clients poll every 5 s and the runner writes every 5 s, so a longer cache would only add delay.
-        return cached(request, ctx, 3, "universe", () => buildUniverse(db, Date.now(), true));
+        return cached(at, 3, "universe", () => buildUniverse(db, Date.now(), true));
       case "segments":
-        return cached(request, ctx, 4, "segments", () => segmentsView(db));
+        return cached(at, 4, "segments", () => segmentsView(db));
       case "shares":
-        return cached(request, ctx, 300, "shares", () => sharesView(db)); // changes once a day
+        return cached(at, 300, "shares", () => sharesView(db)); // changes once a day
       case "sources":
-        return cached(request, ctx, 60, "sources", async () => {
+        return cached(at, 60, "sources", async () => {
           const h = await engineHealth(env);
           const by = new Map(h.sources.map((s) => [s.source, s]));
           const [rows] = await db.read([stmt(`SELECT source, last_run_at FROM source_health`)]);
@@ -99,7 +120,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
           };
         });
       case "health":
-        return cached(request, ctx, 30, "health", async () => {
+        return cached(at, 30, "health", async () => {
           const h = await engineHealth(env);
           const [rows] = await db.read([stmt(`SELECT key, as_of FROM snapshots WHERE key = 'meta:runner:nse-eod'`)]);
           const r = new Map((rows ?? []).map((x) => [String(x.key), String(x.as_of)]));
@@ -115,7 +136,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
           };
         });
       case "ledger/head":
-        return cached(request, ctx, 15, "ledger/head", async () => {
+        return cached(at, 15, "ledger/head", async () => {
           const [head] = await db.read([ledgerHeadStmt()]);
           const row = head?.[0];
           const headSeq = Number(row?.seq ?? 0);
@@ -126,7 +147,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
         const asked = intParam(p.get("limit"), 100, 1, 500);
         if (cursor === null || asked === null || cursor % 100) return bad("cursor must be 0 or the nextCursor of the page before; limit 1..500");
         const limit = asked <= 100 ? 100 : 500; // fixed pages, so made-up numbers can't get past the cache
-        return cached(request, ctx, 30, `ledger?cursor=${cursor}&limit=${limit}`, async () => {
+        return cached(at, 30, `ledger?cursor=${cursor}&limit=${limit}`, async () => {
           const [rows, head] = await db.read([
             stmt(`SELECT * FROM live_ledger WHERE seq > ? ORDER BY seq LIMIT ?`, cursor, limit + 1),
             ledgerHeadStmt(),
@@ -139,6 +160,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
       case "signal": {
         const id = p.get("id") ?? "";
         if (!/^SIG-[A-Z0-9]{1,16}-\d{8}T\d{4}$/.test(id)) return bad("id must look like SIG-SYMBOL-YYYYMMDDTHHMM");
+        if (!(await at.allow())) return TOO_MANY();
         const [rows, evs] = await db.read([
           stmt(`SELECT * FROM live_signals WHERE id = ? AND published = 1 AND held = 0`, id),
           stmt(`SELECT type, at, detail FROM signal_events WHERE signal_id = ? AND type NOT IN ('held', 'released') ORDER BY id`, id),
@@ -159,22 +181,22 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
         const asked = intParam(p.get("limit"), 300, 1, 1000);
         if (asked === null) return bad("limit must be 1..1000");
         const limit = asked <= 300 ? 300 : 1000; // few sizes, so few cached copies
-        return cached(request, ctx, nseSessionOpen(Date.now()) ? 10 : 120, `candles?symbol=${inst.symbol}&tf=${tf}&limit=${limit}`, () =>
+        return cached(at, nseSessionOpen(Date.now()) ? 10 : 120, `candles?symbol=${inst.symbol}&tf=${tf}&limit=${limit}`, () =>
           candlesView(db, inst, tf, limit, async (symbol) => {
-            const r = await cached(request, ctx, 300, `hours?symbol=${symbol}`, () => storedHours(db, symbol));
+            const r = await cached(at, 1800, `hours?symbol=${symbol}`, () => storedHours(db, symbol));
             if (!r.ok) throw new Error("stored hourly bars unavailable");
             return (await r.json()) as Candle[];
           }),
         );
       }
       case "depth":
-        return cached(request, ctx, 5, `depth?symbol=${inst.symbol}`, async () => depthView(inst));
+        return cached(at, 5, `depth?symbol=${inst.symbol}`, async () => depthView(inst));
       case "derivatives":
-        return cached(request, ctx, 5, `derivatives?symbol=${inst.symbol}`, () => derivativesView(db, inst));
+        return cached(at, 5, `derivatives?symbol=${inst.symbol}`, () => derivativesView(db, inst));
       case "fundamentals":
-        return cached(request, ctx, 300, `fundamentals?symbol=${inst.symbol}`, () => fundamentalsView(db, inst));
+        return cached(at, 300, `fundamentals?symbol=${inst.symbol}`, () => fundamentalsView(db, inst));
       case "context":
-        return cached(request, ctx, 5, `context?symbol=${inst.symbol}`, () => contextView(db, inst));
+        return cached(at, 5, `context?symbol=${inst.symbol}`, () => contextView(db, inst));
     }
     return null;
   } catch (e) {

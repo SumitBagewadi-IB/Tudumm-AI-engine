@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, Copy, Menu, Puzzle, ShieldCheck, X } from "lucide-react";
+import { ArrowRight, Copy, Menu, Puzzle, X } from "lucide-react";
 import { LogoMark, Wordmark } from "../components/Logo";
 import { SignalCard } from "../components/SignalCard";
 import { MoodIcon, MoodTag } from "../components/Mood";
 import { DirectionPill } from "../components/signal";
-import { EquityCurve } from "../components/charts";
 import { SessionChip, Toaster, toast } from "../components/ui";
 import { usePageTitle, useReducedMotion } from "../components/hooks";
 import { DataProvider, useData } from "../components/DataProvider";
-import { EngineTag, FreshnessBadge, LegalLinks, LiveUnavailable, fmtAsOf } from "../components/badges";
+import { EngineTag, FreshnessBadge, LegalLinks, LiveUnavailable } from "../components/badges";
 import { instruments, sitOutInstruments, tradeInstruments, useDataset, LAYER_ORDER, LAYER_LABEL } from "../engine/universe";
 import type { Instrument } from "../engine/types";
 import { isTrade } from "../engine/types";
@@ -19,10 +18,9 @@ import { useCaps } from "../api/config";
 import { NightlyCard, useNightlyOpen } from "../components/nightly";
 import { PlanCards } from "../components/plans";
 import { track } from "../api/events";
-import { isIndian, marketApi, type CandlesRes, type LedgerEntryV2 } from "../api/market";
+import { marketApi, type CandlesRes } from "../api/market";
 import { useApi } from "../api/useApi";
-import type { CurvePoint } from "../engine/ledger";
-import { fmtPrice, fmtSignedPct, fmtPct, MINUS, arrow, upDown } from "../engine/format";
+import { fmtPrice, fmtSignedPct, MINUS, arrow, upDown } from "../engine/format";
 import { NSE_HOURS } from "../engine/sessions";
 import { PERSONAS, updateProfile, type Persona } from "../engine/profile";
 import { LAYER_QUESTION, layerTone } from "../engine/evidence";
@@ -34,7 +32,6 @@ import { LAYER_QUESTION, layerTone } from "../engine/evidence";
  */
 const BETA_DISCLAIMER = "Tudumm is in beta. It shows data and analysis, not investment advice. Trading involves risk of loss.";
 /** Fewer closed calls than this are too few to judge. */
-const JUDGE_MIN = 30;
 
 /** Open calls by confidence (up to 3); when nothing is open, real sit-outs that have a price. */
 function useShowcase(): { picks: Instrument[]; trades: boolean } {
@@ -46,42 +43,6 @@ function useShowcase(): { picks: Instrument[]; trades: boolean } {
     // ds: recompute when a live poll swaps the universe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ds]);
-}
-
-/** Stats over the live ledger's close entries on covered instruments (computed in the browser, never typed in). */
-function useLiveLedger() {
-  const q = useApi<LedgerEntryV2[]>("landing:ledger", () => marketApi.ledgerAll(), { refreshMs: 300_000, staleMs: 60_000 });
-  const stats = useMemo(() => {
-    const all = (q.data ?? []).filter(isIndian);
-    const closes = all.filter((e) => e.type === "close" && typeof e.r === "number" && Number.isFinite(e.r));
-    const rs = closes.map((e) => e.r as number);
-    const n = rs.length;
-    const wins = rs.filter((r) => r > 0).length;
-    const losses = rs.filter((r) => r < 0).length;
-    const total = rs.reduce((a, b) => a + b, 0);
-    let cum = 0;
-    let peak = 0;
-    const curve: CurvePoint[] = closes.map((e) => {
-      cum += e.r as number;
-      peak = Math.max(peak, cum);
-      return { t: Date.parse(e.at), cum, dd: cum - peak, id: e.signalId, r: e.r as number };
-    });
-    const closed = new Set(closes.map((e) => e.signalId));
-    const open = all.filter((e) => e.type === "issue" && !closed.has(e.signalId)).length;
-    return { entries: all.length, n, wins, losses, total, avg: n ? total / n : 0, winRate: n ? wins / n : 0, curve, open, startedAt: all.length ? all[0].at : null };
-  }, [q.data]);
-  return { ...stats, loaded: !!q.data, error: !!q.error && !q.data };
-}
-
-const signedR = (v: number, d = 2) => `${v > 0 ? "+" : v < 0 ? MINUS : ""}${Math.abs(v).toFixed(d)}R`;
-
-function trackRecordLine(l: ReturnType<typeof useLiveLedger>): string {
-  if (l.error) return "The live ledger couldn’t be loaded right now.";
-  if (!l.loaded) return "Loading the live ledger…";
-  const since = l.startedAt ? fmtAsOf(l.startedAt, { date: true }) : null;
-  if (!since) return "The live track record starts with the first call — none is on the ledger yet.";
-  if (l.n < JUDGE_MIN) return `Live track record started ${since} · ${l.n} closed ${l.n === 1 ? "call" : "calls"} — too few to judge yet.`;
-  return `Live track record since ${since} · ${l.n} closed calls.`;
 }
 
 export default function Landing() {
@@ -105,7 +66,6 @@ export default function Landing() {
           <FiveLayers />
           <Anatomy />
           <SitOuts />
-          <ProofSection />
           <MarketsCovered />
           <Personas />
           <ExtensionSection />
@@ -124,7 +84,6 @@ function LandingNav() {
   const [open, setOpen] = useState(false);
   const links = [
     ["#layers", "Product"],
-    ["#proof", "Proof"],
     ["#extension", "Extension"],
     ["#pricing", "Pricing"],
   ];
@@ -199,7 +158,6 @@ function AuthLink({ mobile = false, onNavigate }: { mobile?: boolean; onNavigate
 
 /* ---------------- hero ---------------- */
 function Hero() {
-  const ledger = useLiveLedger();
   const data = useData();
   const { picks, trades } = useShowcase();
   const [idx, setIdx] = useState(0);
@@ -211,7 +169,6 @@ function Hero() {
     return () => window.clearInterval(t);
   }, [paused, reduced, picks.length]);
   const inst = picks.length ? picks[idx % picks.length] : null;
-  const few = ledger.n < JUDGE_MIN;
   return (
     <section className="hero">
       <div className="hero__bg" aria-hidden="true" />
@@ -245,28 +202,7 @@ function Hero() {
               <Puzzle size={16} aria-hidden="true" /> Add to Chrome
             </a>
           </div>
-          <dl className="hero__proof mono">
-            <div>
-              <dt>Live closed calls</dt>
-              <dd>{ledger.loaded ? ledger.n : "—"}</dd>
-            </div>
-            <div>
-              <dt>Win rate</dt>
-              <dd>{ledger.n ? fmtPct(ledger.winRate * 100, 1) : "—"}</dd>
-            </div>
-            <div>
-              <dt>Avg R / call</dt>
-              <dd className={ledger.n ? "c-brand" : "t3"}>{ledger.n ? signedR(ledger.avg) : "—"}</dd>
-            </div>
-          </dl>
-          <p className="hero__fine">
-            {trackRecordLine(ledger)}
-            {ledger.loaded && few && ledger.n > 0 ? " Shown for transparency, not as evidence of an edge. " : " "}
-            <Link to="/app/proof" className="u-link">
-              Verify the ledger yourself
-            </Link>
-            . Probability, not promise.
-          </p>
+          <p className="hero__fine">Probability, not promise.</p>
         </div>
         <div className="hero__stage" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
           <div className="hero__spot" aria-hidden="true" />
@@ -610,63 +546,6 @@ function SitOuts() {
   );
 }
 
-/* ---------------- proof ---------------- */
-function ProofSection() {
-  const l = useLiveLedger();
-  const kpis: [string, string, string?][] = [
-    ["Closed calls", l.loaded ? String(l.n) : "—"],
-    ["Open calls", l.loaded ? String(l.open) : "—"],
-    ["Won / lost / flat", l.n ? `${l.wins} / ${l.losses} / ${l.n - l.wins - l.losses}` : "—"],
-    ["Avg R / call", l.n ? signedR(l.avg) : "—", l.n ? (l.avg >= 0 ? "c-long" : "c-short") : "t3"],
-    ["Total R", l.n ? signedR(l.total, 1) : "—", l.n ? (l.total >= 0 ? "c-long" : "c-short") : "t3"],
-    ["Records", l.loaded ? String(l.entries) : "—"],
-  ];
-  return (
-    <section className="lsec" id="proof">
-      <div className="lsec__in">
-        <header className="lsec__head lsec__head--split">
-          <div>
-            <p className="eyebrow">04 · Proof</p>
-            <h2 className="lsec__title serif">
-              Proof, <em>not promises.</em>
-            </h2>
-          </div>
-          <div>
-            <p className="lsec__lede">
-              Every call is locked into a public record when it’s published, and its result is added when it closes, wins and losses alike. If anyone
-              changed a number later, the check would fail at that row. You can run the check yourself.
-            </p>
-            <span className="chip chip--brand">Live ledger</span>
-          </div>
-        </header>
-        <div className="proof-band">
-          <dl className="kpis mono">
-            {kpis.map(([k, v, cls]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd className={cls}>{v}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="proof-band__chart">
-            <p className="eyebrow">Live cumulative R · closed calls</p>
-            {l.curve.length >= 2 ? <EquityCurve points={l.curve} height={260} /> : <p className="t2">{trackRecordLine(l)}</p>}
-          </div>
-          <div className="proof-band__foot">
-            <p className="t2">
-              {l.curve.length >= 2 ? `${trackRecordLine(l)} ` : ""}Stats are computed in your browser from the live ledger, not typed in. R = profit
-              or loss in multiples of the risk taken.
-            </p>
-            <Link to="/app/proof" className="btn btn--primary">
-              <ShieldCheck size={15} aria-hidden="true" /> Verify the chain yourself
-            </Link>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 /* ---------------- coverage ---------------- */
 function MarketsCovered() {
   useDataset();
@@ -676,7 +555,7 @@ function MarketsCovered() {
       <div className="lsec__in">
         <header className="lsec__head lsec__head--split">
           <div>
-            <p className="eyebrow">05 · Coverage</p>
+            <p className="eyebrow">04 · Coverage</p>
             <h2 className="lsec__title serif">
               NIFTY, Bank Nifty <em>and large NSE stocks.</em>
             </h2>
@@ -723,7 +602,7 @@ function Personas() {
     <section className="lsec" id="personas">
       <div className="lsec__in">
         <header className="lsec__head">
-          <p className="eyebrow">06 · Your style</p>
+          <p className="eyebrow">05 · Your style</p>
           <h2 className="lsec__title serif">
             Built for how <em>you</em> trade.
           </h2>
@@ -773,7 +652,7 @@ function ExtensionSection() {
       <div className="lsec__in">
         <header className="lsec__head lsec__head--split">
           <div>
-            <p className="eyebrow">07 · Chrome extension</p>
+            <p className="eyebrow">06 · Chrome extension</p>
             <h2 className="lsec__title serif">
               The reading, <em>on the chart you already use.</em>
             </h2>
@@ -940,7 +819,7 @@ function Pricing() {
     <section className="lsec" id="pricing" ref={ref}>
       <div className="lsec__in">
         <header className="lsec__head">
-          <p className="eyebrow">08 · Pricing</p>
+          <p className="eyebrow">07 · Pricing</p>
           <h2 className="lsec__title serif">
             The calls are free. <em>Pay to be told in time.</em>
           </h2>
@@ -983,7 +862,6 @@ function LandingFooter() {
             <p className="eyebrow">In the app</p>
             <Link to="/app">Momentum</Link>
             <Link to="/app/segments">Segments</Link>
-            <Link to="/app/proof">Proof & ledger</Link>
             <Link to="/app/profile">Profile</Link>
           </div>
           <div>
