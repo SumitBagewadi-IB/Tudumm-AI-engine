@@ -98,10 +98,14 @@ async function patiently<T>(f: () => Promise<T>): Promise<T | null> {
   return null;
 }
 
-async function attachStores(me: Me) {
-  const [w, t] = await Promise.all([patiently(() => watchlistApi.get()), patiently(() => trackedApi.get())]);
+function attachProfile(me: Me) {
   const prof: Profile = me.profile ? ({ ...DEFAULT_PROFILE, ...(me.profile as unknown as Partial<Profile>) } as Profile) : { ...DEFAULT_PROFILE };
   profileStore.attach(prof, async (_prev, next) => (await profileApi.put(toServerProfile(next))).profile as unknown as Profile, onPushError);
+}
+
+async function attachStores(me: Me) {
+  attachProfile(me);
+  const [w, t] = await Promise.all([patiently(() => watchlistApi.get()), patiently(() => trackedApi.get())]);
   watchlistStore.attach(w?.symbols ?? [], (prev, next) => pushDiff(prev, next, watchlistApi.add, watchlistApi.remove), onPushError);
   trackingStore.attach(t?.symbols ?? [], (prev, next) => pushDiff(prev, next, (s) => trackedApi.add(s, trackItems([s])[0]?.signalId ?? null), trackedApi.remove), onPushError);
 }
@@ -150,6 +154,8 @@ async function syncGuest(userId: string): Promise<boolean> {
 export async function refreshMe(): Promise<Me | null> {
   try {
     const me = await meApi.get(true);
+    // Before anything sees "signed in": otherwise first-run setup opens again on every reload until the lists load.
+    if (state.status !== "signed_in") attachProfile(me);
     set({ status: "signed_in", me });
     return me;
   } catch (err) {
@@ -201,18 +207,45 @@ export async function completeSignIn(isNew: boolean): Promise<Me | null> {
   return me;
 }
 
-export async function signOut(opts: { all?: boolean; silent?: boolean } = {}) {
+/* ---------------- sign out ---------------- */
+let askingOut: { all: boolean } | null = null;
+const outListeners = new Set<() => void>();
+export function askSignOut(next: { all: boolean } | null) {
+  askingOut = next;
+  outListeners.forEach((l) => l());
+}
+export function useSignOutAsk(): { all: boolean } | null {
+  return useSyncExternalStore(
+    (l) => {
+      outListeners.add(l);
+      return () => outListeners.delete(l);
+    },
+    () => askingOut,
+  );
+}
+/** Signs out, asking first when this person couldn't sign back in. */
+export function requestSignOut(all = false) {
+  if (state.me?.signInPaused) askSignOut({ all });
+  else void signOut({ all });
+}
+
+export async function signOut(opts: { all?: boolean } = {}) {
   track("logout");
   try {
     if (opts.all) await authApi.logoutAll();
     else await authApi.logout();
-  } catch {
-    /* the cookie may already be gone; sign out locally anyway */
+  } catch (e) {
+    // Only a session the server has already ended counts. Otherwise the cookie is still good, and saying
+    // "Signed out" on a shared computer would be untrue.
+    if (!(e instanceof ApiError && (e.status === 401 || e.status === 403))) {
+      toast("You're still signed in: Tudumm couldn't be reached. Check your connection and try again.");
+      return;
+    }
   }
   detachStores();
   clearCache("me:");
   set({ status: "signed_out", me: null });
-  if (!opts.silent) toast("Signed out");
+  toast(opts.all ? "Signed out on every device" : "Signed out");
 }
 
 /** Local-only sign-out after the account was deleted (the server cleared the cookie). */

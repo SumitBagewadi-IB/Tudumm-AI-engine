@@ -82,6 +82,8 @@ export interface PlanInfo {
   expiresAt: string | null;
   source: string;
   trial?: { available: boolean; active: boolean; days: number };
+  /** The plan or trial that ran out, while nothing has replaced it. */
+  ended?: { name: string; at: string; trial: boolean } | null;
   /** Paid plans this person asked to be told about. */
   interest?: string[];
 }
@@ -94,6 +96,8 @@ export interface Me {
   plan: PlanInfo;
   counts: { watchlist: number; tracked: number; alerts: number; unread: number };
   session?: { id?: string; kind?: string; expiresAt?: string };
+  /** Signing in again won't work until sign-in emails are on, so signing out locks this person out. */
+  signInPaused?: boolean;
 }
 
 export interface AuthStartResult {

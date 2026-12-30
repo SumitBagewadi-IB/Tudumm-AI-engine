@@ -67,7 +67,7 @@ export default function LinkDevice() {
       {cfg.status === "ready" && !cfg.caps.extensionLinking ? (
         <NAState title="Extension linking is switched off right now" reason="The Tudumm team has paused new extension links. The extension keeps working in guest mode." />
       ) : cfg.status === "unavailable" ? (
-        <NAState title="Linking isn't available right now" reason="The Tudumm API can't be reached. Try again in a minute." />
+        <NAState title="Linking isn't available right now" reason="Tudumm can't be reached. Try again in a minute." />
       ) : state === "done" ? (
         <section className="panel linkp__card linkp__card--ok" aria-live="polite">
           <CheckCircle2 size={28} aria-hidden="true" className="c-long" />
@@ -78,7 +78,7 @@ export default function LinkDevice() {
               Manage devices
             </Link>
             <Link to="/app" className="btn btn--primary">
-              Open the terminal
+              Open Tudumm
             </Link>
           </div>
         </section>

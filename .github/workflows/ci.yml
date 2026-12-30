@@ -40,7 +40,7 @@ jobs:
         run: npm run test:ext
       - name: Worker integration (wrangler dev, local D1)
         run: node --test worker/test/core.test.mjs worker/test/core.hooks.test.mjs
-      - name: Invest room arithmetic
+      - name: Web unit tests
         run: node --experimental-strip-types --test web/test/*.test.ts
       - name: Web typecheck + build
         run: npm run build

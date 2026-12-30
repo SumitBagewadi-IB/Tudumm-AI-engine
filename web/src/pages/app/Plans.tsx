@@ -3,9 +3,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Check, Minus } from "lucide-react";
 import { useCaps, usePlans } from "../../api/config";
 import { track } from "../../api/events";
-import { refreshMe, useSession } from "../../api/session";
+import { openSignIn, refreshMe, useSession } from "../../api/session";
 import { usePageTitle } from "../../components/hooks";
-import { daysLeft, paymentLanded, PlanCards } from "../../components/plans";
+import { daysLeft, paymentLanded, PlanCards, StaySignedIn } from "../../components/plans";
 import { fmtDate } from "../../engine/format";
 
 type Cell = boolean | string;
@@ -60,6 +60,7 @@ export default function Plans() {
       {billing && <PaymentStatus state={billing} onDone={() => setBilling(null)} />}
       <Current />
       <PlanCards from="plans" picked={picked} />
+      <StaySignedIn />
       {!caps.payments && <p className="t2 plansp__note">Payments aren't open yet, so nobody can be charged. Ask to be told and you'll get a notification when they open.</p>}
 
       <section className="panel" aria-label="Compare plans">
@@ -90,7 +91,8 @@ export default function Plans() {
       </section>
 
       <section className="faq" aria-label="Questions">
-        <Q q="What happens when the free trial ends?">You go back to Basic. No card is taken, so nothing can be charged. Your watchlist, alerts and tracked list stay in your account.</Q>
+        <Q q="What happens when the free trial ends?">You go back to Basic. No card is taken, so nothing can be charged. Your watchlist, alerts and tracked list stay in your account, but only your 5 oldest alerts keep working, and you're no longer told when a call changes.</Q>
+        <Q q="Can I take the free trial again?">No. It's once per email inbox.</Q>
         <Q q="What if I pay before my days run out?">On the same plan, the new 30 days are added to what's left. Moving from Intermediate to Pro, the unused value of the days you paid for is turned into extra Pro days.</Q>
         <Q q="My UPI app declined the payment. Why?">Each UPI app runs its own safety checks and can stop a payment another app allows. Nothing is charged when that happens. Try another UPI app or a card. If money left your account, <Link className="u-link" to="/app/support">tell support</Link>.</Q>
         <Q q="How good are the calls?">
@@ -114,6 +116,12 @@ function Q({ q, children }: { q: string; children: React.ReactNode }) {
 
 function Current() {
   const p = useSession().me?.plan;
+  if (p?.id === "free" && p.ended)
+    return (
+      <p className="plansp__cur" role="status">
+        <b>{p.ended.trial ? "Your free trial ended" : `Your ${p.ended.name} plan ended`} on {fmtDate(p.ended.at)}.</b> You're on Basic now. Nothing was deleted: your {p.limits.alerts} oldest alerts keep working, and the rest start again if you get a plan.
+      </p>
+    );
   if (!p || p.id === "free") return null;
   return (
     <p className="plansp__cur" role="status">
@@ -126,8 +134,9 @@ function Current() {
 /** Back from the payment page. The provider confirms to the server, usually within seconds. */
 function PaymentStatus({ state, onDone }: { state: Return; onDone: () => void }) {
   const [phase, setPhase] = useState<"wait" | "ok" | "slow">("wait");
+  const guest = useSession().status === "signed_out";
   useEffect(() => {
-    if (state !== "success") return;
+    if (state !== "success" || guest) return;
     let stop = false;
     void (async () => {
       for (const wait of [0, 2, 3, 5, 10, 20, 20]) {
@@ -141,7 +150,17 @@ function PaymentStatus({ state, onDone }: { state: Return; onDone: () => void })
     return () => {
       stop = true;
     };
-  }, [state]);
+  }, [state, guest]);
+  // Some payment apps come back in a different browser, where this person isn't signed in.
+  if (state === "success" && guest)
+    return (
+      <div className="plansp__cur" role="status">
+        You're back from the payment page, but not signed in on this browser. Your plan goes to the account you paid from: open Tudumm in the browser you started in to see it.{" "}
+        <button type="button" className="u-link" onClick={() => openSignIn("Sign in with the account you paid from.")}>
+          Sign in here
+        </button>
+      </div>
+    );
   return (
     <div className="plansp__cur" role="status">
       {state === "cancelled" ? "The payment was cancelled. Nothing was charged. If your payment app stopped it, try another UPI app or a card." : state === "failed" ? "The payment didn't go through and your plan hasn't changed. UPI apps run their own safety checks, so if one declines it, try another app or a card." : phase === "wait" ? "Checking your payment…" : phase === "ok" ? "Payment received. Your plan is active." : (

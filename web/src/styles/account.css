@@ -191,6 +191,7 @@
 
 /* tables */
 .acct__table-wrap {
+  position: relative; /* keeps the hidden labels inside the scroller */
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   max-width: 100%;
@@ -205,6 +206,15 @@
 }
 .acct__table tr:last-child td {
   border-bottom: 0;
+}
+@media (max-width: 560px) {
+  .acct__wide {
+    display: none;
+  }
+  .acct__table td {
+    padding-inline: 8px;
+    white-space: normal;
+  }
 }
 .acct__td-act {
   text-align: right;
