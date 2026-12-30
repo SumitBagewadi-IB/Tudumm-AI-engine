@@ -37,7 +37,7 @@ function publicDetail(d: Record<string, unknown> | null) {
 /** Serve from the Workers Cache API when possible (a no-op where the cache isn't available). */
 async function cached(request: Request, ctx: ExecutionContext, maxAge: number, name: string, build: () => Promise<unknown>): Promise<Response> {
   const cache = (globalThis as unknown as { caches?: { default?: Cache } }).caches?.default;
-  const key = new Request(new URL(`/api/v1/market/${name}`, request.url).toString(), { method: "GET" }) // never the raw address: a made-up parameter would skip the cache and read the database;
+  const key = new Request(new URL(`/api/v1/market/${name}`, request.url).toString(), { method: "GET" }); // never the raw address: a made-up parameter would skip the cache and read the database
   if (cache) {
     try {
       const hit = await cache.match(key);

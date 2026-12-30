@@ -93,7 +93,7 @@ function seed(d1) {
     d1.raw.prepare("INSERT INTO users (id, email, email_verified, status, created_at) VALUES (?, ?, ?, ?, ?)").run(id, email, ver, status, NOW);
   }
   // Whole-watchlist alerts and call updates come with a paid plan.
-  d1.raw.prepare("UPDATE users SET plan = 'pro' WHERE id IN ('u-alice', 'u-dina')").run();
+  d1.raw.prepare("UPDATE users SET plan = 'pro' WHERE id IN ('u-alice', 'u-bob', 'u-dina')").run();
   const alerts = [
     ["a1", "u-alice", "RELIANCE", "price_above", 100, 1],
     ["a2", "u-bob", "RELIANCE", "price_below", 50, 1],
@@ -144,6 +144,21 @@ test("onPricesUpdated: fires matching alerts once, skips suspended owners, honou
   assert.equal(notes(d1, "u-bob").length, 1);
 });
 
+test("after a plan ends only Basic's number of alerts keeps working, oldest first", async () => {
+  const d1 = makeD1();
+  const later = new Date(Date.now() + 86_400_000).toISOString();
+  d1.raw.prepare("INSERT INTO users (id, email, status, plan, plan_expires_at, created_at) VALUES ('u', 'u@example.com', 'active', 'pro', ?, ?)").run(later, NOW);
+  for (let i = 0; i < 8; i++) d1.raw.prepare("INSERT INTO alerts (id, user_id, symbol, kind, threshold, one_shot, active, created_at) VALUES (?, 'u', 'TCS', 'price_above', ?, 0, 1, ?)").run(`a${i}`, 100 + i, `2026-01-01T00:00:0${i}.000Z`);
+  const env = { DB: d1, APP_ENV: "test" };
+  const fired = () => d1.raw.prepare("SELECT id FROM alerts WHERE last_triggered_at IS NOT NULL ORDER BY id").all().map((r) => r.id).join();
+  d1.raw.prepare("UPDATE users SET plan_expires_at = '2026-01-02T00:00:00.000Z'").run();
+  await hooks.onPricesUpdated(env, { TCS: 200 });
+  assert.equal(fired(), "a0,a1,a2,a3,a4");
+  d1.raw.prepare("UPDATE users SET plan_expires_at = ?").run(later);
+  await hooks.onPricesUpdated(env, { TCS: 200 });
+  assert.equal(fired(), "a0,a1,a2,a3,a4,a5,a6,a7", "all of them on a running plan");
+});
+
 test("onPricesUpdated: tolerates empty/garbage input and never throws", async () => {
   const d1 = makeD1();
   const env = { DB: d1, APP_ENV: "test" };
@@ -168,6 +183,11 @@ test("onSignalEvent: notifies '*' alert owners with the symbol on their watchlis
   assert.equal(a[0].dedupe_key, "sig:SIG-RELIANCE-42:issued");
 
   await hooks.onSignalEvent(env, ev); // replay
+  d1.raw.prepare("UPDATE users SET plan = 'free' WHERE id = 'u-bob'").run();
+  await hooks.onSignalEvent(env, { ...ev, signalId: "SIG-RELIANCE-43" });
+  assert.equal(notes(d1, "u-alice").length, 2);
+  assert.equal(notes(d1, "u-bob").length, 1, "following a call is a paid feature: it stops with the plan");
+  d1.raw.prepare("DELETE FROM notifications WHERE dedupe_key LIKE '%-43:%'").run();
   assert.equal(notes(d1, "u-alice").length, 1, "replayed event is deduped");
   assert.equal(notes(d1, "u-bob").length, 1);
 });
@@ -366,6 +386,42 @@ test("free trial: 7 days of Pro, once, and its days carry into a purchase", asyn
   assert.equal((await off.run("POST", "/api/v1/billing/trial")).status, 409, "switched off by the admin");
 });
 
+test("one trial per mailbox: a new account or a +tag doesn't start another", async () => {
+  const s = planSetup();
+  assert.equal(billing.trialEmail("a.b+x@googlemail.com"), "ab@gmail.com");
+  assert.equal(billing.trialEmail("a.b+x@example.com"), "a.b@example.com");
+  await s.run("POST", "/api/v1/billing/trial");
+  s.d1.raw.prepare("DELETE FROM plan_trials").run(); // what deleting the account leaves
+  s.set("free", "default", null);
+  s.d1.raw.prepare("UPDATE users SET email = 'p+again@example.com'").run();
+  assert.equal((await billing.planOffer(s.env, s.user())).trial.available, false);
+  assert.equal((await s.run("POST", "/api/v1/billing/trial")).status, 409);
+  assert.equal(s.user().plan, "free");
+});
+
+test("a refund that overtakes its payment, or follows a switch of plan, still takes back what was bought", async () => {
+  const s = planSetup(DODO);
+  await dodoHook(s, "refund.succeeded", { payment_id: "pay_early" });
+  assert.equal((await dodoHook(s, "payment.succeeded", dodoPay("pro", 19900, { payment_id: "pay_early" }))).json.applied, false);
+  assert.equal(s.user().plan, "free");
+  await dodoHook(s, "payment.succeeded", dodoPay("pro", 19900, { payment_id: "p1" }));
+  await dodoHook(s, "payment.succeeded", dodoPay("elite", 199900, { payment_id: "p2" }));
+  const before = s.left();
+  assert.equal((await dodoHook(s, "refund.succeeded", { payment_id: "p1" })).json.reversed, true);
+  near(before - s.left(), (30 * 199) / 1999, "Pro days it had become");
+  assert.equal((await dodoHook(s, "dispute.lost", { payment_id: "p2" })).json.reversed, true);
+  near(s.left(), 0, "nothing left");
+});
+
+test("a payment that matches no price or account is kept for the owner to see", async () => {
+  const s = planSetup(DODO);
+  await dodoHook(s, "payment.succeeded", dodoPay("elite", 19900, { payment_id: "odd1" }));
+  await dodoHook(s, "payment.succeeded", dodoPay("pro", 19900, { payment_id: "odd2", metadata: {} }));
+  const rows = s.d1.raw.prepare("SELECT provider_ref, status, amount_minor FROM payments ORDER BY provider_ref").all().map((r) => ({ ...r }));
+  assert.deepEqual(rows, [{ provider_ref: "odd1", status: "needs_review", amount_minor: 19900 }, { provider_ref: "odd2", status: "needs_review", amount_minor: 19900 }]);
+  assert.equal(s.user().plan, "free");
+});
+
 test("switching from a trial to Elite doesn't turn free days into paid ones", async () => {
   const s = planSetup();
   await s.run("POST", "/api/v1/billing/trial");
@@ -494,14 +550,14 @@ test("Dodo webhook: pays once, refuses forgeries and short amounts, and a refund
   const s = planSetup(DODO);
   assert.equal((await dodoHook(s, "payment.succeeded", dodoPay("pro", 19900), { key: `whsec_${btoa("wrong")}` })).status, 401);
   assert.equal((await dodoHook(s, "payment.succeeded", dodoPay("pro", 19900), { at: Date.now() - 10 * 60_000 })).status, 401, "stale");
-  assert.equal((await dodoHook(s, "payment.succeeded", dodoPay("elite", 19900))).json.ignored, "amount_mismatch");
-  assert.equal((await dodoHook(s, "payment.succeeded", dodoPay("elite", 199900, { product_cart: [{ product_id: "pdt_pro" }] }))).json.ignored, "amount_mismatch");
+  assert.equal((await dodoHook(s, "payment.succeeded", dodoPay("elite", 19900, { payment_id: "pay_short" }))).json.ignored, "amount_mismatch");
+  assert.equal((await dodoHook(s, "payment.succeeded", dodoPay("elite", 199900, { payment_id: "pay_cart", product_cart: [{ product_id: "pdt_pro" }] }))).json.ignored, "amount_mismatch");
   assert.equal((await dodoHook(s, "payment.failed", dodoPay("pro", 19900))).json.ignored, "payment.failed");
   assert.equal(s.user().plan, "free");
   assert.equal((await dodoHook(s, "payment.succeeded", dodoPay("pro", 19900))).json.applied, true);
   assert.equal((await dodoHook(s, "payment.succeeded", dodoPay("pro", 19900))).json.applied, false);
   near(s.left(), 30, "paid");
-  assert.equal((await dodoHook(s, "refund.succeeded", { payment_id: "pay_d1", is_partial: true })).json.ignored, "refund.succeeded");
+  assert.equal((await dodoHook(s, "refund.succeeded", { payment_id: "pay_d1", is_partial: true })).json.ignored, "partial_refund");
   near(s.left(), 30, "partial refund changes nothing");
   assert.equal((await dodoHook(s, "refund.succeeded", { payment_id: "pay_d1", is_partial: false })).json.reversed, true);
   near(s.left(), 0, "refunded");

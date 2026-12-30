@@ -424,6 +424,16 @@ describe("auth (dev-code mode)", () => {
     assert.equal(right.json.error, "invalid_code");
   });
 
+  test("OTP: the code works only in the browser that asked for it", async () => {
+    const email = freshEmail("owner");
+    const mine = new Client(A, { ip: freshIp() });
+    const s = await mine.post("/api/v1/auth/start", { email });
+    const other = new Client(A, { ip: freshIp() });
+    assert.equal((await other.post("/api/v1/auth/verify", { email, code: s.json.devCode })).status, 400);
+    await other.post("/api/v1/auth/start", { email }); // asking for another doesn't cancel mine
+    assert.equal((await mine.post("/api/v1/auth/verify", { email, code: s.json.devCode })).status, 200);
+  });
+
   test("OTP: codes expire after 10 minutes", async () => {
     const email = freshEmail("late");
     const c = new Client(A, { ip: freshIp() });
@@ -1061,7 +1071,8 @@ describe("admin", () => {
     const email = freshEmail("dave");
     const dave = await login(A, email);
     await dave.put("/api/v1/watchlist", { symbols: ["TCS", "INFY"] });
-    await dave.post("/api/v1/consents", { kind: "privacy", version: "2026-11-10" });
+    await dave.post("/api/v1/consents", { kind: "privacy", version: (await dave.get("/api/v1/config")).json.legal.privacyVersion });
+    assert.equal((await dave.post("/api/v1/consents", { kind: "privacy", version: "2020-01-01" })).status, 409, "only the version on show can be accepted");
     await dave.post("/api/v1/alerts", { symbol: "TCS", kind: "price_below", threshold: 3000 });
     const ex = await dave.get("/api/v1/me/export");
     assert.equal(ex.status, 200);

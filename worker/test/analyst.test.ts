@@ -36,6 +36,19 @@ const pub = (db: InstanceType<typeof MemDb>, o: Partial<AnalystCall> = {}, now =
 const sig = async (db: InstanceType<typeof MemDb>) => (await db.read([stmt("SELECT * FROM live_signals")]))[0]![0]!;
 const code = (c: string, field?: string) => (e: unknown) => e instanceof CallError && e.code === c && (!field || e.field === field);
 
+test("published after hours, a call waits: a price nobody could trade never fills it", async () => {
+  const db = await setup(1005, at(9, 59)); // the 15:29 price, inside the entry range
+  assert.equal((await pub(db, {}, at(12))).status, "pending");
+  assert.equal((await pub(await setup(), {}, at(6))).status, "active", "the same price in the session fills it");
+});
+
+test("an open call can't be closed at an old price", async () => {
+  const db = await setup();
+  const { id } = await pub(db);
+  assert.deepEqual(await invalidateSignalRow(db, id, "A", "changed my mind", at(7)), { ok: false, error: "stale_price" });
+  assert.equal((await sig(db)).status, "active");
+});
+
 test("levels must be coherent for the direction and not already hit", () => {
   assert.throws(() => checkLevels(call({ stop: 1001 }), 2, 1005), code("invalid_input", "stop"));
   assert.throws(() => checkLevels(call({ target1: 1009 }), 2, 1005), code("invalid_input", "target1"));
@@ -93,11 +106,11 @@ test("the live row alone drives a call: price, day range and closing", async () 
   assert.equal((await sig(db)).outcome, "target", "a high between two pushes counts without a stored bar");
 });
 
-test("in the session a price the feed hasn't confirmed for a minute is marked old", async () => {
+test("in the session a price the feed hasn't confirmed for 20 seconds is marked old", async () => {
   const db = await setup();
   await db.write(liveRow(at(6, 1), { p: 1012, h: 1046, l: 970 }));
   const stale = async (sec: number) => (await buildUniverse(db, at(6, 1).getTime() + sec * 1000)).instruments.find((x) => x.symbol === "RELIANCE")!.stale;
-  assert.deepEqual([await stale(5), await stale(59), await stale(65)], [false, false, true]);
+  assert.deepEqual([await stale(5), await stale(19), await stale(25)], [false, false, true]);
 });
 
 test("quotes_now takes whichever price traded last", async () => {

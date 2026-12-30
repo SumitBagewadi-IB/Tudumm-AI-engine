@@ -77,9 +77,11 @@ test("a watched price is sent only while something keeps confirming it", () => {
   assert.equal(b.take(O + 3_000, 90_000).q.ABC?.p, 50);
 });
 
-test("the live row's own time limit is a minute or less", () => {
-  assert.ok(L.LIVE_MAX_SEC <= 60);
-  assert.match(readFileSync(new URL("../../web/src/components/DataProvider.tsx", import.meta.url), "utf8"), /SHOW_MAX_MS = 45_000/);
+test("feed, server and browser limits add up to a minute at most", () => {
+  const ms = (file: string, re: RegExp) => Number(re.exec(readFileSync(new URL(file, import.meta.url), "utf8"))![1]!.replaceAll("_", ""));
+  const feed = ms("./main.ts", /livePrices\(now, alive \? [\d_]+ : ([\d_]+)\)/);
+  const page = Math.max(ms("../../web/src/components/DataProvider.tsx", /SHOW_MAX_MS = ([\d_]+)/), ms("../../web/src/api/live.ts", /KEEP_PRICES_MS = ([\d_]+)/));
+  assert.ok(feed + L.LIVE_MAX_SEC * 1000 + page <= 60_000);
 });
 
 test("Sensex in the header: live in the session, the close after it, nothing old", async () => {

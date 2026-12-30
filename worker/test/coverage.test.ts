@@ -112,7 +112,7 @@ test("every setup waits for an analyst, who can publish on it", async () => {
     def: BY_SYMBOL.get("AXISBANK")!, analyst: { id: "a", name: "A", regNo: null }, now: evening, requireApproval: false,
     call: { symbol: "AXISBANK", direction: "LONG", entryLow: price * 0.99, entryHigh: price * 1.01, stop: price * 0.95, target1: price * 1.06, target2: price * 1.1, confidence: 60, expiryBars: 10, pendingBars: 5, layers: { price: layer, flow: layer, derivatives: layer, fundamentals: layer, context: layer }, thesis: "x".repeat(50), invalidation: "Closes below the stop", disclosure: "None held." },
   });
-  assert.equal(out.status, "active");
+  assert.equal(out.status, "pending", "published in the evening: it fills only at a price from the next session");
 });
 
 test("publishAll replays the raw rules for the backtest", async () => {
