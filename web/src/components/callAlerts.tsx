@@ -34,7 +34,9 @@ export function offerForLimit(e: unknown, from: string): boolean {
 export function sleeping(items: Alert[], plan: PlanInfo | undefined): Set<string> {
   if (plan?.id !== "free") return new Set();
   const live = items.filter((a) => a.active).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-  return new Set(live.filter((a, i) => i >= plan.limits.alerts || a.symbol === "*" || a.kind === "signal_update").map((a) => a.id));
+  // the same count as the server's (WITHIN_PLAN in worker/src/api/hooks.ts): alerts Basic can't use don't take a place
+  const usable = live.filter((a) => a.symbol !== "*" && a.kind !== "signal_update").slice(0, plan.limits.alerts);
+  return new Set(live.filter((a) => !usable.includes(a)).map((a) => a.id));
 }
 
 /** Track or stop tracking a call, and say what that does for this person. */
