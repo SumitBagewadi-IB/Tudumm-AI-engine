@@ -6,10 +6,10 @@ import "./analyst.css";
 import { LogoMark } from "../components/Logo";
 import { api, ApiError, onAuthLost } from "../admin/api";
 import { ago, dateTime, signed } from "../admin/format";
+import { nseSession } from "../engine/sessions";
 import { useApi, useInterval, useMutation, useNow } from "../admin/hooks";
 import { Async, ConfirmDialog, Empty, ErrorNote, Loading, PageHead, Pill, Section, Tabs, type Tone } from "../admin/ui";
 import { Composer } from "./Composer";
-import { CallNotes, Ideas, useRooms } from "./Rooms";
 import { prefill, Shortlist, type ShortRes } from "./Shortlist";
 import type { AnalystMe, Call, DeskItem, Draft } from "./form";
 
@@ -88,26 +88,23 @@ function Login({ onDone }: { onDone: () => void }) {
 }
 
 function Desk({ me, active, onSignOut }: { me: AnalystMe; active: boolean; onSignOut: () => void }) {
-  const [tab, setTab] = useState<"new" | "scan" | "calls" | "notes" | "ideas">("new");
+  const [tab, setTab] = useState<"new" | "scan" | "calls">("new");
   const [symbol, setSymbol] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [done, setDone] = useState<{ id: string; symbol: string; status: string; held: boolean } | null>(null);
   const desk = useApi<{ items: DeskItem[] }>("/api/analyst/desk");
   const mine = useApi<{ calls: Call[]; drafts: Draft[] }>("/api/analyst/calls");
   const scan = useApi<ShortRes>("/api/analyst/shortlist");
-  const rooms = useRooms();
   useInterval(() => {
     if (active && document.visibilityState === "visible") {
       desk.reload();
       if (tab === "calls") mine.reload();
-      if (tab === "notes") rooms.reload();
     }
   }, 60_000);
 
   const refresh = () => {
     desk.reload();
     mine.reload();
-    rooms.reload();
   };
   const pick = (s: string, d: Draft | null = null) => {
     setSymbol(s);
@@ -155,21 +152,19 @@ function Desk({ me, active, onSignOut }: { me: AnalystMe; active: boolean; onSig
             { key: "new", label: "New call" },
             { key: "scan", label: "Shortlist", count: scan.data?.available ? scan.data.rows.length : undefined },
             { key: "calls", label: "My calls and drafts", count: mine.data ? mine.data.calls.length + mine.data.drafts.length : undefined },
-            { key: "notes", label: "Trade room notes" },
-            { key: "ideas", label: "Invest ideas", count: rooms.data?.ideas.length },
           ]}
         />
         {done && (
           <div className="adm-banner adm-banner--ok" role="status">
             <b>{done.held ? `${done.symbol} sent for approval` : `${done.symbol} published`}</b>
             <span className="mono">{done.id}</span>
-            <span>{done.held ? "Users will see it once the owner releases it." : done.status === "active" ? "The price is in your entry zone, so the call is active." : "Waiting for the price to reach your entry zone."}</span>
+            <span>{done.held ? "Users will see it once the owner releases it." : done.status === "active" ? "The price is in your entry zone, so the call is active." : nseSession().state === "open" ? "Waiting for the price to reach your entry zone." : "The market is closed, so the call waits. It can only start at prices from the next session."}</span>
             <button type="button" className="btn btn--sm btn--ghost" onClick={() => setDone(null)}>
               Dismiss
             </button>
           </div>
         )}
-        {/* the two forms stay mounted, so switching tabs keeps what was typed */}
+        {/* the form stays mounted, so switching tabs keeps what was typed */}
         <div hidden={tab !== "new"}>
           <div className="an-grid">
             <Section title="Instruments" flush className="an-list">
@@ -199,9 +194,6 @@ function Desk({ me, active, onSignOut }: { me: AnalystMe; active: boolean; onSig
             )}
           </div>
         </div>
-        <div hidden={tab !== "ideas"}>
-          <Ideas q={rooms} me={me} items={desk.data?.items ?? []} />
-        </div>
         {tab === "scan" && (
           <Shortlist
             q={scan}
@@ -209,7 +201,6 @@ function Desk({ me, active, onSignOut }: { me: AnalystMe; active: boolean; onSig
             onUse={(r, hold) => pick(r.symbol, { id: "", symbol: r.symbol, updatedAt: "", form: prefill(r, hold, desk.data?.items.find((i) => i.symbol === r.symbol)) })}
           />
         )}
-        {tab === "notes" && <CallNotes q={rooms} />}
         {tab === "calls" && (
           <Async q={mine} label="Loading your calls">
             {(d) => <Mine calls={d.calls} drafts={d.drafts} onOpen={(x) => pick(x.symbol, x)} onChange={refresh} />}

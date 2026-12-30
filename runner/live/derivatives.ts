@@ -3,12 +3,15 @@ import { buildChainSnapshot } from "../../worker/src/market/snapshots.ts";
 import type { ChainSnapshot } from "../../worker/src/market/snapshots.ts";
 import type { FpOpenInterest, FpScrip, FpTick } from "./fivepaisa.ts";
 import { parseNetDate } from "./fivepaisa.ts";
+import type { LiveFuture } from "../../worker/src/market/live.ts";
 import type { ScripRow } from "./india.ts";
-import { istYmd } from "./india.ts";
+import { istYmd, unconfirmed } from "./india.ts";
 
 const UNDERLYINGS = ["NIFTY", "BANKNIFTY"] as const;
 const MAX_INDEX_DERIVATIVE_CONTRACTS = 500;
 const MAX_OPTION_STRIKES_PER_INDEX = 50;
+/** An option chain leaves here with prices confirmed this recently; the server and the browser take 40 s more. */
+export const CHAIN_MAX_MS = 20_000;
 
 export interface IndiaDerivativeContract {
   underlying: (typeof UNDERLYINGS)[number];
@@ -101,28 +104,31 @@ interface LiveContractQuote {
   bid: number | null;
   ask: number | null;
   volume: number | null;
+  /** Last trade. */
   asOf: string;
 }
+interface Heard extends LiveContractQuote { seenAt: number }
 
 function quoteFromTick(tick: FpTick, nowMs: number): LiveContractQuote | null {
   const price = Number(tick.LastRate);
   if (!Number.isFinite(price) || price <= 0) return null;
   const tickMs = parseNetDate(tick.TickDt);
-  if (tickMs === null || tickMs > nowMs || nowMs - tickMs > 30_000) return null;
+  // far strikes can go minutes between trades: today's last price is still the current one
+  if (tickMs === null || tickMs > nowMs + 5_000 || istYmd(tickMs) !== istYmd(nowMs)) return null;
   const positive = (v: unknown) => Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null;
   return {
     price,
     bid: positive(tick.BidRate),
     ask: positive(tick.OffRate),
     volume: Number.isFinite(Number(tick.TotalQty)) && Number(tick.TotalQty) >= 0 ? Number(tick.TotalQty) : null,
-    asOf: new Date(tickMs).toISOString(),
+    asOf: new Date(Math.min(tickMs, nowMs)).toISOString(),
   };
 }
 
 export class IndiaDerivativesBook {
   readonly contracts: IndiaDerivativeContract[];
   private byToken: Map<number, IndiaDerivativeContract>;
-  private quotes = new Map<number, LiveContractQuote>();
+  private quotes = new Map<number, Heard>();
   private openInterest = new Map<number, { value: number; receivedAt: number }>();
   private dirty = new Set<string>();
 
@@ -131,14 +137,16 @@ export class IndiaDerivativesBook {
     this.byToken = new Map(contracts.map((c) => [c.scrip.code, c]));
   }
 
-  apply(ticks: FpTick[], nowMs: number): void {
+  /** `seenMs`: the time these ticks prove their prices for, see FeedClock. */
+  apply(ticks: FpTick[], nowMs: number, seenMs = nowMs): void {
     for (const tick of ticks) {
       const token = Number(tick.Token);
       const contract = this.byToken.get(token);
       if (!contract) continue;
       const quote = quoteFromTick(tick, nowMs);
       if (!quote) continue;
-      this.quotes.set(token, quote);
+      const old = this.quotes.get(token);
+      this.quotes.set(token, { ...(old && old.asOf > quote.asOf ? old : quote), seenAt: seenMs });
       this.dirty.add(contract.underlying);
     }
   }
@@ -154,10 +162,19 @@ export class IndiaDerivativesBook {
     }
   }
 
-  private isFresh(q: LiveContractQuote | undefined, nowMs: number): q is LiveContractQuote {
-    if (!q) return false;
-    const ageMs = nowMs - Date.parse(q.asOf);
-    return Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= 30_000;
+  private isFresh(q: Heard | undefined, nowMs: number): q is Heard {
+    return !!q && nowMs - q.seenAt <= CHAIN_MAX_MS && istYmd(Date.parse(q.asOf)) === istYmd(nowMs);
+  }
+
+  /** The index futures for the live row, beside the stock futures. */
+  futures(nowMs: number, maxMs: number): Record<string, LiveFuture> {
+    const f: Record<string, LiveFuture> = {};
+    for (const c of this.contracts) {
+      const q = c.kind === "future" ? this.quotes.get(c.scrip.code) : undefined;
+      if (!q || nowMs - q.seenAt > maxMs || istYmd(Date.parse(q.asOf)) !== istYmd(nowMs)) continue;
+      f[c.underlying] = { p: q.price, c: null, a: Math.floor(Date.parse(q.asOf) / 1000), e: c.expiry, ...unconfirmed(nowMs - q.seenAt) };
+    }
+    return f;
   }
 
   takeSnapshots(spots: Map<string, QuoteRow>, nowMs: number): SnapshotRow[] {
@@ -167,7 +184,7 @@ export class IndiaDerivativesBook {
     for (const underlying of ready) {
       const spot = spots.get(underlying);
       const spotAgeMs = spot ? nowMs - Date.parse(spot.asOf) : NaN;
-      if (!spot || spot.source !== "5paisa" || !Number.isFinite(spotAgeMs) || spotAgeMs < 0 || spotAgeMs > 30_000) {
+      if (!spot || spot.source !== "5paisa" || !Number.isFinite(spotAgeMs) || spotAgeMs < 0 || spotAgeMs > CHAIN_MAX_MS) {
         this.dirty.add(underlying);
         continue;
       }
@@ -181,7 +198,7 @@ export class IndiaDerivativesBook {
       const liveQuotes = optionQuotes.flatMap(({ quote }) => this.isFresh(quote, nowMs) ? [quote] : []);
       const liveCount = liveQuotes.length;
       if (!liveCount) continue;
-      const oldestQuoteAgeSec = Math.max(...liveQuotes.map((q) => (nowMs - Date.parse(q.asOf)) / 1000));
+      const oldestQuoteAgeSec = Math.max(...liveQuotes.map((q) => Math.max(0, nowMs - q.seenAt) / 1000));
       const openInterestFor = (code: number) => {
         const oi = this.openInterest.get(code);
         return oi && nowMs - oi.receivedAt >= 0 && nowMs - oi.receivedAt <= 60_000 ? oi.value : null;
@@ -197,7 +214,7 @@ export class IndiaDerivativesBook {
       const futureQuote = future ? this.quotes.get(future.scrip.code) : undefined;
       const futureOi = future ? openInterestFor(future.scrip.code) : null;
       const liveFuture = this.isFresh(futureQuote, nowMs) && future
-        ? { expiry: future.expiry, ...futureQuote, openInterest: futureOi }
+        ? { expiry: future.expiry, price: futureQuote.price, bid: futureQuote.bid, ask: futureQuote.ask, volume: futureQuote.volume, asOf: futureQuote.asOf, openInterest: futureOi }
         : null;
       const dte = Math.max(0, Math.ceil((Date.parse(`${expiry}T00:00:00Z`) - Date.parse(`${istYmd(nowMs)}T00:00:00Z`)) / 86400_000));
       const chain = buildChainSnapshot({

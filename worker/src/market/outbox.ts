@@ -11,7 +11,7 @@ import { parseJson, stmt } from "./store";
 // and crons run it often.
 const RETRY_MS = 3_600_000;
 
-export async function dispatchOutbox(env: Env, db: MarketDb, limit = 8): Promise<{ delivered: number; failed: number }> {
+export async function dispatchOutbox(env: Env, db: MarketDb, limit = 4): Promise<{ delivered: number; failed: number }> {
   const [rows] = await db.read([stmt(`SELECT e.id, e.signal_id, e.symbol, e.market, e.type, e.direction, e.at, e.detail, s.held, s.published
      FROM signal_events e LEFT JOIN live_signals s ON s.id = e.signal_id WHERE e.notified_at IS NULL ORDER BY e.id LIMIT ?`, limit)]);
   if (!rows?.length) return { delivered: 0, failed: 0 };

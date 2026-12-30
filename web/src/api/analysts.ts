@@ -1,13 +1,13 @@
 // The Analysts page (worker/src/api/analysts.ts).
 import { useMemo } from "react";
-import { pushOntoRows } from "../engine/livePush";
+import { pushOntoRows, withoutPrices } from "../engine/livePush";
 import { pricesFlow, usePushed } from "./live";
-import { newer, type ListPrices } from "./opps";
+import { LIST_KEEP_MS, newer, NO_PRICES, type ListPrices } from "./opps";
 import type { Direction } from "../engine/types";
 import { api } from "./client";
 import type { PlanDef } from "./types";
 import { useSession } from "./session";
-import { useApi } from "./useApi";
+import { useAged, useApi } from "./useApi";
 
 export interface AiRow {
   symbol: string;
@@ -35,7 +35,6 @@ export interface Person {
   wins: number;
   losses: number;
   totalR: number | null;
-  ideas: number;
   lastCallAt: string | null;
   open: { symbol: string; direction: Direction; status: string }[];
 }
@@ -49,10 +48,12 @@ export function useAnalysts() {
   const s = useSession();
   const q = useApi<AnalystsRes>(s.status === "unknown" ? null : `me:analysts:${s.me?.user.id ?? "guest"}:${s.me?.plan.id ?? "free"}`, () => api<AnalystsRes>("/api/v1/analysts"), { refreshMs: 10_000, pushed: pricesFlow });
   const { p } = usePushed();
+  const old = useAged(q.at, LIST_KEEP_MS);
   const data = useMemo(() => {
     const d = q.data;
-    if (!d?.ai || !p || !newer(p.at, d.ai.prices)) return d;
+    if (!d?.ai) return d;
+    if (!p || !newer(p.at, d.ai.prices)) return old ? { ...d, ai: { ...d.ai, prices: NO_PRICES, tiers: d.ai.tiers.map((t) => ({ ...t, rows: withoutPrices(t.rows) })) } } : d;
     return { ...d, ai: { ...d.ai, prices: { state: "live" as const, asOf: p.at }, tiers: d.ai.tiers.map((t) => ({ ...t, rows: pushOntoRows(t.rows, p) })) } };
-  }, [q.data, p]);
+  }, [q.data, p, old]);
   return { ...q, data };
 }

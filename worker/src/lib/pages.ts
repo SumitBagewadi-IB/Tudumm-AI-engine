@@ -17,8 +17,6 @@ export const PAGES: Record<string, PageText> = {
   "/app/segments?segment=fno": { title: "Futures and options: positions, PCR and max pain · Tudumm", description: `Futures price, buyers or sellers adding, put-call ratio and max pain for 53 NSE instruments. ${NOTE}`, image: "segments" },
   "/app/segments?segment=commodity": { title: "MCX commodity prices: gold, silver, crude oil · Tudumm", description: `Live MCX futures prices with the 20-day trend. ${NOTE}`, image: "segments" },
   "/app/segments?segment=currency": { title: "NSE currency futures: USDINR, EURINR and more · Tudumm", description: `Live currency futures prices with the 20-day trend. ${NOTE}`, image: "segments" },
-  "/app/trade": { title: "Trade room: follow open calls to the end · Tudumm", description: `Follow a call and see its stop, targets and result as the price moves. ${NOTE}`, image: "trade" },
-  "/app/invest": { title: "Long-term ideas from named analysts · Tudumm", description: `Each idea stays on the page with its result, good or bad. ${NOTE}`, image: "invest" },
   "/app/proof": { title: "Every call and its result, wins and losses · Tudumm", description: "The full record of closed calls. Nothing can be edited or removed without it showing, and you can check that yourself.", image: "proof" },
   "/app/plans": { title: "Plans: Basic free, Intermediate ₹199, Pro ₹1,999 · Tudumm", description: "One payment for 30 days. It never renews by itself, so there's nothing to cancel.", image: "plans" },
   "/app/support": { title: "Support · Tudumm", description: "Ask a question or report a problem.", image: "home" },

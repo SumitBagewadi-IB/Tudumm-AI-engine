@@ -25,6 +25,7 @@ import { ChartPanel } from "../../components/ChartPanel";
 import { ShareButton } from "../../components/share";
 import { instrumentItem } from "../../components/shareItems";
 import { track } from "../../api/events";
+import { toggleTracking } from "../../components/callAlerts";
 import { instrumentTitle } from "../../../../worker/src/lib/pages";
 
 const PERSONA_TAB: Record<Persona, LayerId> = { scalper: "flow", swing: "price", options: "derivatives", investor: "fundamentals" };
@@ -129,7 +130,7 @@ function InstrumentView({ inst }: { inst: Inst }) {
           </button>
           <ShareButton className="btn btn--wa" item={() => instrumentItem(inst, t, status, "instrument")} />
           {trade && (
-            <button type="button" className={`btn ${tracked ? "btn--on" : ""}`} aria-pressed={tracked} onClick={() => toggleIn(trackingStore, inst.symbol)}>
+            <button type="button" className={`btn ${tracked ? "btn--on" : ""}`} aria-pressed={tracked} onClick={() => toggleTracking(inst.symbol)}>
               {tracked ? <BookmarkCheck size={15} aria-hidden="true" /> : <Bookmark size={15} aria-hidden="true" />}
               {tracked ? "Tracking risk" : "Track risk"}
             </button>

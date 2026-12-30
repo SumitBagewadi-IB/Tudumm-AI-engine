@@ -34,7 +34,7 @@ function saved(): Own[] {
     return [];
   }
 }
-const PROBLEM: Record<string, string> = { cancelled: "You left before finishing. Nothing was connected.", expired: "That sign-in took too long. Please try again.", failed: "The broker didn't finish the sign-in. Please try again." };
+const PROBLEM: Record<string, string> = { cancelled: "You left before finishing. Nothing was connected.", expired: "That sign-in took too long, or finished in a different browser. Start again and stay in this browser until you're back here.", failed: "The broker didn't finish the sign-in. Please try again." };
 const FILE_LIMIT = 2_000_000;
 
 export default function Portfolio() {
@@ -61,11 +61,12 @@ export default function Portfolio() {
     if (!ids) setHeld({});
   }, [ids, signedIn]);
 
+  const [notice, setNotice] = useState<string | null>(null);
   // back from the broker's own page
   useEffect(() => {
     const problem = params.get("problem");
     if (params.get("connected")) toast("Connected. Your holdings are below.");
-    else if (problem) toast(PROBLEM[problem] ?? PROBLEM.failed!);
+    else if (problem) setNotice(PROBLEM[problem] ?? PROBLEM.failed!);
     if (params.has("broker")) setParams({}, { replace: true });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -96,6 +97,14 @@ export default function Portfolio() {
   return (
     <div className="pf">
       <h1 className="sr-only">Portfolio</h1>
+      {notice && (
+        <p className="panel pf__wait" role="alert">
+          {notice}{" "}
+          <button type="button" className="u-link" onClick={() => setNotice(null)}>
+            Dismiss
+          </button>
+        </p>
+      )}
       {rows.length > 0 ? (
         <>
           <Money s={s} />
@@ -139,6 +148,14 @@ export default function Portfolio() {
           }}
         />
       )}
+      {brokers.error && !brokers.data ? (
+        <p className="panel pf__wait t2" role="status">
+          The list of brokers didn't load.{" "}
+          <button type="button" className="u-link" onClick={() => void brokers.reload()}>
+            Try again
+          </button>
+        </p>
+      ) : null}
       <Brokers list={brokers.data?.brokers ?? []} signedIn={signedIn} held={held} load={load} reload={brokers.reload} />
     </div>
   );
@@ -187,7 +204,7 @@ function Money({ s }: { s: ReturnType<typeof summary> }) {
           {s.biggest.symbol} alone is {Math.round(s.biggest.pct)}% of what you own.
         </p>
       )}
-      {s.unpriced > 0 && <p className="t3 pf__note">{s.unpriced === 1 ? "1 holding has" : `${s.unpriced} holdings have`} no current price and isn't counted.</p>}
+      {s.unpriced > 0 && <p className="t3 pf__note">{s.unpriced === 1 ? "1 holding has no current price and isn't" : `${s.unpriced} holdings have no current price and aren't`} counted.</p>}
     </section>
   );
 }
@@ -337,7 +354,7 @@ function Brokers({ list, signedIn, held, load, reload }: { list: BrokerRow[]; si
               <div>
                 <b>{b.name}</b>
                 <span className="t3">
-                  {!b.link ? (b.ready ? "Ready to connect" : "Opening soon") : ended ? `${b.link.account} · sign in again to refresh` : h && "error" in h ? h.error : h ? `${b.link.account} · ${h.items.length} holdings` : `${b.link.account} · loading`}
+                  {!b.link ? (b.ready ? "Ready to connect" : "Opening soon") : ended ? `${b.link.account} · sign in again to refresh` : h && "error" in h ? h.error : h ? `${b.link.account} · ${h.items.length} ${h.items.length === 1 ? "holding" : "holdings"}` : `${b.link.account} · loading`}
                 </span>
               </div>
               <div className="pf__bacts">

@@ -10,7 +10,6 @@ import Users from "./pages/Users";
 import UserDetail from "./pages/UserDetail";
 import Engine from "./pages/Engine";
 import Analysts from "./pages/Analysts";
-import Rooms from "./pages/Rooms";
 import ActivityFeed from "./pages/Activity";
 import Support from "./pages/Support";
 import Content from "./pages/Content";
@@ -57,7 +56,6 @@ export default function AdminApp() {
           <Route path="activity" element={<ActivityFeed />} />
           <Route path="engine" element={<Engine />} />
           <Route path="analysts" element={<Analysts />} />
-          <Route path="rooms" element={<Rooms />} />
           <Route path="broker" element={<BrokerRoute />} />
           <Route path="support" element={<Support />} />
           <Route path="support/:id" element={<Support />} />

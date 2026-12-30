@@ -36,7 +36,7 @@ export function HowItDecides() {
       <summary>What the icons mean</summary>
       <ol>
         <li>
-          <b>The face</b> is the reading: a bull when the data leans up, a bear when it leans down, and an owl when it's mixed or the price has no trend.
+          <b>The symbol</b> is the reading: a bull when the data leans up, a bear when it leans down, and two triangles with a level bar when it's mixed or the price has no trend.
         </li>
         <li>
           <b>The ring</b> has five parts, one for each check: trend, volume, F&O positions, value and the wider market. Green points up, red points down, grey has no clear side.

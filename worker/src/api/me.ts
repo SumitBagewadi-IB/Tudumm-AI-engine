@@ -4,15 +4,24 @@ import { json } from "../lib/edge";
 import { all, first, newId, nowIso } from "../lib/db";
 import { clearHostCookie, HttpError, notFound, readJsonObject, SESSION_COOKIE } from "../lib/http";
 import { CONSENT_KINDS, LEGAL, type ConsentKind } from "../lib/plans";
-import { enforce } from "../lib/ratelimit";
+import { enforce, hit } from "../lib/ratelimit";
 import { planInfo, publicUser } from "../lib/session";
 import * as v from "../lib/validate";
-import { planOffer } from "./billing";
+import { planOffer, trialHash } from "./billing";
+import { devCodesActive, googleConfigured } from "./config";
 import type { Ctx, RouteDef } from "./context";
 import { param, requireUser } from "./context";
-import { DEFAULT_PROFILE, getConsents, getProfile, upsertProfileStmt, validateProfilePatch } from "./userdata";
+import { DEFAULT_PROFILE, getConsents, getProfile, needsRealSignIn, upsertProfileStmt, validateProfilePatch } from "./userdata";
 
 const LIST_MAX = 200;
+/** Each changed entry costs several database writes, and the whole site shares a daily allowance. */
+const LIST_CHANGES_PER_DAY = 600;
+
+async function chargeChanges(c: Ctx, userId: string, have: string[], want: string[]): Promise<void> {
+  const [a, b] = [new Set(have), new Set(want)];
+  const n = have.filter((x) => !b.has(x)).length + want.filter((x) => !a.has(x)).length;
+  if (n && !(await hit(c.env, `list_rows:${userId}`, LIST_CHANGES_PER_DAY, 86_400, n)).ok) throw new HttpError(429, "rate_limited");
+}
 
 /* ---------------- me ---------------- */
 
@@ -39,7 +48,8 @@ async function counts(c: Ctx, userId: string) {
 
 async function getMe(c: Ctx): Promise<Response> {
   const user = requireUser(c);
-  const [profile, consents, cnt, offer] = await Promise.all([getProfile(c.env, user.id), getConsents(c.env, user.id), counts(c, user.id), planOffer(c.env, user)]);
+  const noSignIn = devCodesActive(c.env) && !googleConfigured(c.env); // only on-screen codes: some accounts can't sign in again
+  const [profile, consents, cnt, offer, signInPaused] = await Promise.all([getProfile(c.env, user.id), getConsents(c.env, user.id), counts(c, user.id), planOffer(c.env, user), noSignIn && needsRealSignIn(c.env, user)]);
   return json({
     user: publicUser(user),
     profile,
@@ -48,6 +58,7 @@ async function getMe(c: Ctx): Promise<Response> {
     plan: { ...planInfo(user), ...offer },
     counts: cnt,
     session: { id: c.session?.id, kind: c.session?.kind, expiresAt: c.session?.expiresAt },
+    signInPaused,
   });
 }
 
@@ -202,6 +213,7 @@ async function deleteMe(c: Ctx): Promise<Response> {
     db.prepare("DELETE FROM room_follows WHERE user_id = ?").bind(uid),
     db.prepare("DELETE FROM idea_saves WHERE user_id = ?").bind(uid),
     db.prepare("DELETE FROM holdings WHERE user_id = ?").bind(uid),
+    db.prepare("INSERT OR IGNORE INTO trials_used (email_hash, used_at) SELECT ?2, started_at FROM plan_trials WHERE user_id = ?1").bind(uid, await trialHash(c.env, user.email)),
     db.prepare("DELETE FROM plan_trials WHERE user_id = ?").bind(uid),
     db.prepare("DELETE FROM plan_interest WHERE user_id = ?").bind(uid),
     db.prepare("DELETE FROM notifications WHERE user_id = ?").bind(uid),
@@ -274,6 +286,7 @@ async function putWatchlist(c: Ctx): Promise<Response> {
   const user = requireUser(c);
   const body = await readJsonObject(c.req, 16 * 1024);
   const symbols = parseSymbols(body.symbols, "symbols");
+  await chargeChanges(c, user.id, (await watchlistView(c, user.id)).symbols, symbols);
   const list = orderedJson(symbols.map((s) => ({ s })), Date.now());
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM watchlist WHERE user_id = ?1 AND symbol NOT IN (SELECT json_extract(value, '$.s') FROM json_each(?2))").bind(user.id, list),
@@ -361,6 +374,8 @@ async function putTracked(c: Ctx): Promise<Response> {
   const user = requireUser(c);
   const body = await readJsonObject(c.req, 24 * 1024);
   const items = parseTrackItems(body.items ?? body.symbols, body.items !== undefined ? "items" : "symbols");
+  const had = await all<{ k: string }>(c.env, "SELECT signal_id AS k FROM tracked WHERE user_id = ?", user.id);
+  await chargeChanges(c, user.id, had.map((r) => r.k), items.map(trackKey));
   const list = trackJson(items, Date.now());
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM tracked WHERE user_id = ?1 AND signal_id NOT IN (SELECT json_extract(value, '$.k') FROM json_each(?2))").bind(user.id, list),
@@ -487,6 +502,9 @@ async function postConsent(c: Ctx): Promise<Response> {
   const body = await readJsonObject(c.req, 1024);
   const kind = v.oneOf(body.kind, "kind", CONSENT_KINDS);
   const version = v.str(body.version, "version", { min: 1, max: 32, pattern: /^[A-Za-z0-9._-]+$/ });
+  const current: Record<ConsentKind, string> = { terms: LEGAL.termsVersion, risk_disclosure: LEGAL.riskVersion, privacy: LEGAL.privacyVersion, marketing: LEGAL.privacyVersion };
+  if (kind !== "marketing" && version !== current[kind]) throw new HttpError(409, "old_version", { message: "This page is out of date. Reload it and try again." });
+  await enforce(c.env, `consent:${user.id}`, 30, 86_400);
   const stmts = await consentStmts(c, user.id, kind, version, true);
   if (kind === "marketing") stmts.push(c.env.DB.prepare("UPDATE users SET marketing_opt_in = 1 WHERE id = ?").bind(user.id));
   await c.env.DB.batch(stmts);

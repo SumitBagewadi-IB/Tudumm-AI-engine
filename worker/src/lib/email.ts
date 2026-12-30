@@ -29,6 +29,12 @@ export function simpleHtml(text: string): string {
     .join("")}</div>`;
 }
 
+/* ---------------- how our designed emails look ---------------- */
+const FONT = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif";
+export const button = (href: string, label: string) => `<a href="${href}" style="display:inline-block;background:#f5b841;color:#14100a;text-decoration:none;font-weight:600;font-size:15px;padding:12px 20px;border-radius:8px">${label}</a>`;
+export const shell = (inner: string, foot: string) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light"></head><body style="margin:0;background:#f4f3ef"><div style="${FONT};max-width:560px;margin:0 auto;padding:28px 16px;color:#1b1c1f"><p style="margin:0 0 18px;font-size:19px;font-weight:700">tudumm</p><div style="background:#ffffff;border:1px solid #e4e1d8;border-radius:12px;padding:24px 22px">${inner}</div><div style="padding:16px 6px;font-size:12.5px;line-height:1.55;color:#66655f">${foot}</div></div></body></html>`;
+
 function payload(env: Pick<Env, "EMAIL_FROM">, m: EmailMessage) {
   return { from: env.EMAIL_FROM, to: [m.to], subject: m.subject, text: m.text, html: m.html ?? simpleHtml(m.text), ...(m.headers ? { headers: m.headers } : {}) };
 }

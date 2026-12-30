@@ -2,7 +2,7 @@
 // MarketFeedV3 ticks into quotes + today's forming daily bar.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { INSTRUMENTS } from "../../worker/src/market/instruments.ts";
+import { INSTRUMENTS, nseSessionOpen } from "../../worker/src/market/instruments.ts";
 import type { CandleRow, QuoteRow, SnapshotRow } from "../../worker/src/market/types.ts";
 import type { VixHistorySnapshot } from "../../worker/src/market/snapshots.ts";
 import { roundTo } from "../../worker/src/engine/util.ts";
@@ -13,6 +13,9 @@ import { parseNetDate } from "./fivepaisa.ts";
 export const IN_DEFS = INSTRUMENTS.filter((i) => i.market === "IN");
 export const VIX = "INDIAVIX";
 const MAX_LIVE_QUOTE_AGE_MS = 120_000;
+const INDICES = new Set([...IN_DEFS.filter((i) => i.assetClass === "index").map((i) => i.symbol), VIX]);
+/** For the live row: how long ago the price was confirmed, once that is longer than the server assumes (LIVE_MAX_SEC). */
+export const unconfirmed = (ms: number): { k?: number } => (ms > 20_000 ? { k: Math.ceil(ms / 1000) } : {});
 
 /** Index names as they can appear in the scrip master (Name / FullName / SymbolRoot / ScripData). */
 const INDEX_NAMES: Record<string, string[]> = {
@@ -330,6 +333,8 @@ export class IndiaBook {
   private lastMarketTickMs = new Map<string, number>();
   lastTickMs = new Map<string, number>();
   dirty = new Set<string>();
+  /** Longest time between two values of each index in the session, for the log. */
+  indexGapMs = new Map<string, number>();
   vixHist: [string, number][] = [];
 
   setScrips(m: Map<string, FpScrip>): void {
@@ -337,14 +342,20 @@ export class IndiaBook {
     this.byToken = new Map([...m.entries()].map(([sym, s]) => [s.code, sym]));
   }
 
-  apply(t: FpTick, nowMs: number): void {
+  /** `seenMs`: the time this tick proves the price for, see FeedClock. */
+  apply(t: FpTick, nowMs: number, seenMs = nowMs): void {
     const sym = t.Token !== undefined ? this.byToken.get(t.Token) : undefined;
     if (!sym) return;
     const last = Number(t.LastRate);
     if (!Number.isFinite(last) || last <= 0) return;
     const tickMs = parseNetDate(t.TickDt);
-    if (tickMs === null || tickMs > nowMs || nowMs - tickMs > MAX_LIVE_QUOTE_AGE_MS) return;
-    if (tickMs < (this.lastMarketTickMs.get(sym) ?? 0)) return;
+    if (tickMs === null || tickMs > nowMs + 5_000 || nowMs - tickMs > MAX_LIVE_QUOTE_AGE_MS) return;
+    if (tickMs < (this.lastMarketTickMs.get(sym) ?? 0)) {
+      this.lastTickMs.set(sym, seenMs); // REST can trail the stream by a trade
+      return;
+    }
+    const before = this.lastMarketTickMs.get(sym);
+    if (INDICES.has(sym) && before && nseSessionOpen(before) && nseSessionOpen(tickMs) && istYmd(before) === istYmd(tickMs)) this.indexGapMs.set(sym, Math.max(this.indexGapMs.get(sym) ?? 0, tickMs - before));
     this.lastMarketTickMs.set(sym, tickMs);
     const previousClose = Number(t.PClose);
     const pc = Number.isFinite(previousClose) && previousClose > 0 ? previousClose : null;
@@ -370,14 +381,24 @@ export class IndiaBook {
       ask: pos(t.OffRate),
       bidSize: nonNegative(t.BidQty),
       askSize: nonNegative(t.OffQty),
-      asOf: new Date(tickMs).toISOString(),
+      asOf: new Date(Math.min(tickMs, nowMs)).toISOString(), // this Mac's clock may run a little behind
       source: "5paisa",
     };
     // unchanged prices wait for the once-a-minute heartbeat (daily write quota)
     if (this.quotes.get(sym)?.price !== last) this.dirty.add(sym);
     this.quotes.set(sym, q);
-    this.lastTickMs.set(sym, nowMs);
+    this.lastTickMs.set(sym, seenMs);
     if (sym === VIX) return;
+    if (nseSessionOpen(tickMs)) this.addToBar(sym, last, volume, tickMs); // no 09:00 or 15:30 bar from pre-open and closing prices
+    // today's forming daily bar (the engine only evaluates completed bars; the lifecycle uses its
+    // high/low so a stop or target touched intraday resolves even between pushes)
+    const o = pos(t.OpenRate);
+    const h = Math.max(pos(t.High) ?? last, last);
+    const l = Math.min(pos(t.Low) ?? last, last);
+    if (o) this.bars.set(sym, { symbol: sym, tf: "1D", t: dayT(istYmd(nowMs)), o, h: Math.max(h, o), l: Math.min(l, o), c: last, v: volume ?? 0 });
+  }
+
+  private addToBar(sym: string, last: number, volume: number | null, tickMs: number): void {
     const day = istYmd(tickMs);
     const bucket = Math.floor(tickMs / 900_000) * 900;
     const baseline = this.volumeBaseline.get(sym);
@@ -398,12 +419,15 @@ export class IndiaBook {
         this.dirtyIntraday.delete(oldest);
       }
     }
-    // today's forming daily bar (the engine only evaluates completed bars; the lifecycle uses its
-    // high/low so a stop or target touched intraday resolves even between pushes)
-    const o = pos(t.OpenRate);
-    const h = Math.max(pos(t.High) ?? last, last);
-    const l = Math.min(pos(t.Low) ?? last, last);
-    if (o) this.bars.set(sym, { symbol: sym, tf: "1D", t: dayT(istYmd(nowMs)), o, h: Math.max(h, o), l: Math.min(l, o), c: last, v: volume ?? 0 });
+  }
+
+  /** Complete bars from the broker's history replace our half-seen ones, which must not be sent again. */
+  replaceIntraday(bars: CandleRow[]): void {
+    for (const b of bars) {
+      const key = `${b.symbol}|${b.t}`;
+      if (this.intradayBars.has(key)) this.intradayBars.set(key, b);
+      this.dirtyIntraday.delete(key);
+    }
   }
 
   pendingIntradayCandles(): CandleRow[] {
@@ -413,19 +437,22 @@ export class IndiaBook {
     });
   }
 
-  /** Every tracked price for the live row, with today's bar and the two newest 15-minute bars. */
-  livePrices(nowMs: number): Record<string, LivePrice> {
+  /** Every tracked price for the live row, with today's bar and the two newest 15-minute bars.
+   *  `maxMs`: how long ago the feed may have last confirmed a price. */
+  livePrices(nowMs: number, maxMs: number): Record<string, LivePrice> {
     const out: Record<string, LivePrice> = {};
     const bucket = Math.floor(nowMs / 900_000) * 900;
     for (const [sym, q] of this.quotes) {
       const at = Date.parse(q.asOf);
-      if (q.source !== "5paisa" || !(nowMs - at <= MAX_LIVE_QUOTE_AGE_MS)) continue;
+      // an index has no quiet spells: only a newer value confirms it, never the same one again
+      const quietMs = Math.max(nowMs - (this.lastTickMs.get(sym) ?? 0), INDICES.has(sym) ? nowMs - at : 0);
+      if (q.source !== "5paisa" || !(nowMs - at <= MAX_LIVE_QUOTE_AGE_MS) || quietMs > maxMs) continue;
       const day = this.bars.get(sym);
       const b = [bucket - 900, bucket].flatMap((t) => {
         const x = this.intradayBars.get(`${sym}|${t}`);
         return x ? [[x.t, x.o, x.h, x.l, x.c, x.v] as [number, number, number, number, number, number]] : [];
       });
-      out[sym] = { p: q.price, c: q.changePct, a: Math.floor(at / 1000), pc: q.prevClose, ...(day ? { d: [day.o, day.h, day.l, day.v] as [number, number, number, number] } : {}), ...(b.length ? { b } : {}) };
+      out[sym] = { p: q.price, c: q.changePct, a: Math.floor(at / 1000), pc: q.prevClose, ...(day ? { d: [day.o, day.h, day.l, day.v] as [number, number, number, number] } : {}), ...(b.length ? { b } : {}), ...unconfirmed(quietMs) };
     }
     return out;
   }

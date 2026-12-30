@@ -4,7 +4,7 @@ import type { MarketDb } from "./store";
 import { parseJson, readSnapshotsStmt } from "./store";
 import type { ChainSnapshot } from "./snapshots";
 import { NSE_HOLIDAYS, nseSessionOpen } from "./instruments";
-import { isCurrent, LIVE_KEY, parseLive, istDay, lastCloseDay } from "./live";
+import { confirmed, isCurrent, LIVE_KEY, LIVE_MAX_SEC, parseLive, istDay, lastCloseDay, midSession } from "./live";
 
 export type SegmentKind = "commodity" | "currency";
 export interface SegmentItem {
@@ -17,7 +17,14 @@ export interface SegmentItem {
 }
 /** Price against its 20-day average, and whether that average is rising. */
 export interface SegmentTrend { dir: "up" | "down" | "flat"; avg20: number; monthPct: number }
-export interface SegmentSnapshot { kind: SegmentKind; items: SegmentItem[]; asOf: string }
+export interface SegmentSnapshot { kind: SegmentKind; items: SegmentItem[]; asOf: string;
+  /** The newest trade in the broker's answer: what the prices are proven for. */
+  seen?: string }
+
+/** In the market's hours, prices proven longer ago than this aren't shown. The feed asks every 10 s. The edge keeps
+ *  an answer 4 s and a page 26 s, so nothing on screen is over a minute old. */
+export const SEG_MAX_SEC = 30;
+export const segmentCurrent = (s: Pick<SegmentSnapshot, "asOf" | "seen">, nowMs: number) => nowMs - Date.parse(s.seen ?? s.asOf) <= SEG_MAX_SEC * 1000;
 
 /** NSE's last close, kept beside the live chain: the live feed only covers strikes near the price. */
 export type EodFno = Pick<ChainSnapshot, "expiry" | "pcr" | "maxPain" | "ivAtm" | "buildUp" | "futures" | "asOf">;
@@ -40,14 +47,16 @@ export async function segmentsView(db: MarketDb, nowMs = Date.now()) {
   const row = parseLive((rows ?? []).find((r) => r.key === LIVE_KEY)?.json);
   const newest = lastCloseDay(nowMs);
   // after the close the feed's closing row stands in until the evening files arrive
-  const closing = !session && row && istDay(Date.parse(row.at)) >= newest ? row : null;
+  const closing = !session && row && istDay(Date.parse(row.at)) >= newest && !midSession(Date.parse(row.at)) ? row : null;
   const live = session && isCurrent(row, nowMs) ? row : null;
   const by = new Map((rows ?? []).map((r) => [String(r.key), { json: parseJson<unknown>(r.json, null), source: String(r.source) }]));
   const prices = (kind: SegmentKind) => {
     const s = by.get(`seg:${kind}`)?.json as SegmentSnapshot | null | undefined;
-    const open = segmentSessionOpen(kind, nowMs);
-    // live = the market is open and the feed wrote within the last minute
-    return { open, live: open && !!s && nowMs - Date.parse(s.asOf) < 60_000, asOf: s?.asOf ?? null, items: s?.items ?? [] };
+    // MCX holidays aren't known: with no trade yet today these are the last close, and are shown as that
+    const traded = Math.max(0, ...(s?.items ?? []).map((x) => Date.parse(x.asOf) || 0));
+    const before = traded > 0 && istDay(traded) < istDay(nowMs);
+    const open = segmentSessionOpen(kind, nowMs) && !before;
+    return { open, live: open && !!s && segmentCurrent(s, nowMs), asOf: before ? new Date(traded).toISOString() : (s?.asOf ?? null), items: s?.items ?? [] };
   };
   return {
     fno: fo.flatMap((i) => {
@@ -58,8 +67,9 @@ export async function segmentsView(db: MarketDb, nowMs = Date.now()) {
       const last = e && e.expiry === c.expiry && e.asOf < c.asOf ? e : null;
       const pick = <T,>(live: T | null | undefined, old: T | null | undefined): T | null => live ?? old ?? null;
       const behind = !session && istDay(Date.parse(c.asOf)) < newest;
-      const cur = (live ?? (behind ? closing : null))?.f?.[i.symbol];
-      const oldChain = s?.source === "5paisa" && nowMs - Date.parse(c.asOf) > 60_000;
+      const x = (live ?? (behind ? closing : null))?.f?.[i.symbol];
+      const cur = live && !confirmed(live, x, nowMs) ? undefined : x;
+      const oldChain = s?.source === "5paisa" && nowMs - Date.parse(c.asOf) > LIVE_MAX_SEC * 1000;
       const fut = cur
         ? { price: cur.p, expiry: cur.e }
         : behind || (session && (oldChain || !c.futuresMarket))

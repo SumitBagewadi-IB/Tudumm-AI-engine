@@ -7,7 +7,7 @@ import type { MarketDb } from "./store";
 import { parseJson, readCandlesStmt, readSnapshotsStmt, stmt } from "./store";
 import type { ChainSnapshot, IndexFundSnapshot, VixHistorySnapshot } from "./snapshots";
 import { benchmarkTrend } from "./snapshots";
-import { isCurrent, readLive, withLiveBars } from "./live";
+import { confirmed, isCurrent, LIVE_MAX_SEC, readLive, withLiveBars } from "./live";
 
 async function snaps(db: MarketDb, keys: string[]) {
   const [rows] = await db.read([readSnapshotsStmt(keys)]);
@@ -31,21 +31,27 @@ export async function derivativesView(db: MarketDb, i: InstrumentDef) {
   return chainView(i, s.json as ChainSnapshot, Date.now());
 }
 
+/** While the market is open an older chain keeps its strikes and open interest, without prices, for this long. */
+const CHAIN_KEEP_SEC = 300;
+/** The India VIX answer is kept 5 s at the edge and 25 s on the page. */
+const VIX_MAX_MS = 30_000;
+
 export function chainView(i: InstrumentDef, c: ChainSnapshot, now: number) {
   const ageSec = Math.max(0, Math.round((now - Date.parse(c.asOf)) / 1000));
   const live = c.source === "5paisa";
   // old option prices are worse than none while the market is open
-  if (live && ageSec > 60 && nseSessionOpen(now)) return { available: false, kind: i.derivKind, symbol: i.symbol, reason: "Live option prices are updating. They return in a moment." };
+  const old = live && ageSec > LIVE_MAX_SEC && nseSessionOpen(now);
+  if (old && ageSec > CHAIN_KEEP_SEC) return { available: false, kind: i.derivKind, symbol: i.symbol, reason: "Live option prices are updating. They return in a moment." };
   return {
     available: true,
     kind: "option_chain",
     symbol: i.symbol,
     underlying: c.underlying,
-    spot: c.spot,
+    spot: old ? null : c.spot,
     expiry: c.expiry,
     dte: c.dte,
     tradeDate: c.tradeDate,
-    rows: c.rows,
+    rows: old ? c.rows.map((r) => ({ ...r, callLTP: null, putLTP: null })) : c.rows,
     atm: c.atm,
     step: c.step,
     pcr: c.pcr,
@@ -58,9 +64,9 @@ export function chainView(i: InstrumentDef, c: ChainSnapshot, now: number) {
     putWall: c.putWall,
     buildUp: c.buildUp,
     futures: c.futures,
-    futuresMarket: c.futuresMarket ?? null,
+    futuresMarket: old ? null : (c.futuresMarket ?? null),
     oiAvailable: c.oiAvailable ?? true,
-    quoteCoverage: c.quoteCoverage ?? null,
+    quoteCoverage: c.quoteCoverage ? { ...c.quoteCoverage, ...(old ? { live: 0 } : {}) } : null,
     lotSize: c.lotSize,
     lotNote: c.lotNote,
     notes: c.notes,
@@ -68,7 +74,7 @@ export function chainView(i: InstrumentDef, c: ChainSnapshot, now: number) {
     asOf: c.asOf,
     source: c.source,
     freshness: live ? "realtime" : "eod",
-    stale: false,
+    stale: old,
     ageSec,
     proxyNote: i.proxyNote,
   };
@@ -118,8 +124,11 @@ export async function contextView(db: MarketDb, i: InstrumentDef) {
     if (!q) return;
     const h = ss.get(histKey)?.json as VixHistorySnapshot | null;
     const now = Date.now();
-    const cur = live?.q[quoteKey];
-    if (!cur && nseSessionOpen(now) && now - Date.parse(String(q.as_of)) > 180_000) return; // an old level isn't today's mood
+    const x = live?.q[quoteKey];
+    const open = nseSessionOpen(now);
+    const cur = !open || (confirmed(live, x, now) && now - (x?.a ?? 0) * 1000 <= VIX_MAX_MS) ? x : undefined;
+    // an old level isn't today's mood
+    if (!cur && open && now - Date.parse(String(q.as_of)) > VIX_MAX_MS) return void items.push({ kind: "sentiment", label, value: "—", note: "Updating" });
     const px = cur ? cur.p : Number(q.price);
     const pctl = h && h.history.length >= 60 ? percentileRank(h.history.map((x) => x[1]), px) : null;
     const chg = cur ? cur.c : q.change_pct !== null ? Number(q.change_pct) : null;
@@ -152,7 +161,10 @@ export async function candlesView(db: MarketDb, i: InstrumentDef, tf: string, li
       db.read([readCandlesStmt([i.symbol], "15m", limit), stmt(`SELECT source, as_of FROM quotes_now WHERE symbol = ?`, i.symbol)]),
       readLive(db),
     ]);
-    const bars = withLiveBars((rows ?? []).map(rowBar), live?.q[i.symbol], live?.at, "15m").slice(-limit);
+    const now = Date.now();
+    // a price the feed no longer confirms adds nothing to the stored bars
+    const cur = !nseSessionOpen(now) || confirmed(live, live?.q[i.symbol], now) ? live : null;
+    const bars = withLiveBars((rows ?? []).map(rowBar), cur?.q[i.symbol], cur?.at, "15m").slice(-limit);
     const liveQuote = quote?.[0]?.source === "5paisa";
     return {
       symbol: i.symbol,
@@ -175,7 +187,7 @@ export async function candlesView(db: MarketDb, i: InstrumentDef, tf: string, li
   let bars = (rows ?? []).map(rowBar);
   // today's bar from the live row, unless the stored one is from a later day
   const lq = live?.q[i.symbol];
-  if (lq && (!bars.length || lq.a >= (bars[bars.length - 1]?.t ?? 0)) && nseSessionOpen(Date.now())) bars = withLiveBars(bars, lq, live?.at, "1D").slice(weekly ? 0 : -limit);
+  if (lq && confirmed(live, lq, Date.now()) && (!bars.length || lq.a >= (bars[bars.length - 1]?.t ?? 0)) && nseSessionOpen(Date.now())) bars = withLiveBars(bars, lq, live?.at, "1D").slice(weekly ? 0 : -limit);
   let note: string | null = null;
   let served = "1D";
   if (weekly) {

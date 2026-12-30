@@ -4,10 +4,10 @@ import { Bell, Download, LogIn, LogOut, Puzzle, ShieldCheck, Trash2, X } from "l
 import { useDocumentTitle } from "../../components/hooks";
 import { EmptyState, Switch, toast } from "../../components/ui";
 import { fmtAsOf } from "../../components/badges";
-import { useSession, openSignIn, signOut, signedOutLocally, patchMe, refreshMe } from "../../api/session";
+import { useSession, openSignIn, requestSignOut, signedOutLocally, patchMe, refreshMe } from "../../api/session";
 import { alertsApi, consentApi, meApi } from "../../api/endpoints";
-import { offerForLimit } from "../../components/callAlerts";
-import { PlanButton } from "../../components/plans";
+import { offerForLimit, sleeping, useCallAlert } from "../../components/callAlerts";
+import { PlanButton, StaySignedIn } from "../../components/plans";
 import { useApi } from "../../api/useApi";
 import { ApiError, errorText } from "../../api/client";
 import { useCaps } from "../../api/config";
@@ -66,8 +66,8 @@ function deviceLabel(ua: string | null, kind: SessionRow["kind"]): string {
 const KIND_LABEL: Record<Alert["kind"], string> = {
   price_above: "Price above",
   price_below: "Price below",
-  new_signal: "New signal",
-  signal_update: "Signal update",
+  new_signal: "New call",
+  signal_update: "Call update",
 };
 
 const CONSENT_LABEL: Record<string, { label: string; to: string | null }> = {
@@ -157,7 +157,7 @@ export default function Account() {
             </Link>
           }
         >
-          If you think that's a mistake, open a support ticket and a person will look at it. You can keep browsing signals as a guest.
+          If you think that's a mistake, open a support ticket and a person will look at it. You can keep looking at calls as a guest.
         </EmptyState>
       </div>
     );
@@ -194,9 +194,9 @@ function SignedOut() {
         <Section title="Sign in" icon={<LogIn size={13} aria-hidden="true" />}>
           <p className="acct__lede serif">Keep your watchlist, alerts and tickets on every device.</p>
           <ul className="acct__bullets">
-            <li>Sign in with a one-time code sent to your email. No password.</li>
+            <li>Sign in with a one-time code. No password.</li>
             <li>Your guest watchlist, tracked list and profile are merged into the account the first time.</li>
-            <li>Price and signal alerts, notifications and your support history need an account.</li>
+            <li>Price and call alerts, notifications and your support history need an account.</li>
           </ul>
           <button type="button" className="btn btn--primary" onClick={() => openSignIn("Sign in to manage your account")}>
             <LogIn size={15} aria-hidden="true" /> Sign in
@@ -245,9 +245,9 @@ function SignedIn({ me }: { me: Me }) {
       <div className="acct__grid">
         <PlanSection me={me} />
         <ProfileSection me={me} />
-        <AlertsSection />
+        <AlertsSection me={me} />
         <NotificationsSection me={me} />
-        <SessionsSection />
+        <SessionsSection me={me} />
         <ConsentsSection me={me} />
         <PrivacySection />
         <DangerSection />
@@ -270,12 +270,16 @@ function PlanSection({ me }: { me: Me }) {
     >
       <div className="acct__plan">
         <p className="acct__plan-name serif">{p.name}</p>
-        <span className={`chip ${p.id === "free" ? "" : "chip--brand"}`}>{p.id}</span>
       </div>
       <p className="acct__meta mono">
         {p.trial?.active ? "Free trial" : (PLAN_SOURCE[p.source] ?? p.source)}
         {p.expiresAt ? ` · until ${fmtDay(p.expiresAt)}` : p.id === "free" ? "" : " · no end date"} · up to {p.limits.alerts} alerts
       </p>
+      {p.ended && (
+        <p className="acct__note acct__note--warn">
+          {p.ended.trial ? "Your free trial" : `Your ${p.ended.name} plan`} ended on {fmtDay(p.ended.at)}. Your {p.limits.alerts} oldest alerts keep working.
+        </p>
+      )}
       {p.features.length > 0 && (
         <ul className="acct__feats">
           {p.features.map((f) => (
@@ -285,6 +289,7 @@ function PlanSection({ me }: { me: Me }) {
       )}
       {p.id !== "elite" && <PlanButton plan={p.id === "free" || p.expiresAt ? "pro" : "elite"} from="account" className="btn--primary" />}
       {p.id === "elite" && p.expiresAt && <PlanButton plan="elite" from="account" />}
+      <StaySignedIn />
     </Section>
   );
 }
@@ -372,11 +377,13 @@ function ProfileSection({ me }: { me: Me }) {
 }
 
 /* ---------------- alerts ---------------- */
-function AlertsSection() {
+function AlertsSection({ me }: { me: Me }) {
   const a = useApi("me:alerts", () => alertsApi.list(), { staleMs: 2_000 });
   const [busy, setBusy] = useState<string | null>(null);
   const items = a.data?.items ?? [];
-  const shown = items.filter((x) => !(x.symbol === "*" && x.kind === "new_signal"));
+  const asleep = sleeping(items, me.plan);
+  // The whole-watchlist alert has its own switch below, unless it has stopped working and only takes up a slot.
+  const shown = items.filter((x) => !(x.symbol === "*" && x.kind === "new_signal") || me.plan.id === "free");
 
   const toggle = async (al: Alert) => {
     setBusy(al.id);
@@ -384,10 +391,10 @@ function AlertsSection() {
     try {
       const r = await alertsApi.patch(al.id, { active: !al.active });
       a.mutate((prev) => (prev ? { ...prev, items: prev.items.map((x) => (x.id === al.id ? r.alert : x)) } : prev!));
-      toast(r.alert.active ? `${al.symbol} alert on` : `${al.symbol} alert paused`);
+      toast(`${al.symbol === "*" ? "Watchlist" : al.symbol} alert ${r.alert.active ? "on" : "paused"}`);
     } catch (x) {
       a.mutate((prev) => (prev ? { ...prev, items: prev.items.map((y) => (y.id === al.id ? al : y)) } : prev!));
-      toast(errorText(x));
+      if (!offerForLimit(x, "account")) toast(errorText(x));
     } finally {
       setBusy(null);
     }
@@ -423,19 +430,29 @@ function AlertsSection() {
         <p className="acct__hint">Loading your alerts…</p>
       ) : shown.length === 0 ? (
         <p className="acct__hint">
-          No price or signal alerts yet. Open any instrument and use <b>Set price alert</b> or <b>Tell me about new calls</b>.{" "}
+          No price or call alerts yet. Open any instrument and use <b>Set price alert</b> or <b>Tell me about new calls</b>.{" "}
           <Link to="/app/markets" className="u-link">
             Browse instruments
           </Link>
         </p>
       ) : (
+        <>
+        {asleep.size > 0 && (
+          <p className="acct__note acct__note--warn">
+            {asleep.size === 1 ? "One alert below isn't" : `${asleep.size} alerts below aren't`} working. Basic covers your {me.plan.limits.alerts} oldest alerts, and whole-watchlist and call-update alerts need Intermediate. Delete ones you don't need, or{" "}
+            <Link to="/app/plans" className="u-link">
+              see plans
+            </Link>
+            .
+          </p>
+        )}
         <div className="acct__table-wrap">
           <table className="dtable acct__table">
             <thead>
               <tr>
                 <th scope="col">Symbol</th>
                 <th scope="col">Alert</th>
-                <th scope="col">Last fired</th>
+                <th scope="col" className="acct__wide">Last fired</th>
                 <th scope="col">Active</th>
                 <th scope="col">
                   <span className="visually-hidden">Delete</span>
@@ -444,7 +461,7 @@ function AlertsSection() {
             </thead>
             <tbody>
               {shown.map((al) => (
-                <tr key={al.id} className={al.active ? "" : "is-off"}>
+                <tr key={al.id} className={al.active && !asleep.has(al.id) ? "" : "is-off"}>
                   <td className="mono">
                     {al.symbol === "*" ? (
                       "Watchlist"
@@ -458,18 +475,19 @@ function AlertsSection() {
                     {KIND_LABEL[al.kind] ?? al.kind}
                     {al.threshold !== null && <span className="mono"> {fmtThreshold(al.threshold)}</span>}
                     {al.kind.startsWith("price") && <span className="t3"> · {al.oneShot ? "once" : "repeats daily"}</span>}
+                    {asleep.has(al.id) && <span className="t3"> · not working on Basic</span>}
                   </td>
-                  <td className="mono t3">{al.lastTriggeredAt ? fmtWhen(al.lastTriggeredAt) : "never"}</td>
+                  <td className="mono t3 acct__wide">{al.lastTriggeredAt ? fmtWhen(al.lastTriggeredAt) : "never"}</td>
                   <td>
                     <Switch checked={al.active} onChange={() => busy !== al.id && void toggle(al)}>
-                      <span className="visually-hidden">{al.active ? "Pause" : "Resume"} {al.symbol} alert</span>
+                      <span className="visually-hidden">{al.active ? "Pause" : "Resume"} {al.symbol === "*" ? "watchlist" : al.symbol} alert</span>
                     </Switch>
                   </td>
                   <td className="acct__td-act">
                     <button
                       type="button"
                       className="btn btn--ghost btn--icon btn--sm"
-                      aria-label={`Delete ${al.symbol} ${KIND_LABEL[al.kind] ?? al.kind} alert`}
+                      aria-label={`Delete ${al.symbol === "*" ? "watchlist" : al.symbol} ${KIND_LABEL[al.kind] ?? al.kind} alert`}
                       disabled={busy === al.id}
                       onClick={() => void remove(al)}
                     >
@@ -481,6 +499,7 @@ function AlertsSection() {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </Section>
   );
@@ -489,12 +508,11 @@ function AlertsSection() {
 /* ---------------- notifications ---------------- */
 function NotificationsSection({ me }: { me: Me }) {
   const caps = useCaps();
-  const a = useApi("me:alerts", () => alertsApi.list(), { staleMs: 2_000 });
-  const watchAlert = a.data?.items.find((x) => x.symbol === "*" && x.kind === "new_signal") ?? null;
-  const [busy, setBusy] = useState<"mkt" | "watch" | null>(null);
+  const watch = useCallAlert("*", "account");
+  const [busy, setBusy] = useState(false);
 
   const setMarketing = async (v: boolean) => {
-    setBusy("mkt");
+    setBusy(true);
     try {
       const r = await meApi.patch({ marketingOptIn: v });
       patchMe({ user: r.user });
@@ -503,41 +521,22 @@ function NotificationsSection({ me }: { me: Me }) {
     } catch (x) {
       toast(errorText(x));
     } finally {
-      setBusy(null);
-    }
-  };
-
-  const setWatch = async (v: boolean) => {
-    setBusy("watch");
-    try {
-      if (v) {
-        const r = await alertsApi.create({ symbol: "*", kind: "new_signal" });
-        a.mutate((prev) => (prev ? { ...prev, items: [r.alert, ...prev.items] } : { items: [r.alert], limit: me.plan.limits.alerts }));
-        toast("You'll be notified about new signals on your watchlist");
-      } else if (watchAlert) {
-        await alertsApi.remove(watchAlert.id);
-        a.mutate((prev) => (prev ? { ...prev, items: prev.items.filter((x) => x.id !== watchAlert.id) } : prev!));
-        toast("Watchlist signal notifications off");
-      }
-    } catch (x) {
-      if (!offerForLimit(x, "account")) toast(errorText(x));
-    } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
   return (
     <Section title="Notifications">
       <div className="acct__row acct__row--switch">
-        <Switch checked={!!watchAlert && watchAlert.active} onChange={(v) => busy === null && a.data && void setWatch(v)}>
+        <Switch checked={watch.on} onChange={() => void watch.toggle()}>
           New calls on my watchlist
         </Switch>
         <p className="acct__hint">
-          {a.error && !a.data ? errorText(a.error) : "Fires when Tudumm issues a call on any symbol you've starred. Held or sitting-out calls never notify."}
+          Tells you when there's a new call on anything you've starred.{me.plan.id === "free" && " Part of Intermediate; on Basic, use the bell next to each instrument."}
         </p>
       </div>
       <div className="acct__row acct__row--switch">
-        <Switch checked={me.user.marketingOptIn} onChange={(v) => busy === null && void setMarketing(v)}>
+        <Switch checked={me.user.marketingOptIn} onChange={(v) => !busy && void setMarketing(v)}>
           Email me about product news
         </Switch>
         <p className="acct__hint">Occasional updates about new features. Never shared or sold.</p>
@@ -546,15 +545,15 @@ function NotificationsSection({ me }: { me: Me }) {
         {caps.emailDelivery
           ? me.user.emailVerified
             ? "Alerts appear in the bell and are also emailed to you."
-            : "Alerts appear in the bell. Email copies start once your email is verified by a real sign-in code."
-          : "Delivery is in-app only for now: email isn't switched on yet, so alerts show up in the bell and nowhere else."}
+            : "Alerts appear in the bell. Email copies start once you sign in with a code sent to your email."
+          : "Alerts show up in the bell at the top of Tudumm and nowhere else for now: emails aren't on yet."}
       </p>
     </Section>
   );
 }
 
 /* ---------------- sessions + extension devices ---------------- */
-function SessionsSection() {
+function SessionsSection({ me }: { me: Me }) {
   const caps = useCaps();
   const s = useApi("me:sessions", () => meApi.sessions(), { staleMs: 2_000 });
   const [busy, setBusy] = useState<string | null>(null);
@@ -575,13 +574,6 @@ function SessionsSection() {
     }
   };
 
-  const signOutAll = async () => {
-    setBusy("all");
-    await signOut({ all: true, silent: true });
-    toast("Signed out on every device");
-    setBusy(null);
-  };
-
   const row = (r: SessionRow) => (
     <li key={r.id} className="acct__dev">
       <div className="acct__dev-main">
@@ -594,12 +586,12 @@ function SessionsSection() {
         </p>
       </div>
       {r.current ? (
-        <button type="button" className="btn btn--sm" onClick={() => void signOut()}>
+        <button type="button" className="btn btn--sm" onClick={() => requestSignOut()}>
           <LogOut size={13} aria-hidden="true" /> Sign out
         </button>
       ) : (
         <button type="button" className="btn btn--sm btn--danger" disabled={busy === r.id} onClick={() => void revoke(r)}>
-          {busy === r.id ? "…" : r.kind === "extension" ? "Unlink" : "Revoke"}
+          {busy === r.id ? "…" : r.kind === "extension" ? "Unlink" : "Sign out"}
         </button>
       )}
     </li>
@@ -611,7 +603,7 @@ function SessionsSection() {
       className="acct__sec--wide"
       aside={
         web.length > 1 || ext.length > 0 ? (
-          <button type="button" className="btn btn--ghost btn--sm" disabled={busy === "all"} onClick={() => void signOutAll()}>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => requestSignOut(true)}>
             Sign out everywhere
           </button>
         ) : undefined
@@ -627,6 +619,8 @@ function SessionsSection() {
       ) : s.loading && !s.data ? (
         <p className="acct__hint">Loading sessions…</p>
       ) : (
+        <>
+        {me.signInPaused && <p className="acct__note acct__note--warn">Your account needs an emailed code to sign in, and those emails aren't on yet. A browser you sign out can't sign in again until they are.</p>}
         <div className="acct__devs">
           <div>
             <p className="acct__sub">Browsers</p>
@@ -648,6 +642,7 @@ function SessionsSection() {
             )}
           </div>
         </div>
+        </>
       )}
     </Section>
   );
@@ -728,8 +723,8 @@ function ConsentsSection({ me }: { me: Me }) {
             <thead>
               <tr>
                 <th scope="col">Document</th>
-                <th scope="col">Version</th>
-                <th scope="col">Accepted</th>
+                <th scope="col" className="acct__wide">Version</th>
+                <th scope="col" className="acct__wide">Accepted</th>
                 <th scope="col">Status</th>
                 <th scope="col">
                   <span className="visually-hidden">Action</span>
@@ -751,8 +746,8 @@ function ConsentsSection({ me }: { me: Me }) {
                         (meta?.label ?? c.kind)
                       )}
                     </td>
-                    <td className="mono">{c.version}</td>
-                    <td className="mono t3">{fmtWhen(c.acceptedAt)}</td>
+                    <td className="mono acct__wide">{c.version}</td>
+                    <td className="mono t3 acct__wide">{fmtWhen(c.acceptedAt)}</td>
                     <td>{active ? <span className="chip acct__chip-ok">active</span> : <span className="chip">withdrawn {fmtDay(c.withdrawnAt)}</span>}</td>
                     <td className="acct__td-act">
                       {active &&
@@ -808,7 +803,7 @@ function PrivacySection() {
       window.setTimeout(() => URL.revokeObjectURL(url), 2000);
       toast("Your data export is downloading");
     } catch (x) {
-      setErr(x instanceof ApiError && x.status === 429 ? "Slow down — you can download your data up to 5 times a day. Try again later." : errorText(x));
+      setErr(x instanceof ApiError && x.status === 429 ? "You can download your data up to 5 times a day. Try again later." : errorText(x));
     } finally {
       setBusy(false);
     }
@@ -821,7 +816,7 @@ function PrivacySection() {
         <button type="button" className="btn" onClick={() => void download()} disabled={busy}>
           <Download size={15} aria-hidden="true" /> {busy ? "Preparing…" : "Download my data"}
         </button>
-        <p className="acct__hint">A JSON file with every row Tudumm holds about your account. Up to 5 downloads a day.</p>
+        <p className="acct__hint">One file with everything Tudumm holds about your account (JSON, opens in any text editor). Up to 5 downloads a day.</p>
         <p className="form-err" aria-live="polite">
           {err}
         </p>
@@ -857,7 +852,7 @@ function DangerSection() {
   return (
     <Section title="Delete account" icon={<Trash2 size={13} aria-hidden="true" />} className="acct__sec--danger">
       <p className="acct__hint">
-        Erases your email, profile, watchlist, tracked list, followed calls, saved ideas, holdings, alerts, notifications and every session, immediately. Activity events and support tickets
+        Erases your email, profile, watchlist, tracked list, alerts, notifications and every session, immediately. Any days left on a plan are lost and broker connections are removed. Activity events and support tickets
         are kept for statistics and grievance records but de-linked from you. This can't be undone.
       </p>
       {!open ? (

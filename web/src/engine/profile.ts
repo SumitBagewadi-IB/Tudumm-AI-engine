@@ -166,14 +166,14 @@ export const PERSONAS: { id: Persona; label: string; short: string; blurb: strin
     id: "scalper",
     label: "Intraday / Scalper",
     short: "Intraday",
-    blurb: "Minutes to hours. Opening ranges, volume surges, VWAP reclaims.",
+    blurb: "Minutes to hours. You buy and sell on the same day.",
     styles: ["intraday"],
   },
   {
     id: "swing",
     label: "Swing trader",
     short: "Swing",
-    blurb: "Days to weeks. Structure, OI build-ups and breakout retests.",
+    blurb: "Days to weeks. You hold through a move, then get out.",
     styles: ["swing"],
   },
   {
@@ -187,7 +187,7 @@ export const PERSONAS: { id: Persona; label: string; short: string; blurb: strin
     id: "investor",
     label: "Long-term investor",
     short: "Investor",
-    blurb: "Months and longer. Fundamentals lead, price confirms.",
+    blurb: "Months and longer. The business comes first, the price second.",
     styles: ["positional", "investing"],
   },
 ];

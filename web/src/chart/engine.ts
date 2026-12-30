@@ -582,7 +582,7 @@ export class ChartEngine {
       if (gap > 3.5) g.fillText(k.text, x, y + dir * 12);
     }
   }
-  /** Green, amber or red under every bar, with a face where a long enough stretch begins. */
+  /** Green, amber or red under every bar, with a bull or bear mark where a long enough stretch begins. */
   private paintRibbon(m: Model, a: number, z: number, gap: number, B: Box) {
     if (!m.ribbon) return;
     const g = this.g;

@@ -5,7 +5,7 @@ import { nseSession, pace } from "../engine/sessions";
 import type { Instrument, Universe } from "../engine/types";
 import { marketApi, normalizeUniverse, type UnavailableInstrument } from "../api/market";
 import { lastPrices, onCalls, onFlow, onPrices, pricesFlow, startLive } from "../api/live";
-import { pushOntoInstruments, type PricePush } from "../engine/livePush";
+import { ageInstruments, pushOntoIndices, pushOntoInstruments, type PricePush } from "../engine/livePush";
 import { ApiError } from "../api/client";
 import { useConfig } from "../api/config";
 import { toast } from "./ui";
@@ -51,8 +51,11 @@ const POLL_PUSHED_MS = 120_000;
 const POLL_HIDDEN_MS = 300_000;
 const RETRY_MAX_MS = 60_000;
 /** Nothing on screen may be older than this in market hours, even if this browser stops hearing from us. */
-const SHOW_MAX_MS = 45_000;
+const SHOW_MAX_MS = 17_000; // prices are up to 40 s old when sent and the edge keeps an answer 3 s: a minute in all
 const pollMs = () => (typeof document !== "undefined" && document.visibilityState === "hidden" ? POLL_HIDDEN_MS : pricesFlow() ? POLL_PUSHED_MS : pace(POLL_VISIBLE_MS));
+
+/** An answer can be this much older than the last prices sent. */
+const BEHIND_MS = 5_000;
 
 async function fetchUniverse() {
   const ctrl = new AbortController();
@@ -82,8 +85,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
     let alive = true;
     let timer = 0;
     let failures = 0;
+    // A lost connection or a sleeping laptop must not leave old prices on screen.
+    let last: Instrument[] = [];
+    let lastAt = 0;
+    let aged = false;
+    let missed = false; // prices stopped for a while, so a changed call may have been missed too
     const clear = (reason: string) => {
       storeRef.current = null;
+      last = [];
       setDataset(EMPTY_UNIVERSE);
       setActiveLive(new LiveStore([]));
       return reason;
@@ -93,15 +102,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
       timer = window.setTimeout(poll, ms);
       return Date.now() + ms;
     };
-    // A lost connection or a sleeping laptop must not leave old prices on screen.
-    let last: Instrument[] = [];
-    let lastAt = 0;
     const ageOut = window.setInterval(() => {
-      if (!last.length || Date.now() - lastAt < SHOW_MAX_MS || nseSession().state !== "open") return;
-      const old = last.map((i) => ({ ...i, stale: true }));
-      last = [];
-      setDataset({ ...lastUniverse!, instruments: old });
-      storeRef.current?.applyUniverse(old);
+      if (aged || !last.length || Date.now() - lastAt < SHOW_MAX_MS || nseSession().state !== "open") return;
+      aged = missed = true;
+      last = ageInstruments(last);
+      lastUniverse = { ...lastUniverse!, instruments: last, indices: lastUniverse!.indices.map((i) => ({ ...i, price: null, changePct: null })) };
+      setDataset(lastUniverse);
+      storeRef.current?.applyUniverse(last);
       setState((s) => ({ ...s, stale: true }));
     }, 1_000);
     let lastUniverse: Universe | null = null;
@@ -122,6 +129,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         return;
       }
       try {
+        const asked = Date.now();
         const u = await fetchUniverse();
         if (!alive) return;
         failures = 0;
@@ -132,11 +140,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
           return;
         }
         // this answer may be a few seconds older than the last prices sent
-        const sent = nseSession().state === "open" ? lastPrices() : null;
-        const insts = sent ? pushOntoInstruments(u.universe.instruments, sent) : u.universe.instruments;
+        const sent = nseSession().state === "open" ? lastPrices(asked - BEHIND_MS) : null;
+        const insts = sent ? pushOntoInstruments(u.universe.instruments, sent.msg) : u.universe.instruments;
         u.universe.instruments = insts;
+        if (sent) u.universe.indices = pushOntoIndices(u.universe.indices, sent.msg);
         last = insts;
-        lastAt = Date.now();
+        lastAt = sent ? Math.min(asked, sent.ms) : asked;
+        aged = missed = false;
         lastUniverse = u.universe;
         setDataset(u.universe);
         if (!storeRef.current) {
@@ -191,17 +201,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
       onPrices((p: PricePush) => {
         // the closing prices: the server decides what a closed market shows
         if (nseSession().state !== "open") return pollIn(3_000 + Math.random() * 3_000);
-        if (!last.length || !lastUniverse || !storeRef.current) return;
+        // nothing to put them on yet: fetch it now that there are prices
+        if (!last.length || !lastUniverse || !storeRef.current) return pollIn(500 + Math.random() * 1_500);
         last = pushOntoInstruments(last, p);
-        lastAt = Date.now();
-        lastUniverse = { ...lastUniverse, instruments: last };
+        lastAt = Date.now() - (p.late ?? 0);
+        aged = false;
+        lastUniverse = { ...lastUniverse, instruments: last, indices: pushOntoIndices(lastUniverse.indices, p) };
         setDataset(lastUniverse);
         storeRef.current.applyUniverse(last);
         setState((s) => ({ ...s, phase: "ready", lastPollAt: lastAt, stale: false }));
       }),
       // answers are kept for 3 s at the edge: wait that out, and don't all come at once
       onCalls(() => document.visibilityState === "visible" && pollIn(3_500 + Math.random() * 2_500)),
-      onFlow(() => document.visibilityState === "visible" && storeRef.current && pollIn(pricesFlow() ? POLL_PUSHED_MS : 500 + Math.random() * 1_500)),
+      onFlow(() => document.visibilityState === "visible" && storeRef.current && pollIn(pricesFlow() && !missed ? POLL_PUSHED_MS : 500 + Math.random() * 1_500)),
     ];
     // back to the tab: refresh now instead of waiting out the background interval
     const onVisible = () => {

@@ -14,7 +14,7 @@ export function toast(text: string) {
   window.setTimeout(() => {
     toasts = toasts.filter((t) => t.id !== id);
     tl.forEach((l) => l());
-  }, 2600);
+  }, Math.min(9000, Math.max(2600, text.length * 65))); // long enough to read
 }
 export function Toaster() {
   const items = useSyncExternalStore(

@@ -14,12 +14,23 @@ import { engineHealth, invalidateSignal, listSignals, listStrategies, runEngineN
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 const KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/;
 
+/** Refusals with a reason the operator can act on; anything else is a fault. */
+const REFUSED: Record<string, string> = {
+  not_found: "This signal no longer exists.",
+  already_closed: "This signal has already closed.",
+  market_closed: "The market is closed. This call can only be released while NSE is open, at a live price.",
+  already_moved: "The price has left the entry zone since this call was held, so releasing it would show users an entry they couldn't have taken. Leave it held or invalidate it.",
+  stale_price: "Live prices aren't current, so this call can't be closed at a fair price. Try again once live prices are back.",
+};
+
 async function guarded<T>(env: Env, actor: string, action: string, targetId: string | null, fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (err) {
     logError(`admin.engine.${action}`, err);
     await audit(env, actor, `${action}.failed`, "engine", targetId, { error: err instanceof Error ? err.message.slice(0, 200) : "error" });
+    const why = err instanceof Error ? REFUSED[err.message] : undefined;
+    if (why) throw new HttpError(409, (err as Error).message, { message: why });
     throw new HttpError(502, "engine_error", { message: "The engine call failed; see the audit log." });
   }
 }

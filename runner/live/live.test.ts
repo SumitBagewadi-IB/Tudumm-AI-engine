@@ -266,7 +266,7 @@ test("ticks: aggregates 5paisa ticks into retry-safe 15-minute cash candles with
   tick(15 * 60_000 + 1_000, 804, 225);
   const next = book.pendingIntradayCandles()[0];
   assert.deepEqual(next, { symbol: "SBIN", tf: "15m", t: open / 1000 + 900, o: 804, h: 804, l: 804, c: 804, v: 0 });
-  const nextDay = open + 86_400_000;
+  const nextDay = open + 3 * 86_400_000; // Friday to Monday
   book.apply({ Token: 3045, LastRate: 805, OpenRate: 805, TotalQty: 20, TickDt: `/Date(${nextDay})/` }, nextDay);
   assert.equal(book.pendingIntradayCandles().find((bar) => bar.t === Math.floor(nextDay / 900_000) * 900)?.v, 0, "cumulative volume resets daily");
 });
@@ -357,6 +357,10 @@ test("segments: snapshots skip untraded contracts and closed markets", () => {
   const items = (open[0]!.json as { items: { symbol: string; changePct: number; dayHigh: null }[] }).items;
   assert.deepEqual(items.map((i) => [i.symbol, i.changePct, i.dayHigh]), [["GOLD", 10, null]]);
   assert.equal(segmentSnapshots(cs, ticks, now, true).length, 2);
+  // a contract that rarely trades is as current as the newest trade in the same answer; a frozen broker's answer is not
+  const seen = (at: number) => (segmentSnapshots(cs, [...ticks, { ...tick("M", "D", 3, 50), TickDt: `/Date(${now - 3_600_000})/` }], at)[0]!.json as { seen: string }).seen;
+  assert.equal(seen(now), new Date(now - 5000).toISOString());
+  assert.equal(seen(now + 600_000), new Date(now - 5000).toISOString());
 });
 
 test("segments: trend needs enough history and compares with a moving average", () => {

@@ -142,7 +142,7 @@ function LandingNav() {
           ))}
           <AuthLink mobile onNavigate={() => setOpen(false)} />
           <Link to="/app" className="btn btn--primary lnav__cta-m">
-            Open the terminal
+            Open Tudumm
           </Link>
           <Link to="/demo" className="btn btn--outline lnav__cta-m">
             Preview simulated chart
@@ -154,7 +154,7 @@ function LandingNav() {
             Preview demo
           </Link>
           <Link to="/app" className="btn btn--primary lnav__cta">
-            Open the terminal <ArrowRight size={15} aria-hidden="true" />
+            Open Tudumm <ArrowRight size={15} aria-hidden="true" />
           </Link>
           <button type="button" className="btn btn--icon lnav__menu" aria-expanded={open} aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen((o) => !o)}>
             {open ? <X size={18} /> : <Menu size={18} />}
@@ -236,7 +236,7 @@ function Hero() {
           </p>
           <div className="hero__ctas">
             <Link to="/app" className="btn btn--primary btn--lg">
-              Open the terminal <ArrowRight size={16} aria-hidden="true" />
+              Open Tudumm <ArrowRight size={16} aria-hidden="true" />
             </Link>
             <Link to="/demo" className="btn btn--lg btn--outline">
               Preview simulated chart
@@ -712,7 +712,7 @@ function Personas() {
           <h2 className="lsec__title serif">
             Built for how <em>you</em> trade.
           </h2>
-          <p className="lsec__lede">Pick one and the terminal opens with your filters, horizon and lead evidence already set.</p>
+          <p className="lsec__lede">Pick one and Tudumm opens with the evidence that matters to you first.</p>
         </header>
         <div className="personas">
           {PERSONAS.map((p, i) => (
@@ -721,7 +721,7 @@ function Personas() {
               <span className="persona__t serif">{p.label}</span>
               <span className="persona__d">{p.blurb}</span>
               <span className="persona__go mono">
-                Open my terminal <ArrowRight size={13} aria-hidden="true" />
+                Start here <ArrowRight size={13} aria-hidden="true" />
               </span>
             </button>
           ))}
@@ -965,7 +965,7 @@ function LandingFooter() {
         </div>
         <nav className="lfoot__nav" aria-label="Footer">
           <div>
-            <p className="eyebrow">Terminal</p>
+            <p className="eyebrow">In the app</p>
             <Link to="/app">Momentum</Link>
             <Link to="/app/segments">Segments</Link>
             <Link to="/app/proof">Proof & ledger</Link>

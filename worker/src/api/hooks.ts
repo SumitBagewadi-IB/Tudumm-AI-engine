@@ -10,6 +10,8 @@ import type { SignalEvent } from "../market/types";
 import { newId, nowIso } from "../lib/db";
 import { emailConfigured, sendEmailBatch, type EmailMessage } from "../lib/email";
 import { logError } from "../lib/log";
+import { PLAN_BY_ID } from "../lib/plans";
+import { hit } from "../lib/ratelimit";
 import { SYMBOL_RE } from "../lib/validate";
 
 const MAX_TRIGGERS_PER_RUN = 500;
@@ -19,6 +21,16 @@ const REPEAT_COOLDOWN_MS = 24 * 3_600_000;
 const ENGINE_DISCLAIMER = "Engine v0 signals are rule-based and uncalibrated. Not investment advice.";
 const ANALYST_DISCLAIMER = "Published by a research analyst; open it in Tudumm for the author and disclosures. You can lose money.";
 
+const CURRENT_PAID = (now: string) => `(u.plan IN ('pro', 'elite') AND (u.plan_expires_at IS NULL OR u.plan_expires_at > ${now}))`;
+/** Alerts made on a paid plan stay in the account when it ends, but only Basic's number of them (the oldest that Basic can use) keep working.
+ *  Reads every older alert of the person, so never run it on alerts that haven't otherwise matched. */
+const WITHIN_PLAN = (now: string) =>
+  `(${CURRENT_PAID(now)} OR (SELECT COUNT(*) FROM alerts b WHERE b.user_id = a.user_id AND b.active = 1 AND b.kind <> 'signal_update' AND b.symbol <> '*' AND (b.created_at < a.created_at OR (b.created_at = a.created_at AND b.id < a.id))) < ${PLAN_BY_ID.free.limits.alerts})`;
+/** The email service sends 100 a day. Alerts may use this many, so sign-in codes always have room. */
+const ALERT_EMAILS_PER_DAY = 40;
+/** Per person: after this many notes in a day the rest are in the app only. */
+const EMAILS_PER_PERSON = 5;
+
 interface Note {
   id: string;
   u: string; // user id
@@ -27,6 +39,7 @@ interface Note {
   b: string; // body
   l: string; // link
   d: string; // dedupe key
+  m?: Omit<EmailMessage, "to">; // its own email instead of the plain copy
 }
 
 function fmt(n: unknown): string {
@@ -48,7 +61,7 @@ async function insertNotes(env: Env, notes: Note[]): Promise<number> {
             json_extract(value, '$.b'), json_extract(value, '$.l'), ?1, json_extract(value, '$.d')
      FROM json_each(?2)`,
   )
-    .bind(nowIso(), JSON.stringify(notes))
+    .bind(nowIso(), JSON.stringify(notes.map(({ m: _, ...n }) => n)))
     .run();
   return Number(res.meta?.changes ?? 0);
 }
@@ -58,21 +71,26 @@ async function emailNotes(env: Env, notes: Note[], siteUrl: string): Promise<num
   if (!emailConfigured(env) || !notes.length) return 0;
   const userIds = [...new Set(notes.map((n) => n.u))].slice(0, 100);
   const res = await env.DB.prepare(
-    "SELECT id, email FROM users WHERE id IN (SELECT value FROM json_each(?1)) AND email_verified = 1 AND status = 'active'",
+    "SELECT id, email FROM users WHERE id IN (SELECT value FROM json_each(?1)) AND email_verified = 1 AND status = 'active' AND (?3 OR (SELECT COUNT(*) FROM notifications n WHERE n.user_id = users.id AND n.created_at > ?2) <= ?4)",
   )
-    .bind(JSON.stringify(userIds))
+    .bind(JSON.stringify(userIds), new Date(Date.now() - 86_400_000).toISOString(), notes.every((n) => n.k === "system") ? 1 : 0, EMAILS_PER_PERSON)
     .all<{ id: string; email: string }>();
   const emailOf = new Map((res.results ?? []).map((r) => [r.id, r.email]));
   const msgs: EmailMessage[] = [];
   for (const n of notes) {
     const to = emailOf.get(n.u);
     if (!to) continue;
-    msgs.push({
+    msgs.push(n.m ? { ...n.m, to } : {
       to,
       subject: `Tudumm: ${n.t}`,
-      text: `${n.t}\n\n${n.b}\n\nOpen: ${siteUrl}${n.l}\n\nYou get this because of your plan, an alert, or something you follow, save or hold in Tudumm. Manage it in your Tudumm account.`,
+      text: `${n.t}\n\n${n.b}\n\nOpen: ${siteUrl}${n.l}\n\nYou get this because of your plan, an alert, or a call you track in Tudumm. Manage it in your Tudumm account.`,
     });
     if (msgs.length >= 100) break;
+  }
+  if (notes.some((n) => n.k !== "system")) {
+    // the ones over the day's share are in the app only
+    const used = await hit(env, "mail:alerts:day", ALERT_EMAILS_PER_DAY, 86_400, msgs.length);
+    msgs.length = Math.max(0, msgs.length - Math.max(0, used.count - ALERT_EMAILS_PER_DAY));
   }
   return sendEmailBatch(env, msgs);
 }
@@ -86,8 +104,8 @@ function siteUrl(env: Env): string {
 }
 
 /** Notes from Tudumm itself (plan ending, payments open), with an email copy when email is on. */
-export async function systemNotes(env: Env, items: { user: string; title: string; body: string; link: string; dedupe: string }[]): Promise<number> {
-  const notes: Note[] = items.map((i) => ({ id: newId(), u: i.user, k: "system", t: i.title, b: i.body, l: i.link, d: i.dedupe }));
+export async function systemNotes(env: Env, items: { user: string; title: string; body: string; link: string; dedupe: string; email?: Omit<EmailMessage, "to"> }[]): Promise<number> {
+  const notes: Note[] = items.map((i) => ({ id: newId(), u: i.user, k: "system", t: i.title, b: i.body, l: i.link, d: i.dedupe, m: i.email }));
   const n = await insertNotes(env, notes);
   if (n > 0) await emailNotes(env, notes, siteUrl(env));
   return n;
@@ -112,7 +130,7 @@ export async function onPricesUpdated(env: Env, prices: Record<string, number>):
 
     // 1) Candidates: one query, comparison done in SQL against json_each({SYMBOL: price}).
     const cand = await env.DB.prepare(
-      `SELECT a.id, a.user_id, a.symbol, a.kind, a.threshold, p.value AS price
+      `SELECT a.id, a.user_id, a.symbol, a.kind, a.threshold, p.value AS price, ${CURRENT_PAID("?4")} AS paid
        FROM json_each(?1) p
        JOIN alerts a ON a.symbol = p.key AND a.active = 1 AND a.kind IN ('price_above', 'price_below')
        JOIN users u ON u.id = a.user_id AND u.status = 'active'
@@ -120,10 +138,24 @@ export async function onPricesUpdated(env: Env, prices: Record<string, number>):
          AND (a.one_shot = 1 OR a.last_triggered_at IS NULL OR a.last_triggered_at < ?2)
        LIMIT ?3`,
     )
-      .bind(JSON.stringify(clean), cooldown, MAX_TRIGGERS_PER_RUN)
-      .all<{ id: string; user_id: string; symbol: string; kind: string; threshold: number; price: number }>();
-    const rows = cand.results ?? [];
+      .bind(JSON.stringify(clean), cooldown, MAX_TRIGGERS_PER_RUN, nowStr)
+      .all<{ id: string; user_id: string; symbol: string; kind: string; threshold: number; price: number; paid: number }>();
+    let rows = cand.results ?? [];
     if (!rows.length) return;
+    // This runs every few seconds, so the plan is checked only for alerts whose price was reached. One beyond Basic's
+    // number is switched off there and then: it would otherwise match, and be counted, on every push.
+    const unpaid = rows.filter((r) => r.paid !== 1).map((r) => r.id);
+    if (unpaid.length) {
+      const over = await env.DB.prepare(
+        `UPDATE alerts SET active = 0 WHERE active = 1 AND id IN (
+           SELECT a.id FROM json_each(?1) j JOIN alerts a ON a.id = j.value JOIN users u ON u.id = a.user_id WHERE NOT ${WITHIN_PLAN("?2")}) RETURNING id`,
+      )
+        .bind(JSON.stringify(unpaid), nowStr)
+        .all<{ id: string }>();
+      const off = new Set((over.results ?? []).map((r) => r.id));
+      rows = rows.filter((r) => !off.has(r.id));
+      if (!rows.length) return;
+    }
 
     // 2) Claim atomically (one-shot alerts deactivate) — concurrent runs can't double-fire.
     const claimed = await env.DB.prepare(
@@ -189,7 +221,6 @@ function describe(event: SignalEvent): { kind: "new_signal" | "signal_update"; t
   }
 }
 
-const CURRENT_PAID = "(u.plan IN ('pro', 'elite') AND (u.plan_expires_at IS NULL OR u.plan_expires_at > ?6))";
 
 /** Called for every signal lifecycle event (issued, activated, t1_hit, closed, invalidated, held). */
 export async function onSignalEvent(env: Env, event: SignalEvent): Promise<void> {
@@ -204,20 +235,16 @@ export async function onSignalEvent(env: Env, event: SignalEvent): Promise<void>
     const symKey = `sym:${event.symbol}`;
 
     // Recipients: matching alerts (exact symbol, or '*' + symbol on the watchlist) UNION trackers
-    // of this signal or of the symbol UNION trade-room followers of this signal. One query; UNION de-duplicates users.
-    // Free covers new calls on chosen symbols; updates on a call and whole-watchlist alerts need a current paid
-    // plan. Followers paid when they followed, so they hear about that call until it closes.
+    // of this signal or of the symbol. One query; UNION de-duplicates users.
+    // Free covers new-call alerts on chosen symbols; tracking, updates and whole-watchlist alerts need a current paid plan.
     const res = await env.DB.prepare(
       `SELECT a.user_id AS user_id FROM alerts a JOIN users u ON u.id = a.user_id AND u.status = 'active'
         WHERE a.active = 1 AND a.kind = ?2
-          AND ((?2 = 'new_signal' AND a.symbol <> '*') OR ${CURRENT_PAID})
+          AND ((?2 = 'new_signal' AND a.symbol <> '*') OR ${CURRENT_PAID("?6")}) AND ${WITHIN_PLAN("?6")}
           AND (a.symbol = ?1 OR (a.symbol = '*' AND EXISTS (SELECT 1 FROM watchlist w WHERE w.user_id = a.user_id AND w.symbol = ?1)))
        UNION
        SELECT t.user_id FROM tracked t JOIN users u ON u.id = t.user_id AND u.status = 'active'
-        WHERE (t.signal_id = ?3 OR t.signal_id = ?4) AND (?2 = 'new_signal' OR ${CURRENT_PAID})
-       UNION
-       SELECT f.user_id FROM room_follows f JOIN users u ON u.id = f.user_id AND u.status = 'active'
-        WHERE f.signal_id = ?3
+        WHERE (t.signal_id = ?3 OR t.signal_id = ?4) AND ${CURRENT_PAID("?6")}
        LIMIT ?5`,
     )
       .bind(event.symbol, desc.kind, sid, symKey, MAX_RECIPIENTS_PER_EVENT, nowIso())
@@ -246,36 +273,5 @@ export async function onSignalEvent(env: Env, event: SignalEvent): Promise<void>
   } catch (err) {
     logError("hooks.onSignalEvent", err);
     throw err; // the outbox keeps the event and retries
-  }
-}
-
-/* ---------------- trade room / invest room posts ---------------- */
-
-export interface RoomPost {
-  /** call: followers of a call. idea: people who saved or hold an idea. elite: everyone with the invest room. */
-  to: "call" | "idea" | "elite";
-  ref: string;
-  title: string;
-  body: string;
-  link: string;
-  dedupe: string;
-}
-
-// The post itself is paid content, so only people whose plan is current get the text.
-const PAID = (plans: string) => `u.status = 'active' AND u.plan IN (${plans}) AND (u.plan_expires_at IS NULL OR u.plan_expires_at > ?2)`;
-const AUDIENCE: Record<RoomPost["to"], string> = {
-  call: `SELECT u.id FROM room_follows f JOIN users u ON u.id = f.user_id WHERE f.signal_id = ?1 AND ${PAID("'pro', 'elite'")} LIMIT ?3`,
-  idea: `SELECT u.id FROM users u WHERE u.id IN (SELECT user_id FROM idea_saves WHERE idea_id = ?1 UNION SELECT user_id FROM holdings WHERE idea_id = ?1 AND sold_on IS NULL) AND ${PAID("'elite'")} LIMIT ?3`,
-  elite: `SELECT u.id FROM users u WHERE ?1 IS NOT NULL AND ${PAID("'elite'")} LIMIT ?3`,
-};
-
-export async function onRoomPost(env: Env, p: RoomPost): Promise<void> {
-  try {
-    const res = await env.DB.prepare(AUDIENCE[p.to]).bind(p.ref, nowIso(), MAX_RECIPIENTS_PER_EVENT).all<{ id: string }>();
-    const body = `${p.body.length > 280 ? `${p.body.slice(0, 279)}…` : p.body} ${ANALYST_DISCLAIMER}`;
-    const notes: Note[] = (res.results ?? []).map((r) => ({ id: newId(), u: r.id, k: "room_post", t: p.title, b: body, l: p.link, d: p.dedupe }));
-    if ((await insertNotes(env, notes)) > 0) await emailNotes(env, notes, siteUrl(env));
-  } catch (err) {
-    logError("hooks.onRoomPost", err);
   }
 }

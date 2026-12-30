@@ -1,6 +1,7 @@
 // Analyst-published calls. An analyst scores the same five layers as the engine, sets the levels, and
 // the call then runs through the SAME lifecycle, outbox and hash-chained ledger as an engine call.
 // Validation is pure; publishAnalystCall only needs a MarketDb (unit-tested on node:sqlite).
+import { nseSessionOpen } from "./instruments";
 import { indiaQuoteProblem } from "./watchdog";
 import type { Candle, Direction, LayerId } from "../engine/types";
 import { AGREE, LAYER_IDS } from "../engine/types";
@@ -154,7 +155,8 @@ export async function publishAnalystCall(db: MarketDb, input: PublishInput): Pro
   const anchor = anchorBar(i, bars, { price, dayHigh: num(qr.day_high), dayLow: num(qr.day_low), asOf: String(qr.as_of) }, nowSec);
   const mid = (c.entryLow + c.entryHigh) / 2;
   const rr = (t: number) => roundTo(Math.abs(t - mid) / Math.abs(mid - c.stop), 2);
-  const status = price >= c.entryLow && price <= c.entryHigh ? "active" : "pending";
+  // After hours nobody can get a fill, so the call waits: the next session's prices decide.
+  const status = nseSessionOpen(now.getTime()) && price >= c.entryLow && price <= c.entryHigh ? "active" : "pending";
   const held = input.requireApproval;
   const pick = (f: (l: LayerId) => unknown, keep: (l: LayerId) => boolean = () => true) => JSON.stringify(Object.fromEntries(LAYER_IDS.filter(keep).map((l) => [l, f(l)])));
   const row: SignalRow = {

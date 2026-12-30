@@ -123,6 +123,11 @@ export async function getUser(env: Env, id: string): Promise<UserRow | null> {
   return first<UserRow>(env, `SELECT ${USER_COLS} FROM users u WHERE u.id = ?`, id);
 }
 
+/** An on-screen code can't open this account; it needs a code sent to its email. */
+export async function needsRealSignIn(env: Env, u: UserRow): Promise<boolean> {
+  return u.email_verified === 1 || (await worthProtecting(env, u));
+}
+
 async function worthProtecting(env: Env, u: UserRow): Promise<boolean> {
   if (u.plan !== "free") return true;
   const r = await first<{ n: number }>(env, "SELECT EXISTS (SELECT 1 FROM payments WHERE user_id = ?1) OR EXISTS (SELECT 1 FROM broker_links WHERE user_id = ?1) AS n", u.id);
@@ -146,7 +151,7 @@ export async function findOrCreateUser(
     // UAT dev codes prove nothing about mailbox ownership, so they can never open an account
     // whose email was verified by real delivery (email OTP or Google).
     // The same goes for an account with something to lose: a plan, a payment or a linked broker.
-    if (!verified && (existing.email_verified === 1 || (await worthProtecting(env, existing)))) throw new HttpError(403, "email_verification_required");
+    if (!verified && (await needsRealSignIn(env, existing))) throw new HttpError(403, "email_verification_required");
     if (verified && existing.email_verified !== 1) {
       // whoever used on-screen codes before this never proved they own the mailbox: end their sessions
       await env.DB.batch([

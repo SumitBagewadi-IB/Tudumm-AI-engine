@@ -20,7 +20,7 @@ async function login(c: Ctx): Promise<Response> {
   const ipTag = ipH.slice(0, 12);
   const rl = await hit(c.env, `admin_login:ip:${ipH}`, 5, 900);
   if (!rl.ok) {
-    await audit(c.env, "anonymous", "admin.login.rate_limited", "admin_session", null, { ip: ipTag });
+    if (rl.count === rl.limit + 1) await audit(c.env, "anonymous", "admin.login.rate_limited", "admin_session", null, { ip: ipTag });
     throw new HttpError(429, "rate_limited", { retryAfter: rl.retryAfter }, { "retry-after": String(Math.max(1, rl.retryAfter)) });
   }
   const pw = typeof body.password === "string" ? body.password : "";

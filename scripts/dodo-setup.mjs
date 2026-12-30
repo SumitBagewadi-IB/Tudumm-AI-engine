@@ -22,8 +22,8 @@ const HOOK = "https://tudumm.in/api/v1/billing/webhook/dodo";
 const EVENTS = ["payment.succeeded", "refund.succeeded", "dispute.lost"];
 // Prices must match worker/src/lib/plans.ts: the webhook refuses a payment below the plan's price.
 const PLANS = {
-  pro: { name: "Tudumm Intermediate, 30 days", price: 19900, description: "30 days of Tudumm Intermediate: the Intermediate AI Analyst list and chart tools, follow trading calls on Indian markets, get notified when they change, and read analyst notes. One payment, no auto-renewal. Information only, not investment advice." },
-  elite: { name: "Tudumm Pro, 30 days", price: 199900, description: "30 days of Tudumm Pro: everything in Intermediate, plus the full nightly stock list, Pro chart tools, long-term stock ideas, a holdings tracker and a download of every trading call. One payment, no auto-renewal. Information only, not investment advice." },
+  pro: { name: "Tudumm Intermediate, 30 days", price: 19900, description: "30 days of Tudumm Intermediate: the Intermediate AI Analyst list and chart tools, track trading calls on Indian markets and get notified when they change. One payment, no auto-renewal. Information only, not investment advice." },
+  elite: { name: "Tudumm Pro, 30 days", price: 199900, description: "30 days of Tudumm Pro: everything in Intermediate, plus the full nightly stock list, Pro chart tools and a download of every trading call. One payment, no auto-renewal. Information only, not investment advice." },
 };
 
 async function call(method, path, body) {

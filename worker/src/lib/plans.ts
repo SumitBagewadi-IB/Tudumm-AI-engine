@@ -25,14 +25,14 @@ export const PLANS: Plan[] = [
     id: "pro",
     name: "Intermediate",
     priceInrPaise: 19900,
-    features: ["Everything in Basic", "AI Analyst Intermediate: rising stocks that lead the market", "Intermediate chart tools: Supertrend, RSI, MACD, Bollinger Bands and more", "Rewind any chart and watch what followed", "Follow a call and be told when it fills, hits a target or closes", "Analyst notes on open calls", "New-call alerts for your whole watchlist", "Your own results from the calls you followed", "100 alerts"],
+    features: ["Everything in Basic", "AI Analyst Intermediate: rising stocks that lead the market", "Intermediate chart tools: Supertrend, RSI, MACD, Bollinger Bands and more", "Rewind any chart and watch what followed", "Track a call and be told when it fills, hits a target or closes", "New-call alerts for your whole watchlist", "100 alerts"],
     limits: { alerts: 100 },
   },
   {
     id: "elite",
     name: "Pro",
     priceInrPaise: 199900,
-    features: ["Everything in Intermediate", "AI Analyst Pro: every stock that passes the full nightly scan", "Pro chart tools: volume by price, Ichimoku, strength against NIFTY, past behaviour", "Invest room: long-term ideas, with the risks", "Track your holdings and realised gains", "Told when an analyst updates an idea you hold", "Download every call with its layer scores", "500 alerts"],
+    features: ["Everything in Intermediate", "AI Analyst Pro: every stock that passes the full nightly scan", "Pro chart tools: volume by price, Ichimoku, strength against NIFTY, past behaviour", "Download every call with its layer scores", "500 alerts"],
     limits: { alerts: 500 },
   },
 ];

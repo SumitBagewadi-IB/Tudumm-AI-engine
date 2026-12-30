@@ -113,7 +113,10 @@ export interface Universe {
   } | null;
   layers: Layer[];
   instruments: Instrument[];
+  /** Header prices without a page of their own; null while none is current. */
+  indices: IndexPrice[];
 }
+export interface IndexPrice { symbol: string; name: string; price: number | null; changePct: number | null }
 
 export function isTrade(s: Signal): s is TradeSignal {
   return s.status !== "sit_out" && (s as TradeSignal).direction !== undefined;

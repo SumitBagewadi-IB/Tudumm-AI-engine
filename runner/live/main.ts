@@ -4,18 +4,19 @@
 //
 // Orders are NOT placed from here, ever. Kite orders go through relay/kite-relay.mjs after the owner
 // confirms them in /admin/broker.
-import { cacheGet } from "../lib/net.ts";
+import { cacheGet, cachePut } from "../lib/net.ts";
 import { LIVE_KEY, type LiveSnapshot } from "../../worker/src/market/live.ts";
-import { closingPrices, listScrips, nearFutures, WATCH_FILE, WatchBook } from "./watch.ts";
+import { ASK_MS, closingPrices, FeedClock, HEADLINE, listScrips, liveRow, nearFutures, WATCH_FILE, WatchBook } from "./watch.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import type { QuoteRow } from "../../worker/src/market/types.ts";
+import type { CandleRow, QuoteRow } from "../../worker/src/market/types.ts";
 import { CORE, nseSessionOpen } from "../../worker/src/market/instruments.ts";
 import { FivePaisa, FpError, FpFeed } from "./fivepaisa.ts";
 import type { FpConfig } from "./fivepaisa.ts";
 import { IN_DEFS, IndiaBook, VIX, backfillDaily, dayT, istYmd, loadScripCatalog, loadScrips, vixSnapshot } from "./india.ts";
 import type { ScripRow } from "./india.ts";
+import { Gaps, historyBars, type GapState, filledBars } from "./gaps.ts";
 import { IndiaDerivativesBook, selectNseIndexDerivatives } from "./derivatives.ts";
 import { contractTrends, segmentSnapshots, selectSegmentContracts } from "./segments.ts";
 import type { SegmentContract } from "./segments.ts";
@@ -166,6 +167,21 @@ export async function main(argv: string[]): Promise<number> {
   let derivativeCatalogRows: ScripRow[] = [];
   let derivativesOn = false; // subscribed on the current feed
   const watch = new WatchBook();
+  const clock = new FeedClock();
+  let frozen = false;
+  const GAP_FILE = "live-gaps.json";
+  const gaps = new Gaps(cacheGet<GapState>(GAP_FILE), Date.now());
+  let gapsSavedAt = 0;
+  let nextRefillAt = 0;
+  const saveGaps = () => {
+    if (cfg.dryRun) return;
+    gapsSavedAt = Date.now();
+    try {
+      cachePut(GAP_FILE, gaps.state);
+    } catch (e) {
+      warn("india", `couldn't save the missed-bar list: ${e instanceof Error ? e.message : "failed"}`);
+    }
+  };
   let watchKey = "";
   let equityRows: ScripRow[] = [];
   let futureRows: ScripRow[] = [];
@@ -247,10 +263,11 @@ export async function main(argv: string[]): Promise<number> {
       const msg = e instanceof Error ? e.message : "login failed";
       // repeated wrong-PIN/TOTP attempts can lock a broker account: stop after two refusals
       if (e instanceof FpError && /refused/.test(msg)) ist.refusals++;
-      ist.nextLoginAt = now + Math.min(10 * 60_000, 60_000 * 2 ** Math.min(ist.refusals + 1, 3));
+      ist.nextLoginAt = now + (ist.refusals >= 2 ? 3_600_000 : Math.min(10 * 60_000, 60_000 * 2 ** Math.min(ist.refusals + 1, 3)));
       warn("india", msg);
       await indiaHealth(false, msg.slice(0, 180), true);
-      if (ist.refusals >= 2) warn("india", "5paisa refused the login twice; India is paused so the account isn't locked. Fix runner/live.env and restart.");
+      if (ist.refusals >= 5) warn("india", "5paisa keeps refusing the login; India is paused so the account isn't locked. Check runner/live.env and restart.");
+      else if (ist.refusals >= 2) warn("india", "5paisa refused the login again; the next try is in an hour so the account isn't locked. Check runner/live.env.");
       return false;
     }
   };
@@ -288,6 +305,53 @@ export async function main(argv: string[]): Promise<number> {
     reportEngine("india", r);
   };
 
+  /** Fetch the 15-minute bars missed while the stream was silent. Unchanged bars cost no database write. */
+  let refillBusy = false;
+  const refillBars = async (now: number) => {
+    if (!fp || refillBusy || now < nextRefillAt) return;
+    gaps.silent(now);
+    const want = gaps.due(now);
+    const first = want[0];
+    const last = want[want.length - 1];
+    if (first === undefined || last === undefined) return;
+    nextRefillAt = now + 300_000;
+    const wanted = new Set(want);
+    const candles: CandleRow[] = [];
+    const failed: string[] = [];
+    const symbols = [...book.bySymbol].filter(([s]) => s !== VIX);
+    refillBusy = true;
+    try {
+    for (const [symbol, scrip] of symbols) {
+      if (Date.now() - now > 240_000) {
+        failed.push(symbol); // slow history: the rest gets its turn next time
+        continue;
+      }
+      try {
+        candles.push(...historyBars(symbol, await fp.historical(scrip, "15m", istYmd(first * 1000), istYmd(last * 1000)), wanted));
+      } catch (e) {
+        failed.push(symbol);
+        if (failed.length === 1) warn("india", `missed bars: ${e instanceof Error ? e.message : "failed"}`);
+        if (failed.length >= 5 && !candles.length) break; // history is down: don't ask 50 times
+      }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    // a push already on its way may carry our half-seen bars: let it land first
+    for (let i = 0; ist.busy && i < 150; i++) await new Promise((r) => setTimeout(r, 200));
+    book.replaceIntraday(candles);
+    for (let i = 0; i < candles.length; i += 1500) await send({ job: "live-india", candles: candles.slice(i, i + 1500) });
+    if (!candles.length && failed.length >= 5) {
+      nextRefillAt = Date.now() + 600_000; // the broker's history is down, which says nothing about these bars
+      return;
+    }
+    const lost = gaps.settle(want, filledBars(candles, symbols.length));
+    saveGaps();
+    log("india", `missed bars: ${candles.length} bars at ${new Set(candles.map((c) => c.t)).size} of ${want.length} times fetched for ${symbols.length - failed.length} of ${symbols.length} instruments`);
+    if (lost.length) warn("india", `gave up on ${lost.length} missed bar times; 5paisa has no history for them`);
+    } finally {
+      refillBusy = false;
+    }
+  };
+
   const storedHistory = (save?: string[]): string[] => {
     const file = join(ROOT, "runner", ".cache", "history-stored.json");
     try {
@@ -309,6 +373,7 @@ export async function main(argv: string[]): Promise<number> {
     if (key === watchKey || (!equityRows.length && !futureRows.length)) return;
     watchKey = key;
     const stocks = listScrips(equityRows, symbols, new Set(book.bySymbol.keys()));
+    for (const [s, x] of HEADLINE) stocks.set(s, x);
     const futures = nearFutures(futureRows, now);
     const scrips = watch.set(stocks, futures);
     feed?.setWatch(scrips);
@@ -322,16 +387,21 @@ export async function main(argv: string[]): Promise<number> {
       onTicks: (ticks) => {
         const at = Date.now();
         // only cash ticks prove the cash prices are alive (the heartbeat re-stamps them as current)
-        if (ticks.some((t) => cashCodes.has(Number(t.Token)))) ist.lastMsgAt = at;
-        for (const t of ticks) book.apply(t, at);
-        derivativesBook?.apply(ticks, at);
-        watch.apply(ticks, at);
+        if (ticks.some((t) => cashCodes.has(Number(t.Token)))) {
+          ist.lastMsgAt = at;
+          const missed = gaps.heard(at);
+          if (missed) log("india", `prices were silent for a while: ${missed} 15-minute bars to fetch again`);
+          if (missed || at - gapsSavedAt > 60_000) saveGaps();
+        }
+        clock.note(ticks, at);
+        for (const t of ticks) book.apply(t, at, clock.seen("NC", at));
+        derivativesBook?.apply(ticks, at, clock.seen("ND", at));
+        watch.apply(ticks, at, clock);
         startDerivatives();
       },
       onOpenInterest: (rows) => derivativesBook?.applyOpenInterest(rows, Date.now()),
       onState: (s, detail) => {
         ist.feedOpen = s === "open";
-        if (s === "open") ist.lastMsgAt = Date.now();
         (s === "open" ? log : warn)("india", `feed ${s}: ${detail}`);
       },
     });
@@ -397,13 +467,13 @@ export async function main(argv: string[]): Promise<number> {
   const indiaPush = async () => {
     if (!fp || ist.busy || !book.bySymbol.size) return;
     const now = Date.now();
-    const snapshots = now - ist.lastDerivatives >= 10_000 ? (derivativesBook?.takeSnapshots(book.quotes, now) ?? []) : [];
+    const snapshots = now - ist.lastDerivatives >= 9_000 ? (derivativesBook?.takeSnapshots(book.quotes, now) ?? []) : [];
     if (snapshots.length) ist.lastDerivatives = now;
     if (!nseSessionOpen(now) && !book.dirty.size && !snapshots.length && !book.pendingIntradayCandles().length) return;
     ist.busy = true;
     let quotes: QuoteRow[] = [];
     try {
-      const alive = ist.feedOpen && now - ist.lastMsgAt < 30_000;
+      const alive = ist.feedOpen && now - ist.lastMsgAt < 15_000;
       const open = nseSessionOpen(now);
       // the first push after the close stores the closing prices at once
       const due = now - ist.lastStore > (open ? STORE_MS : STORE_CLOSED_MS) || (!open && ist.storedInSession);
@@ -414,9 +484,13 @@ export async function main(argv: string[]): Promise<number> {
       const candles = [...(dayDue ? book.bars.values() : []), ...intradayCandles];
       // One row with every current price: this is what users see, so it goes out with every push.
       if (open) {
-        const w = watch.take(now, alive ? 90_000 : 30_000);
-        const q = { ...w.q, ...book.livePrices(now) };
-        if (Object.keys(q).length) snapshots.push({ key: LIVE_KEY, json: { at: iso, q, f: w.f } satisfies LiveSnapshot, asOf: iso, source: "5paisa" });
+        // Each price says how long ago it was confirmed when that is over 20 s, and the server and the browser
+        // allow it that much less time: no price is ever shown more than a minute after its last confirmation.
+        const row = liveRow(book, watch, clock, now, alive, derivativesBook);
+        if (row) snapshots.push({ key: LIVE_KEY, json: row, asOf: iso, source: "5paisa" });
+        const stuck = clock.frozen("NC", now);
+        if (stuck !== frozen) (stuck ? warn : log)("india", stuck ? "no new trades from 5paisa for 20 s: prices are withheld" : "new trades are arriving");
+        frozen = stuck;
       }
       if (!quotes.length && !candles.length && !snapshots.length) return;
       const r = await send({ job: "live-india", quotes, candles, snapshots, lifecycle: true });
@@ -438,17 +512,24 @@ export async function main(argv: string[]): Promise<number> {
 
   /** REST fallback for scrips the websocket hasn't ticked recently (also covers indices if the feed omits them). */
   let restBusy = false;
+  let restAt = 0;
+  let restSent = 0;
   const indiaRest = async () => {
     if (!fp || !fp.accessToken || !nseSessionOpen(Date.now())) return;
-    if (restBusy) return;
-    const quiet = book.quiet(Date.now(), 15_000);
-    const others = watch.quiet(Date.now(), 45_000);
+    // every 5 s is for the few quiet stocks; with the stream down or frozen it is every price, so less often
+    if (restBusy || Date.now() - restAt < (clock.frozen("NC", Date.now()) ? 14_000 : ist.feedOpen ? 0 : 9_000)) return;
+    const quiet = book.quiet(Date.now(), ASK_MS);
+    const others = watch.quiet(Date.now(), ASK_MS);
     if (!quiet.length && !others.length) return;
     restBusy = true;
+    restAt = Date.now();
+    restSent += Math.ceil((quiet.length + others.length) / 50);
     try {
       const ticks = await fp.marketFeed([...quiet.map((s) => book.bySymbol.get(s)).filter((x): x is NonNullable<typeof x> => !!x), ...others]);
-      for (const t of ticks) book.apply(t, Date.now());
-      watch.apply(ticks, Date.now());
+      const at = Date.now();
+      clock.note(ticks, at);
+      for (const t of ticks) book.apply(t, at, clock.seen("NC", at));
+      watch.apply(ticks, at, clock);
       ist.restFails = ticks.length ? 0 : ist.restFails + 1;
       startDerivatives();
     } catch (e) {
@@ -460,7 +541,7 @@ export async function main(argv: string[]): Promise<number> {
     }
   };
 
-  /** Commodity and currency futures: latest prices every 15 s while MCX or NSE currency is open. */
+  /** Commodity and currency futures: latest prices every 10 s while MCX or NSE currency is open. */
   const segmentsPoll = async (force = false) => {
     const now = Date.now();
     if (!fp?.accessToken || seg.busy || (!force && !segmentSessionOpen("commodity", now, 2) && !segmentSessionOpen("currency", now, 2))) return;
@@ -493,8 +574,10 @@ export async function main(argv: string[]): Promise<number> {
 
   /** Daily rhythm (IST, weekdays): 08:45 login + top-up history · 09:00–15:35 stream · 16:01 evaluate. */
   const indiaClock = async () => {
-    if (!fp || ist.refusals >= 2) return;
+    if (!fp) return;
     const now = Date.now();
+    // Two refusals can be a wrong PIN or a fault at the broker. One careful try an hour, three in all, then stop.
+    if (ist.refusals >= 5) return;
     const p = istParts(now);
     const weekday = p.dow >= 1 && p.dow <= 5;
     if (ist.loginDay !== p.ymd && now >= ist.nextLoginAt && (ist.loginDay === "" || (weekday && p.min >= 8 * 60 + 45 && p.min < 16 * 60 + 30))) {
@@ -505,7 +588,7 @@ export async function main(argv: string[]): Promise<number> {
     const inWindow = weekday && p.min >= 9 * 60 && p.min < 15 * 60 + 35;
     // Stream and REST both silent for a while in the session: the token has probably been revoked
     // (e.g. a login elsewhere). Log in again, at most once every 10 minutes.
-    if (nseSessionOpen(now) && ist.restFails >= 6 && now - ist.lastMsgAt > 120_000 && now - ist.loggedInAt > 600_000) {
+    if (nseSessionOpen(now) && ist.restFails >= 12 && now - ist.lastMsgAt > 120_000 && now - ist.loggedInAt > 600_000) {
       warn("india", "no data from 5paisa for 2 minutes; logging in again");
       ist.loginDay = "";
       return;
@@ -524,6 +607,9 @@ export async function main(argv: string[]): Promise<number> {
         await send({ job: "live-india", candles: [...book.bars.values()].filter((c) => c.t === dayT(p.ymd)), snapshots: book.vixHist.length ? [vixSnapshot(book.vixHist, new Date(now).toISOString())] : [], lifecycle: true });
         ist.closeDay = p.ymd; // only once stored, so a failed push is retried on the next tick
         log("india", "session closed: final daily bars pushed");
+        log("india", `longest time between index values: ${[...book.indexGapMs].map(([s, ms]) => `${s} ${Math.round(ms / 1000)} s`).join(", ") || "none seen"}; ${restSent} REST price requests`);
+        book.indexGapMs.clear();
+        restSent = 0;
       } catch (e) {
         warn("india", e instanceof Error ? e.message : "close push failed");
       }
@@ -568,6 +654,9 @@ export async function main(argv: string[]): Promise<number> {
         warn("india", `history: ${e instanceof Error ? e.message : "failed"}; retrying in 2 minutes`);
       }
     }
+    // On its own: a slow history must hold up neither prices nor the next sign-in.
+    const refill = refillBars(now).catch((e) => warn("india", `missed bars: ${e instanceof Error ? e.message : "failed"}; retrying in 5 minutes`));
+    if (cfg.once) await refill;
     if (weekday && p.min >= 16 * 60 + 1 && ist.evalDay !== p.ymd && (ist.closeDay === p.ymd || ist.finalDay === p.ymd)) {
       try {
         const r = cfg.dryRun ? null : await ingest.evaluate("live-india", IN_SYMBOLS);
@@ -610,7 +699,7 @@ export async function main(argv: string[]): Promise<number> {
   if (cfg.india) {
     timers.push(setInterval(indiaTick, 20_000));
     timers.push(setInterval(indiaPush, cfg.pushMsIn));
-    timers.push(setInterval(indiaRest, 10_000));
+    timers.push(setInterval(indiaRest, 5_000));
     timers.push(setInterval(segmentsPoll, 10_000));
     void segmentsPoll(true); // show the last prices after a start outside market hours too
   }

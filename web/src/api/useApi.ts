@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { pace } from "../engine/sessions";
+import { nseSession, pace } from "../engine/sessions";
+import { tooOld } from "../engine/livePush";
 import { onFlow } from "./live";
 
 /**
@@ -13,6 +14,7 @@ import { onFlow } from "./live";
 interface Entry<T = unknown> {
   data: T | undefined;
   error: unknown;
+  /** When the data was asked for: it may have been made then, however long the answer took. */
   at: number;
   inflight: Promise<T> | null;
   listeners: Set<() => void>;
@@ -23,6 +25,8 @@ export interface Snapshot<T> {
   data: T | undefined;
   error: unknown;
   loading: boolean;
+  /** When the data was asked for (0: never). */
+  at: number;
 }
 
 const cache = new Map<string, Entry>();
@@ -30,25 +34,34 @@ const cache = new Map<string, Entry>();
 function entry<T>(key: string): Entry<T> {
   let e = cache.get(key) as Entry<T> | undefined;
   if (!e) {
-    e = { data: undefined, error: null, at: 0, inflight: null, listeners: new Set(), snap: { data: undefined, error: null, loading: false } };
+    e = { data: undefined, error: null, at: 0, inflight: null, listeners: new Set(), snap: { data: undefined, error: null, loading: false, at: 0 } };
     cache.set(key, e as Entry);
   }
   return e;
 }
 
 function publish<T>(e: Entry<T>) {
-  e.snap = { data: e.data, error: e.error, loading: !!e.inflight };
+  e.snap = { data: e.data, error: e.error, loading: !!e.inflight, at: e.at };
   e.listeners.forEach((l) => l());
 }
+
+const everySecond = (f: () => void) => {
+  const t = window.setInterval(f, 1_000);
+  return () => window.clearInterval(t);
+};
+const nseOpen = () => nseSession().state === "open";
+/** True once prices asked for at `at` are more than `ms` old while their market is open, even if nothing else happens. */
+export const useAged = (at: number, ms: number, open: () => boolean = nseOpen) => useSyncExternalStore(everySecond, () => tooOld(at, ms, Date.now(), open()));
 
 export function revalidate<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
   const e = entry<T>(key);
   if (e.inflight) return e.inflight;
+  const asked = Date.now();
   const p = fetcher()
     .then((d) => {
       e.data = d;
       e.error = null;
-      e.at = Date.now();
+      e.at = asked;
       return d;
     })
     .catch((err) => {
@@ -83,7 +96,7 @@ export function clearCache(prefix = "") {
   }
 }
 
-const EMPTY: Snapshot<never> = { data: undefined, error: null, loading: false };
+const EMPTY: Snapshot<never> = { data: undefined, error: null, loading: false, at: 0 };
 
 export function useApi<T>(
   key: string | null,
