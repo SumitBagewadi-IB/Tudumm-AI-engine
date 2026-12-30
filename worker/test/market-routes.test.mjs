@@ -71,6 +71,46 @@ test("ingest returns a retryable JSON response when D1 writes fail", async () =>
   assert.equal((await response.json()).error, "market_unavailable");
 });
 
+test("ingest neither stores nor sends on a live row that was held up in market hours", async (t) => {
+  const NOW = Date.parse("2026-12-30T05:00:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const post = async (ageSec) => {
+    const writes = [];
+    const sent = [];
+    const waits = [];
+    const env = envFor(async (statements) => {
+      writes.push(...statements);
+      return statements.map(() => ({ results: [] }));
+    });
+    env.INGEST_TOKEN = "test-token";
+    env.HUB = { idFromName: () => "x", get: () => ({ publish: async (m) => void sent.push(...m) }) };
+    const at = new Date(NOW - ageSec * 1000).toISOString();
+    const response = await handleIngest(new Request("https://api.test/api/internal/ingest", {
+      method: "POST",
+      headers: { authorization: "Bearer test-token", "content-type": "application/json" },
+      body: JSON.stringify({ job: "test-job", candles: [{ symbol: "SBIN", tf: "15m", t: NOW / 1000 - 900, o: 1, h: 1, l: 1, c: 1, v: 1 }], snapshots: [{ key: "live:prices", json: { at, q: { SBIN: { p: 800, c: 1, a: NOW / 1000 - 30 } } }, asOf: at, source: "5paisa" }] }),
+    }), env, { waitUntil: (p) => waits.push(p) });
+    await Promise.all(waits);
+    assert.equal(response.status, 200);
+    return { wrote: (await response.json()).wrote, stored: writes.some((w) => JSON.stringify(w.params).includes("live:prices")), sent: sent.length };
+  };
+  const fresh = await post(5);
+  assert.deepEqual([fresh.stored, fresh.sent, fresh.wrote.candles], [true, 1, 1]);
+  const late = await post(21);
+  assert.deepEqual([late.stored, late.sent, late.wrote.candles], [false, 0, 1]);
+});
+
+test("a live price the feed confirmed too long ago is stale; a quiet but confirmed one is not", async () => {
+  const { buildUniverse } = await import("../src/market/universe.ts");
+  const now = Date.parse("2026-12-30T05:00:00Z");
+  const q = (k) => ({ p: 800, c: 1, pc: 790, a: now / 1000 - 100, ...(k ? { k } : {}) });
+  const json = JSON.stringify({ at: new Date(now - 6_000).toISOString(), q: { SBIN: q(), TCS: q(26), INFY: q(35) } });
+  const db = { read: async (stmts) => stmts.map((s) => (s.sql.includes("FROM snapshots") ? [{ key: "live:prices", json }] : [])) };
+  const u = await buildUniverse(db, now);
+  const stale = Object.fromEntries(u.instruments.map((i) => [i.symbol, i.stale]));
+  assert.deepEqual([stale.SBIN, stale.TCS, stale.INFY], [false, false, true]);
+});
+
 test("Indian 15-minute candles serve stored 5paisa bars without daily-price fallback", async () => {
   const env = envFor(async (statements) => statements.map(({ sql }) => {
     if (sql.includes("SELECT symbol, t, o, h, l, c, v FROM")) {

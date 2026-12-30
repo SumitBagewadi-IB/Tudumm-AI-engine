@@ -6,14 +6,14 @@ import type { PricePush, SegmentPush } from "../engine/livePush";
 import type { DerivativesRes } from "./market";
 
 interface ChainPush { t: "d"; at: string; symbol: string; view: DerivativesRes }
-type Push = PricePush | SegmentPush | ChainPush | { t: "calls"; at: string };
+type Push = ((PricePush | SegmentPush | ChainPush) & { late?: number }) | { t: "calls"; at: string };
 
 /** Prices come every 5 s, commodities and currencies every 15 s, index options every 10 s. */
-const QUIET_MS = { p: 13_000, s: 35_000, d: 25_000 };
+const QUIET_MS = { p: 11_000, s: 35_000, d: 25_000 };
 /** Nothing pushed stays on screen longer than this without a newer push. */
 const KEEP_MS = 45_000;
-/** Share prices: with the feed's and the server's own 20 s each, nothing shown is over a minute old. */
-const KEEP_PRICES_MS = 20_000;
+/** Share prices: they are up to 40 s old when sent (worker/src/market/live.ts), so nothing shown is over a minute old. */
+const KEEP_PRICES_MS = 17_000;
 const HIDDEN_MS = 60_000;
 
 interface Got<T> { msg: T; ms: number }
@@ -45,7 +45,8 @@ export const pricesFlow = () => recent(got.p, QUIET_MS.p);
 export const segmentsFlow = () =>
   (recent(got.s.commodity, QUIET_MS.s) || recent(got.s.currency, QUIET_MS.s)) && (nseSession().state !== "open" || pricesFlow());
 export const chainFlows = (symbol: string) => recent(got.d[symbol], QUIET_MS.d);
-export const lastPrices = (): PricePush | null => (recent(got.p, KEEP_PRICES_MS) ? got.p!.msg : null);
+/** The last prices sent and when, if that was after `since`. */
+export const lastPrices = (since: number): Got<PricePush> | null => (recent(got.p, KEEP_PRICES_MS) && got.p!.ms >= since ? got.p : null);
 
 /** Prices arrived. */
 export const onPrices = (f: (p: PricePush) => void) => on(prices, f);
@@ -68,8 +69,8 @@ function receive(text: string) {
   } catch {
     return;
   }
-  const ms = Date.now();
   if (m.t === "calls") return tell(calls);
+  const ms = Date.now() - (m.late ?? 0);
   if (m.t === "p") {
     if (got.p && Date.parse(m.at) < Date.parse(got.p.msg.at)) return;
     got = { ...got, p: { msg: m, ms } };

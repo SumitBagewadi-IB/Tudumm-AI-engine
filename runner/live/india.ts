@@ -13,6 +13,11 @@ import { parseNetDate } from "./fivepaisa.ts";
 export const IN_DEFS = INSTRUMENTS.filter((i) => i.market === "IN");
 export const VIX = "INDIAVIX";
 const MAX_LIVE_QUOTE_AGE_MS = 120_000;
+/** An index is worked out every second or so, so an older time on it means it is frozen. */
+export const INDEX_MAX_MS = 20_000;
+const INDICES = new Set([...IN_DEFS.filter((i) => i.assetClass === "index").map((i) => i.symbol), VIX]);
+/** For the live row: how long ago the price was confirmed, once that is longer than the server assumes (LIVE_MAX_SEC). */
+export const unconfirmed = (ms: number): { k?: number } => (ms > 20_000 ? { k: Math.ceil(ms / 1000) } : {});
 
 /** Index names as they can appear in the scrip master (Name / FullName / SymbolRoot / ScripData). */
 const INDEX_NAMES: Record<string, string[]> = {
@@ -337,14 +342,18 @@ export class IndiaBook {
     this.byToken = new Map([...m.entries()].map(([sym, s]) => [s.code, sym]));
   }
 
-  apply(t: FpTick, nowMs: number): void {
+  /** `seenMs`: the time this tick proves the price for, see FeedClock. */
+  apply(t: FpTick, nowMs: number, seenMs = nowMs): void {
     const sym = t.Token !== undefined ? this.byToken.get(t.Token) : undefined;
     if (!sym) return;
     const last = Number(t.LastRate);
     if (!Number.isFinite(last) || last <= 0) return;
     const tickMs = parseNetDate(t.TickDt);
     if (tickMs === null || tickMs > nowMs + 5_000 || nowMs - tickMs > MAX_LIVE_QUOTE_AGE_MS) return;
-    if (tickMs < (this.lastMarketTickMs.get(sym) ?? 0)) return;
+    if (tickMs < (this.lastMarketTickMs.get(sym) ?? 0)) {
+      this.lastTickMs.set(sym, seenMs); // REST can trail the stream by a trade
+      return;
+    }
     this.lastMarketTickMs.set(sym, tickMs);
     const previousClose = Number(t.PClose);
     const pc = Number.isFinite(previousClose) && previousClose > 0 ? previousClose : null;
@@ -376,7 +385,7 @@ export class IndiaBook {
     // unchanged prices wait for the once-a-minute heartbeat (daily write quota)
     if (this.quotes.get(sym)?.price !== last) this.dirty.add(sym);
     this.quotes.set(sym, q);
-    this.lastTickMs.set(sym, nowMs);
+    this.lastTickMs.set(sym, seenMs);
     if (sym === VIX) return;
     if (nseSessionOpen(tickMs)) this.addToBar(sym, last, volume, tickMs); // no 09:00 or 15:30 bar from pre-open and closing prices
     // today's forming daily bar (the engine only evaluates completed bars; the lifecycle uses its
@@ -433,13 +442,14 @@ export class IndiaBook {
     const bucket = Math.floor(nowMs / 900_000) * 900;
     for (const [sym, q] of this.quotes) {
       const at = Date.parse(q.asOf);
-      if (q.source !== "5paisa" || !(nowMs - at <= MAX_LIVE_QUOTE_AGE_MS) || nowMs - (this.lastTickMs.get(sym) ?? 0) > maxMs) continue;
+      const quietMs = nowMs - (this.lastTickMs.get(sym) ?? 0);
+      if (q.source !== "5paisa" || !(nowMs - at <= (INDICES.has(sym) ? INDEX_MAX_MS : MAX_LIVE_QUOTE_AGE_MS)) || quietMs > maxMs) continue;
       const day = this.bars.get(sym);
       const b = [bucket - 900, bucket].flatMap((t) => {
         const x = this.intradayBars.get(`${sym}|${t}`);
         return x ? [[x.t, x.o, x.h, x.l, x.c, x.v] as [number, number, number, number, number, number]] : [];
       });
-      out[sym] = { p: q.price, c: q.changePct, a: Math.floor(at / 1000), pc: q.prevClose, ...(day ? { d: [day.o, day.h, day.l, day.v] as [number, number, number, number] } : {}), ...(b.length ? { b } : {}) };
+      out[sym] = { p: q.price, c: q.changePct, a: Math.floor(at / 1000), pc: q.prevClose, ...(day ? { d: [day.o, day.h, day.l, day.v] as [number, number, number, number] } : {}), ...(b.length ? { b } : {}), ...unconfirmed(quietMs) };
     }
     return out;
   }

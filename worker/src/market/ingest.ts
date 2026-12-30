@@ -2,14 +2,14 @@
 // Bearer INGEST_TOKEN (503 when unset), strict validation, bounded sizes, then optional engine run.
 import type { Env } from "../env";
 import { json, safeEqual } from "../lib/edge";
-import { BY_SYMBOL, SOURCES } from "./instruments";
+import { BY_SYMBOL, nseSessionOpen, SOURCES } from "./instruments";
 import type { CandleRow, CandleTf, QuoteRow, SnapshotRow, SourceId } from "./types";
 import { d1Db, healthStmts, pruneCandles, stmt, upsertCandles, upsertQuotes, upsertSnapshots } from "./store";
 import { readFlag, runCycle } from "./service";
 import { dispatchOutbox, dispatchPrices } from "./outbox";
 import { marketUnavailable } from "./http";
 import { hubMessages, tellVisitors } from "./push";
-import { LIVE_KEY, type LiveSnapshot } from "./live";
+import { isCurrent, LIVE_KEY, type LiveSnapshot } from "./live";
 
 const TFS = new Set<CandleTf>(["15m", "1H", "4H", "1D", "1W"]);
 const SRC = new Set<string>(SOURCES.map((s) => s.id));
@@ -90,6 +90,8 @@ export async function handleIngest(request: Request, env: Env, ctx: ExecutionCon
   } catch (e) {
     return json({ error: "bad_request", detail: e instanceof Invalid ? e.message : "invalid body" }, {}, 400);
   }
+  // A live row that was held up on the way is not news: it must not replace a newer one, reach pages or move calls.
+  if (nseSessionOpen(now.getTime())) snaps = snaps.filter((s) => s.key !== LIVE_KEY || isCurrent(s.json as LiveSnapshot, now.getTime()));
   // The live row carries every tracked instrument's price: open calls and price alerts follow it too.
   const live = snaps.find((s) => s.key === LIVE_KEY)?.json as LiveSnapshot | undefined;
   const fresh: Record<string, { price: number; prevClose: number | null; asOf: string }> = {};
