@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { Check, ExternalLink } from "lucide-react";
 import { useConfig } from "../api/config";
 import { consentApi } from "../api/endpoints";
-import { errorText } from "../api/client";
-import { patchMe, useSession } from "../api/session";
+import { ApiError, errorText } from "../api/client";
+import { patchMe, refreshMe, requestSignOut, useSession } from "../api/session";
 import { track } from "../api/events";
 import type { Consent } from "../api/types";
 import { PERSONAS, updateProfile, useProfile, type Persona } from "../engine/profile";
 import { fmtMoney } from "../engine/format";
+import { useFocusTrap } from "./hooks";
 import { LogoMark } from "./Logo";
 
 export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; onDone: () => void }) {
@@ -18,6 +20,7 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
   const [risk, setRisk] = useState(profile.riskPct);
   const last = 2;
   const boxRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(boxRef);
   const session = useSession();
   const legal = useConfig().config?.legal ?? null;
   const signedIn = session.status === "signed_in";
@@ -52,7 +55,10 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
         for (const d of docs) last = await consentApi.accept(d.kind, d.version);
         if (last) patchMe({ consents: last.consents, pendingConsents: last.pendingConsents });
       } catch (e) {
-        setConsentErr(errorText(e));
+        if (e instanceof ApiError && e.code === "old_version" && (await refreshMe())) {
+          setAgree({});
+          setConsentErr("A document was updated while this page was open. Read the new version, tick it and continue.");
+        } else setConsentErr(errorText(e));
         setSaving(false);
         return;
       }
@@ -92,7 +98,7 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
 
         {step === 0 && (
           <section>
-            <p className="eyebrow">Set up your terminal</p>
+            <p className="eyebrow">Set up Tudumm</p>
             <h2 id="onb-title" className="onb__title serif">
               How do you <em>trade</em>?
             </h2>
@@ -187,7 +193,25 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
                 </label>
               ))}
             </div>
-            <p className="onb__fine">You can view or withdraw consents any time in Account.</p>
+            <p className="onb__fine">
+              {!allAgreed && (docs.length > 1 ? "Tick each box to continue. " : "Tick the box to continue. ")}
+              {signedIn ? (
+                <>
+                  Don't agree?{" "}
+                  {consentOnly && (
+                    <>
+                      You can download your data or delete your account in <Link className="u-link" to="/app/account">Account</Link>, or{" "}
+                    </>
+                  )}
+                  <button type="button" className="u-link" onClick={() => requestSignOut()}>
+                    {consentOnly ? "sign out" : "Sign out"}
+                  </button>
+                  .
+                </>
+              ) : (
+                "You can view or withdraw consents any time in Account."
+              )}
+            </p>
             {consentErr && (
               <p className="form-err" role="alert">
                 {consentErr}

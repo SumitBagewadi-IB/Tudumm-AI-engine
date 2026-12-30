@@ -240,24 +240,6 @@ The owner adds analysts in `/admin/analysts` and gives each one an access key (s
 - With `require_signal_approval` on, calls are held until an admin releases them in Engine.
 - `analyst_research` in the strategy kill switches pauses publishing per market.
 
-### Trade room and invest room
-
-`/app/trade` (Intermediate and Pro) lets users follow open calls, read analyst notes and see results of the calls they followed. `/app/invest` (Pro) has long-term ideas and a private list of the user's own holdings. Everyone else gets a preview; `ROOM_PLANS` in `rooms/shared.ts` sets who gets what. Requires migration `0006_rooms.sql`; **apply it before deploying**.
-
-| Route | Auth | Notes |
-|---|---|---|
-| `GET /api/v1/rooms/trade` · `/rooms/invest` | optional | locked text is left out of the response, with `locked: true` |
-| `POST/DELETE /api/v1/rooms/trade/:id/follow` | user | following needs the plan, unfollowing doesn't |
-| `POST/DELETE /api/v1/rooms/invest/ideas/:id/save` | user | same rule |
-| `/api/v1/rooms/invest/holdings[/:id[/sell]]` | user | adding needs the plan; editing, selling and deleting don't, so a lapsed plan never traps data |
-| `/api/analyst/rooms` · `/rooms/calls/:id/updates` · `/rooms/ideas[/:id/updates\|/close]` | analyst | notes, ideas, updates |
-| `/api/admin/rooms` · `/rooms/visibility` | admin | hide or show a post; audited |
-
-- Posts can't be edited or deleted (database triggers). The admin can only hide them.
-- Notes never change a call's levels or result. Closed ideas and their results are public.
-- Holdings are entered by the user, totalled per currency and never converted. They're in the account export and removed with the account.
-- No user chat and no order placement.
-
 ## Capabilities: what's on with no secrets
 
 | Capability | Needs | Without it |

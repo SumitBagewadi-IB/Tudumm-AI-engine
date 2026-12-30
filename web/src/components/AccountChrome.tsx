@@ -3,12 +3,13 @@ import { Link, useNavigate } from "react-router-dom";
 import { Bell, CheckCheck, LifeBuoy, LogOut, Megaphone, Sparkles, UserRound, X } from "lucide-react";
 import { useConfig } from "../api/config";
 import { notificationsApi } from "../api/endpoints";
-import { openSignIn, patchMe, signOut, useSession } from "../api/session";
+import { askSignOut, openSignIn, patchMe, requestSignOut, signOut, useSession, useSignOutAsk } from "../api/session";
 import { useApi } from "../api/useApi";
 import { errorText } from "../api/client";
 import type { Announcement, Notification } from "../api/types";
 import { storage } from "../engine/profile";
 import { fmtAsOf } from "./badges";
+import { useFocusTrap } from "./hooks";
 import { toast } from "./ui";
 
 /* ---------------- shared popover behaviour ---------------- */
@@ -102,13 +103,52 @@ function AvatarMenu() {
             className="menu__item"
             onClick={() => {
               setOpen(false);
-              void signOut();
+              requestSignOut();
             }}
           >
             <LogOut size={15} aria-hidden="true" /> Sign out
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/* ---------------- sign-out check ---------------- */
+/** Shown only to people who couldn't sign back in. */
+export function SignOutDialog() {
+  const ask = useSignOutAsk();
+  return ask ? <SignOutAsk all={ask.all} /> : null;
+}
+function SignOutAsk({ all }: { all: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    box.current?.querySelector<HTMLElement>("button")?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && askSignOut(null);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      prev?.focus?.();
+    };
+  }, []);
+  return (
+    <div className="modal" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && askSignOut(null)}>
+      <div className="modal__box sheet" role="alertdialog" aria-modal="true" aria-labelledby="out-title" aria-describedby="out-why" ref={box}>
+        <h2 id="out-title" className="sheet__title serif">
+          You may not get <em>back in yet</em>
+        </h2>
+        <p id="out-why" className="sheet__lede">
+          Your account has or had a plan, a payment or a connected broker, so signing in again needs a code sent to your email. Sign-in emails aren't on yet. If you sign out {all ? "everywhere" : "here"} now, you can't sign in again until they are.
+        </p>
+        <button type="button" className="btn btn--primary btn--lg sheet__cta" onClick={() => askSignOut(null)}>
+          Stay signed in
+        </button>
+        <button type="button" className="btn sheet__cta" onClick={() => (askSignOut(null), void signOut({ all }))}>
+          Sign out anyway
+        </button>
+      </div>
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { Onboarding } from "../../components/Onboarding";
 import { SessionChip, Toaster } from "../../components/ui";
 import { IndexStrip } from "../../components/IndexStrip";
 import { DataBanner, Disclaimer, EngineTag, LegalLinks, OfflineBanner } from "../../components/badges";
-import { AnnouncementBar, AuthControl } from "../../components/AccountChrome";
+import { AnnouncementBar, AuthControl, SignOutDialog } from "../../components/AccountChrome";
 import { SharedBanner, ShareSheet } from "../../components/share";
 import { PlanChip, PlanIntent, UpgradeDialog } from "../../components/plans";
 import { useSession } from "../../api/session";
@@ -38,7 +38,9 @@ export function AppShell() {
   // Visitors see the calls first; setup opens when they ask for it, or once they have an account.
   const [setup, setSetup] = useState(false);
   const signedIn = session.status === "signed_in";
-  const showOnboarding = !onLink && (setup || consentDue || (!profile.onboarded && (signedIn || fromPersona)));
+  // Someone who won't accept the terms can still reach their data, delete the account or ask for help.
+  const wayOut = profile.onboarded && !setup && /^\/app\/(account|support)\b/.test(location.pathname);
+  const showOnboarding = !onLink && !wayOut && (setup || consentDue || (!profile.onboarded && (signedIn || fromPersona)));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -59,7 +61,7 @@ export function AppShell() {
 
   return (
     <div className="shell">
-      <aside className="side" aria-label="Terminal navigation">
+      <aside className="side" aria-label="Main navigation">
         <Link to="/" className="side__brand" aria-label="Tudumm home">
           <span className="side__word">
             <Wordmark height={26} />
@@ -129,6 +131,7 @@ export function AppShell() {
           <p className="disclaimer disclaimer--key">Tudumm is in beta. It shows data and analysis, not investment advice. Trading involves risk of loss.</p>
           <Disclaimer />
           <nav className="app-foot__links" aria-label="Legal and help">
+            <Link to="/app/proof">Proof</Link>
             <Link to="/app/plans">Plans</Link>
             <LegalLinks />
           </nav>
@@ -138,7 +141,7 @@ export function AppShell() {
         </footer>
       </div>
 
-      <nav className="tabbar" aria-label="Terminal navigation">
+      <nav className="tabbar" aria-label="Main navigation">
         {NAV.filter((n) => n.to !== "/app/profile" && n.to !== "/app/proof").map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} className="tabbar__item">
             <n.icon size={19} aria-hidden="true" />
@@ -151,6 +154,7 @@ export function AppShell() {
       {showOnboarding && <Onboarding initialStep={!setup && profile.onboarded && consentDue ? 2 : fromPersona ? 1 : 0} onDone={() => setSetup(false)} />}
       <PlanIntent />
       <UpgradeDialog />
+      <SignOutDialog />
       <ShareSheet />
       <Toaster />
     </div>

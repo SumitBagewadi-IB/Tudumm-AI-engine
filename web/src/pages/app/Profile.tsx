@@ -38,7 +38,7 @@ export default function Profile() {
         <div>
           <p className="eyebrow">Profile</p>
           <h1 className="phead__title serif">
-            Your terminal, <em>your risk.</em>
+            Your style, <em>your risk.</em>
           </h1>
         </div>
         <p className="phead__note">{signedIn ? "Saved to your account, on every device you sign in on." : "Saved in this browser only. Nothing is sent anywhere until you sign in."}</p>
@@ -177,10 +177,10 @@ export default function Profile() {
             <span className="eyebrow">Reset this browser</span>
           </header>
           <div className="panel__body">
-            <p className="t2">Clears your profile, watchlist and tracked signals from this browser and shows onboarding again.</p>
+            <p className="t2">{signedIn ? "Clears what Tudumm saved in this browser, including any holdings you added. Your account, watchlist and tracked calls aren't touched." : "Clears your profile, watchlist, tracked calls and any holdings you added from this browser. This can't be undone."}</p>
             {!confirm ? (
               <button type="button" className="btn btn--danger" onClick={() => setConfirm(true)}>
-                <RotateCcw size={14} aria-hidden="true" /> Reset local data
+                <RotateCcw size={14} aria-hidden="true" /> Reset this browser
               </button>
             ) : (
               <div className="prof__confirm">

@@ -15,7 +15,7 @@ import type { Ticket } from "../../api/types";
 
 const CATEGORIES: { id: string; label: string; hint: string }[] = [
   { id: "bug", label: "Something's broken", hint: "What you did, what you expected and what happened instead." },
-  { id: "signal", label: "A signal or data question", hint: "Include the symbol and, if you have it, the signal id (e.g. SIG-NIFTY-…)." },
+  { id: "signal", label: "A call or price question", hint: "Include the share or index name and roughly when you saw it." },
   { id: "account", label: "Account or sign-in", hint: "Never send us a sign-in code. We'll never ask for one." },
   { id: "billing", label: "Plans and payments", hint: "For a payment, give the date and the payment ID from your receipt. Never send card details." },
   { id: "grievance", label: "Complaint / grievance", hint: "Tell us what went wrong and what outcome you want. Grievances are tracked by age." },
@@ -81,7 +81,7 @@ export default function Support() {
             </header>
             <div className="panel__body sup__faq">
               <p>
-                <b>Is a signal advice?</b> No. Calls are informational and not investment advice; read the{" "}
+                <b>Is a call advice?</b> No. Calls are informational and not investment advice; read the{" "}
                 <Link className="u-link" to="/risk">
                   risk disclosure
                 </Link>
@@ -184,14 +184,14 @@ function NewTicket({ signedIn }: { signedIn: boolean }) {
                 : "Replies appear in My tickets and the bell. Email copies aren't switched on yet."
               : caps.emailDelivery
                 ? "We'll reply to the email you gave."
-                : "Email delivery isn't switched on yet, so we can't email you a reply. Sign in with the same email to read replies in the app."}
+                : "We'll read it, but we can't reply yet because our emails aren't on. If you need an answer, sign in and send it again from your account: replies then show up here."}
           </p>
           <div className="sup__actions">
             <button type="button" className="btn" onClick={() => setDone(null)}>
               Write another
             </button>
-            {!signedIn && (
-              <button type="button" className="btn btn--primary" onClick={() => openSignIn("Sign in to read replies to your ticket")}>
+            {!signedIn && !caps.emailDelivery && (
+              <button type="button" className="btn btn--primary" onClick={() => openSignIn("Sign in to write to us and read replies here.")}>
                 <LogIn size={15} aria-hidden="true" /> Sign in
               </button>
             )}
@@ -211,11 +211,11 @@ function NewTicket({ signedIn }: { signedIn: boolean }) {
       <form className="panel__body sup__form" onSubmit={submit} noValidate>
         {!signedIn && !caps.emailDelivery && (
           <p className="sup__note sup__note--warn">
-            Email delivery isn't switched on yet. If you write as a guest we can read your ticket but can't email you back.{" "}
+            Our emails aren't on yet. If you write as a guest we'll read it but can't reply.{" "}
             <button type="button" className="u-link sup__linkbtn" onClick={() => openSignIn("Sign in so replies to your ticket reach you")}>
               Sign in first
             </button>{" "}
-            to get replies in the app.
+            to get replies here. If you can't sign in, write from a browser that's still signed in.
           </p>
         )}
         <label className="field">

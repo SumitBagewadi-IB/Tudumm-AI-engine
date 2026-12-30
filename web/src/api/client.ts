@@ -99,7 +99,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   } catch (err) {
     if ((err as { name?: string })?.name === "AbortError") throw err;
     markOffline();
-    throw new ApiError(0, "network", "You're offline or Tudumm can't be reached. Retrying…");
+    throw new ApiError(0, "network", "Tudumm can't be reached. Check your connection and try again.");
   }
   const ct = res.headers.get("content-type") ?? "";
   const isJson = ct.includes("application/json");
@@ -116,34 +116,33 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
     return (isJson ? data : await res.text().catch(() => "")) as T;
   }
   // The Vite dev proxy answers 500/502/504 with a non-JSON body when the Worker isn't running.
-  if (!isJson && res.status >= 500) throw new ApiError(res.status, "api_unreachable", "The Tudumm API isn't reachable right now.");
+  if (!isJson && res.status >= 500) throw new ApiError(res.status, "api_unreachable", "Tudumm can't be reached right now. Try again in a minute.");
   markOnline();
   const d = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
   const code = typeof d.error === "string" ? d.error : `http_${res.status}`;
   const retryAfter = Number(res.headers.get("retry-after") ?? d.retryAfter ?? NaN);
-  const err = new ApiError(res.status, code, humanMessage(res.status, code, d), d, Number.isFinite(retryAfter) ? retryAfter : null);
+  const err = new ApiError(res.status, code, humanMessage(res.status, code, d, retryAfter), d, Number.isFinite(retryAfter) ? retryAfter : null);
   if (res.status === 401 && !opts.quietAuth && (code === "auth_required" || code === "invalid_token")) authListeners.forEach((l) => l("unauthorized"));
   if (res.status === 403 && code === "account_suspended") authListeners.forEach((l) => l("suspended"));
   throw err;
 }
 
 const CODE_MESSAGES: Record<string, string> = {
-  rate_limited: "Slow down — try again in a minute.",
   account_suspended: "This account is suspended. Contact support if you think that's a mistake.",
   account_unavailable: "That account has been closed.",
-  email_verification_required: "To protect this account, new sign-ins are paused until sign-in emails are on. Devices already signed in keep working. Contact support if you need help.",
+  email_verification_required: "This account has or had a plan, a payment or a connected broker, so it only opens with a code sent to its email, and sign-in emails aren't on yet. A browser that's already signed in keeps working.",
   signups_closed: "New sign-ups are paused right now. Try again later.",
   email_unavailable: "Email sign-in isn't available right now.",
   email_send_failed: "We couldn't send the email. Try again in a minute.",
-  invalid_code: "That code isn't right.",
-  code_expired: "That code has expired. Ask for a new one.",
+  invalid_code: "That code doesn't work here. A code works once, only in the browser that asked for it, and only the newest one counts. Get a new code below.",
+  code_expired: "That code has expired. Get a new one below.",
   turnstile_required: "Complete the human check and try again.",
   turnstile_failed: "The human check didn't pass. Try again.",
   turnstile_unavailable: "The human check is temporarily unavailable. Try again shortly.",
   auth_required: "Sign in to do that.",
   invalid_token: "Your session ended. Sign in again.",
   bad_origin: "This request was refused for safety (cross-origin).",
-  alert_limit_reached: "You've reached the alert limit for your plan.",
+  alert_limit_reached: "You've used all the alerts in your plan. Delete one you don't need in Account to make room.",
   limit_reached: "That list is full.",
   ticket_closed: "That ticket is closed. Open a new one instead.",
   code_not_found: "That code is wrong, expired or already used. Start again from the extension.",
@@ -154,15 +153,23 @@ const CODE_MESSAGES: Record<string, string> = {
   payload_too_large: "That's too long.",
 };
 
-function humanMessage(status: number, code: string, d: Record<string, unknown>): string {
-  if (status === 429) return CODE_MESSAGES.rate_limited;
+/** "in about 5 minutes", from the server's wait in seconds. */
+function waitWords(sec: number): string {
+  if (!(sec > 0)) return "in a little while";
+  if (sec <= 90) return "in a minute";
+  const [n, unit] = sec < 5400 ? [Math.ceil(sec / 60), "minutes"] : [Math.ceil(sec / 3600), "hours"];
+  return `in about ${n} ${unit}`;
+}
+
+function humanMessage(status: number, code: string, d: Record<string, unknown>, retryAfter = NaN): string {
+  if (status === 429) return `That's too many tries for now. Try again ${waitWords(retryAfter)}.`;
   if (code === "invalid_input") {
     const field = typeof d.field === "string" ? d.field : "input";
     const msg = typeof d.message === "string" ? d.message : "is invalid";
     return `${field.charAt(0).toUpperCase()}${field.slice(1)} ${msg}.`;
   }
   if (code === "invalid_code" && typeof d.attemptsLeft === "number") {
-    return d.attemptsLeft > 0 ? `That code isn't right. ${d.attemptsLeft} ${d.attemptsLeft === 1 ? "try" : "tries"} left.` : "Too many wrong tries. Ask for a new code.";
+    return d.attemptsLeft > 0 ? `That code isn't right. ${d.attemptsLeft} ${d.attemptsLeft === 1 ? "try" : "tries"} left.` : "Too many wrong tries. Get a new code below.";
   }
   if (CODE_MESSAGES[code]) return CODE_MESSAGES[code];
   if (typeof d.message === "string" && d.message) return d.message;

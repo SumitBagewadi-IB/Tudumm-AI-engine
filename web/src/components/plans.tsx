@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Check, Sparkles, X } from "lucide-react";
-import { errorText } from "../api/client";
+import { ApiError, errorText } from "../api/client";
 import { getConfigState, useConfig, usePlans } from "../api/config";
 import { billingApi } from "../api/endpoints";
 import { track } from "../api/events";
 import { getSession, openSignIn, refreshMe, useSession } from "../api/session";
 import type { PlanDef } from "../api/types";
 import { useProfile } from "../engine/profile";
+import { useFocusTrap } from "./hooks";
 import { toast } from "./ui";
 
 export type PaidPlan = "pro" | "elite";
@@ -53,6 +54,8 @@ const store = {
   },
 };
 
+const notOpen = () => new ApiError(503, "billing_unavailable", "Payments aren't open right now. Nothing was charged.");
+
 async function act(plan: PaidPlan, from: string): Promise<void> {
   const what = actionFor(plan);
   if (what === "trial") {
@@ -63,9 +66,9 @@ async function act(plan: PaidPlan, from: string): Promise<void> {
   } else if (what === "pay") {
     const b = await billingApi.get();
     const provider = b.providers[0];
-    if (!b.enabled || !provider) throw new Error("billing");
+    if (!b.enabled || !provider) throw notOpen();
     const r = await billingApi.checkout(plan, provider);
-    if (!r.url) throw new Error("billing");
+    if (!r.url) throw notOpen();
     track("checkout_start", { plan, from });
     store.set(PAID_FROM, `${getSession().me?.plan.id}|${getSession().me?.plan.expiresAt ?? ""}`);
     window.location.assign(r.url);
@@ -90,8 +93,15 @@ export function PlanIntent() {
     const raw = store.get(INTENT);
     if (!raw) return;
     store.set(INTENT, null);
-    const [plan, from = "", at = "0"] = raw.split("|");
+    const [plan, from = "", at = "0", wanted = ""] = raw.split("|");
     if ((plan !== "pro" && plan !== "elite") || Date.now() - Number(at) > 30 * 60_000) return;
+    // They asked for something free. Never turn that into a payment page without asking.
+    if (wanted === "trial" && actionFor(plan) !== "trial") {
+      const have = getSession().me?.plan;
+      toast(have && have.id !== "free" ? `You already have ${have.name}.` : "The free trial is once per email inbox, and this one can't start another. Nothing was charged.");
+      navigate(`/app/plans?plan=${plan}`);
+      return;
+    }
     act(plan, from).catch((e) => {
       toast(errorText(e));
       navigate(`/app/plans?plan=${plan}`);
@@ -136,7 +146,7 @@ export function PlanButton({ plan, from, className = "", onDone }: { plan: PaidP
     if (s.status !== "signed_in") {
       const c = cfg.caps;
       if (!(c.emailDelivery || c.devCodes || c.googleSignIn)) return setErr("Sign-in isn't available right now. Try again in a minute.");
-      store.set(INTENT, `${plan}|${from}|${Date.now()}`);
+      store.set(INTENT, `${plan}|${from}|${Date.now()}|${what}`);
       if (!pathname.startsWith("/app")) navigate(`/app/plans?plan=${plan}`);
       openSignIn(what === "trial" ? "Sign in to start your free Intermediate trial. No card needed." : `Sign in to continue with ${NAME[plan]}.`);
       onDone?.();
@@ -186,15 +196,28 @@ export function PlanNudge({ plan, from, children }: { plan: PaidPlan; from: stri
   );
 }
 
+/** Until sign-in emails are on, an account with a plan can't be opened from a second browser. Say so before it matters. */
+export function StaySignedIn({ plan }: { plan?: PaidPlan }) {
+  const s = useSession();
+  const { caps, config } = useConfig();
+  if (!caps.devCodes || caps.emailDelivery || caps.googleSignIn || s.me?.signInPaused) return null;
+  if (plan && !["trial", "pay"].includes(actionFor(plan))) return null;
+  if (!caps.payments && !(s.me ? s.me.plan.trial?.available : config?.flags?.pro_trial)) return null;
+  return <p className="t2 plansp__note">Sign-in emails aren't on yet. Once a trial or plan starts, stay signed in on this browser: until they are, you can't sign in again or on another device.</p>;
+}
+
 function PlanTerms({ plan }: { plan: PaidPlan }) {
   const p = usePlans().find((x) => x.id === plan);
   return (
-    <p className="t2">
-      Part of {plan === "pro" ? "Intermediate and Pro" : "Pro"}. {fmtInr(p?.priceInrPaise ?? 0)} for 30 days, no auto-renewal.{" "}
-      <Link className="u-link" to={`/app/plans?plan=${plan}`} onClick={closeUpgrade}>
-        Compare plans
-      </Link>
-    </p>
+    <>
+      <p className="t2">
+        Part of {plan === "pro" ? "Intermediate and Pro" : "Pro"}. {fmtInr(p?.priceInrPaise ?? 0)} for 30 days, no auto-renewal.{" "}
+        <Link className="u-link" to={`/app/plans?plan=${plan}`} onClick={closeUpgrade}>
+          Compare plans
+        </Link>
+      </p>
+      <StaySignedIn plan={plan} />
+    </>
   );
 }
 
@@ -203,6 +226,8 @@ interface Ask {
   plan: PaidPlan;
   from: string;
   title: string;
+  /** The limit can also be met by deleting an alert. */
+  orDelete?: boolean;
 }
 let ask: Ask | null = null;
 const subs = new Set<() => void>();
@@ -229,18 +254,12 @@ function Upgrade({ a }: { a: Ask }) {
   useGateView(a.plan, a.from);
   const p = usePlans().find((x) => x.id === a.plan);
   const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     box.current?.querySelector<HTMLElement>(".planbtn button")?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return closeUpgrade();
-      if (e.key !== "Tab") return;
-      const f = [...(box.current?.querySelectorAll<HTMLElement>("a[href], button:not([disabled])") ?? [])];
-      const edge = e.shiftKey ? f[0] : f[f.length - 1];
-      if (edge && document.activeElement === edge) {
-        e.preventDefault();
-        (e.shiftKey ? f[f.length - 1] : f[0])?.focus();
-      }
+      if (e.key === "Escape") closeUpgrade();
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -262,6 +281,11 @@ function Upgrade({ a }: { a: Ask }) {
         </h2>
         <Features items={p?.features ?? []} />
         <PlanButton plan={a.plan} from={a.from} className="btn--primary btn--lg" onDone={closeUpgrade} />
+        {a.orDelete && (
+          <p className="t2">
+            Or <Link className="u-link" to="/app/account" onClick={closeUpgrade}>delete an alert you don't need</Link> to make room.
+          </p>
+        )}
         <PlanTerms plan={a.plan} />
       </div>
     </div>

@@ -6,6 +6,7 @@ import "./analyst.css";
 import { LogoMark } from "../components/Logo";
 import { api, ApiError, onAuthLost } from "../admin/api";
 import { ago, dateTime, signed } from "../admin/format";
+import { nseSession } from "../engine/sessions";
 import { useApi, useInterval, useMutation, useNow } from "../admin/hooks";
 import { Async, ConfirmDialog, Empty, ErrorNote, Loading, PageHead, Pill, Section, Tabs, type Tone } from "../admin/ui";
 import { Composer } from "./Composer";
@@ -157,7 +158,7 @@ function Desk({ me, active, onSignOut }: { me: AnalystMe; active: boolean; onSig
           <div className="adm-banner adm-banner--ok" role="status">
             <b>{done.held ? `${done.symbol} sent for approval` : `${done.symbol} published`}</b>
             <span className="mono">{done.id}</span>
-            <span>{done.held ? "Users will see it once the owner releases it." : done.status === "active" ? "The price is in your entry zone, so the call is active." : "Waiting for the price to reach your entry zone."}</span>
+            <span>{done.held ? "Users will see it once the owner releases it." : done.status === "active" ? "The price is in your entry zone, so the call is active." : nseSession().state === "open" ? "Waiting for the price to reach your entry zone." : "The market is closed, so the call waits. It can only start at prices from the next session."}</span>
             <button type="button" className="btn btn--sm btn--ghost" onClick={() => setDone(null)}>
               Dismiss
             </button>

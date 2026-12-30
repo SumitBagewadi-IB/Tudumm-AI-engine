@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { PAGES } from "../../../worker/src/lib/pages";
 
 const mq = typeof window !== "undefined" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
@@ -60,6 +60,23 @@ export function useCountUp(target: number, runKey: string | number | null, durat
     if (runKey === null || reduced) setV(target);
   }, [target, runKey, reduced]);
   return v;
+}
+
+/** Keeps Tab inside an open dialog (the last one on the page, if one opens over another). */
+export function useFocusTrap(box: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = box.current;
+      if (e.key !== "Tab" || !el || [...document.querySelectorAll('[aria-modal="true"]')].pop() !== el) return;
+      const f = [...el.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])")];
+      const [from, to] = e.shiftKey ? [f[0], f[f.length - 1]] : [f[f.length - 1], f[0]];
+      if (el.contains(document.activeElement) && document.activeElement !== from) return;
+      e.preventDefault();
+      to?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [box]);
 }
 
 /** The page's public title, the same one search engines and shared links get. */

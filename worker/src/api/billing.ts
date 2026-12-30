@@ -64,7 +64,7 @@ export function trialEmail(email: string): string {
 export const trialHash = (env: Env, email: string) => hashSecret(env, "trial", trialEmail(email));
 
 /** What this person can still do about plans; shown everywhere the app offers an upgrade. */
-export async function planOffer(env: Env, user: UserRow): Promise<{ trial: { available: boolean; active: boolean; days: number }; interest: string[] }> {
+export async function planOffer(env: Env, user: UserRow): Promise<{ trial: { available: boolean; active: boolean; days: number }; ended: { name: string; at: string; trial: boolean } | null; interest: string[] }> {
   const r = await first<{ ends: string | null; interest: string | null; flag: number | null; used: number }>(
     env,
     `SELECT (SELECT ends_at FROM plan_trials WHERE user_id = ?1) AS ends,
@@ -78,6 +78,7 @@ export async function planOffer(env: Env, user: UserRow): Promise<{ trial: { ava
   const plan = effectivePlan(user.plan, user.plan_expires_at);
   return {
     trial: { available: on && !r?.ends && !r?.used && plan === "free", active: plan === "pro" && !!r?.ends && r.ends === user.plan_expires_at, days: TRIAL_DAYS },
+    ended: plan === "free" && user.plan !== "free" && user.plan_expires_at ? { name: PLAN_BY_ID[user.plan as PlanId]?.name ?? "paid", at: user.plan_expires_at, trial: r?.ends === user.plan_expires_at } : null,
     interest: r?.interest ? r.interest.split(",") : [],
   };
 }

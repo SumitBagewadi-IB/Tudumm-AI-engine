@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, Mail, X } from "lucide-react";
 import { authApi } from "../api/endpoints";
 import { ApiError, errorText } from "../api/client";
@@ -7,6 +7,7 @@ import { useConfig } from "../api/config";
 import { closeSignIn, completeSignIn, openSignIn, useSession, useSignInSheet } from "../api/session";
 import { track } from "../api/events";
 import { Turnstile, type TurnstileHandle } from "./Turnstile";
+import { useFocusTrap } from "./hooks";
 import { LogoMark } from "./Logo";
 import { toast } from "./ui";
 
@@ -15,8 +16,14 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const GOOGLE_ERRORS: Record<string, string> = {
   google_unavailable: "Google sign-in isn't available right now.",
-  state_mismatch: "Google sign-in expired. Try again.",
-  account_suspended: "This account is suspended.",
+  google_denied: "Google sign-in was cancelled. Try again, or use your email.",
+  google_state: "Google sign-in took too long or was opened in another browser. Try again.",
+  google_code: "Google sign-in didn't finish. Try again.",
+  google_exchange: "Google didn't answer. Try again in a minute.",
+  google_token: "Google couldn't confirm your account. Try again.",
+  google_email: "Google didn't share a confirmed email address, so we can't sign you in with it.",
+  account_suspended: "This account is suspended. Contact support if you think that's a mistake.",
+  account_unavailable: "That account has been closed.",
   signups_closed: "New sign-ups are paused right now.",
 };
 
@@ -52,13 +59,16 @@ function Sheet({ reason }: { reason: string | null }) {
   const emailOk = caps.emailDelivery || caps.devCodes;
   const needsTs = caps.turnstile;
   const tsReady = !needsTs || !!siteKey;
+  const onScreen = caps.devCodes && !caps.emailDelivery; // no sign-in emails yet: the code is shown here
   const location = useLocation();
+  const navigate = useNavigate();
 
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
   const [tsToken, setTsToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
   const [devCode, setDevCode] = useState<string | null>(null);
   const [digits, setDigits] = useState<string[]>(() => Array(6).fill(""));
   const [sentAt, setSentAt] = useState(0);
@@ -67,6 +77,7 @@ function Sheet({ reason }: { reason: string | null }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const codeRefs = useRef<(HTMLInputElement | null)[]>([]);
   const startedRef = useRef(false);
+  useFocusTrap(boxRef);
 
   useEffect(() => {
     if (!startedRef.current) {
@@ -125,6 +136,7 @@ function Sheet({ reason }: { reason: string | null }) {
       setSentAt(Date.now());
       setNow(Date.now());
       setStep("code");
+      setLocked(false);
     } catch (ex) {
       setErr(errorText(ex));
     } finally {
@@ -148,6 +160,7 @@ function Sheet({ reason }: { reason: string | null }) {
       toast(r.isNew ? `Welcome to Tudumm — signed in as ${me.user.email}` : `Signed in as ${me.user.email}`);
     } catch (ex) {
       setErr(errorText(ex));
+      setLocked(ex instanceof ApiError && ex.code === "email_verification_required");
       // start clean: typing over six filled boxes would submit a mixed-up code and burn an attempt
       if (ex instanceof ApiError && (ex.code === "code_expired" || ex.code === "invalid_code")) setDigits(Array(6).fill(""));
     } finally {
@@ -215,27 +228,27 @@ function Sheet({ reason }: { reason: string | null }) {
               <h2 id="signin-title" className="sheet__title serif">
                 Sign in to <em>Tudumm</em>
               </h2>
-              <p className="sheet__lede">{reason ?? "Keep your watchlist, tracked calls, alerts and profile in sync across devices. No password: we send a 6-digit code."}</p>
+              <p className="sheet__lede">{reason ?? "Keep your watchlist, tracked calls, alerts and profile in sync across devices. No password: you get a 6-digit code."}</p>
             </div>
 
             {apiDown && (
               <p className="sheet__note sheet__note--warn" role="status">
-                <AlertTriangle size={14} aria-hidden="true" /> Sign-in isn't available right now: the Tudumm API can't be reached. You can keep using the terminal as a guest.
+                <AlertTriangle size={14} aria-hidden="true" /> Sign-in isn't available right now because Tudumm can't be reached. You can keep looking around as a guest.
               </p>
             )}
             {cfg.status === "loading" && <p className="sheet__note">Checking which sign-in options are available…</p>}
             {nothing && (
               <p className="sheet__note sheet__note--warn" role="status">
-                <AlertTriangle size={14} aria-hidden="true" /> Sign-in is switched off while email delivery is being set up. Your watchlist and profile stay saved in this browser.
+                <AlertTriangle size={14} aria-hidden="true" /> Sign-in is switched off while we set up sign-in emails. Your watchlist and profile stay saved in this browser.
               </p>
             )}
             {caps.signups === false && cfg.status === "ready" && <p className="sheet__note">New sign-ups are paused right now; existing accounts can still sign in.</p>}
 
             {emailOk && (
               <form className="sheet__form" onSubmit={send} noValidate>
-                {caps.devCodes && !caps.emailDelivery && (
+                {onScreen && (
                   <p className="uat-box" role="note">
-                    <b>UAT MODE</b> — email delivery isn't configured, so your code will be shown on screen after you continue. Don't enter real financial details during UAT.
+                    <b>Sign-in emails aren't on yet.</b> We'll show your code on the next screen instead. Until they are, please don't save private financial details here.
                   </p>
                 )}
                 <label className="field">
@@ -254,7 +267,7 @@ function Sheet({ reason }: { reason: string | null }) {
                   />
                 </label>
                 {needsTs && siteKey && <Turnstile ref={tsRef} siteKey={siteKey} onToken={setTsToken} />}
-                {needsTs && !siteKey && <p className="form-err">The human check is required but isn't configured yet, so email sign-in is paused.</p>}
+                {needsTs && !siteKey && <p className="form-err">The human check isn't working right now, so email sign-in is paused. Try again later.</p>}
                 {err && (
                   <p className="form-err" id="signin-err" role="alert">
                     {err}
@@ -262,7 +275,7 @@ function Sheet({ reason }: { reason: string | null }) {
                 )}
                 <button type="submit" className="btn btn--primary btn--lg sheet__cta" disabled={busy || !tsReady || (needsTs && !tsToken)}>
                   <Mail size={15} aria-hidden="true" />
-                  {busy ? "Sending…" : "Email me a code"}
+                  {busy ? "One moment…" : onScreen ? "Get my code" : "Email me a code"}
                 </button>
               </form>
             )}
@@ -293,16 +306,16 @@ function Sheet({ reason }: { reason: string | null }) {
               </h2>
               <p className="sheet__lede">
                 {devCode ? "Your one-time code for " : "We sent a 6-digit code to "}
-                <b className="mono">{email}</b>. It expires in 10 minutes.
+                <b className="mono">{email}</b>. It lasts 10 minutes and works only in this browser.{!devCode && " Can't see it? Check spam."}
               </p>
             </div>
 
             {devCode && (
               <div className="uat-box uat-box--code" role="note" aria-live="polite">
                 <p>
-                  <b>UAT MODE</b> — email delivery isn't configured; your code is <span className="uat-box__code mono">{devCode}</span>
+                  Your code is <span className="uat-box__code mono">{devCode}</span>
                 </p>
-                <p className="uat-box__warn">Testing build: don't enter real financial details.</p>
+                <p className="uat-box__warn">Sign-in emails aren't on yet, so it's shown here instead.</p>
                 <button type="button" className="btn btn--sm" onClick={() => fill(devCode, 0)}>
                   Use this code
                 </button>
@@ -334,15 +347,20 @@ function Sheet({ reason }: { reason: string | null }) {
                 {err}
               </p>
             )}
+            {locked && (
+              <button type="button" className="btn btn--sm" onClick={() => (closeSignIn(), navigate("/app/support"))}>
+                Contact support
+              </button>
+            )}
             {busy && <p className="sheet__note">Checking…</p>}
 
             {needsTs && siteKey && resendIn === 0 && <Turnstile ref={tsRef} siteKey={siteKey} onToken={setTsToken} />}
             <div className="sheet__resend">
               {resendIn > 0 ? (
-                <span className="mono t3">Resend in {resendIn}s</span>
+                <span className="mono t3">New code in {resendIn}s</span>
               ) : (
                 <button type="button" className="btn btn--ghost btn--sm" disabled={busy || (needsTs && !tsToken)} onClick={() => void send()}>
-                  Resend code
+                  Get a new code
                 </button>
               )}
             </div>

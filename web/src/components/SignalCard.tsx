@@ -9,7 +9,8 @@ import { issuedAtMs, useLiveStatus, useNow, useTick } from "../engine/live";
 import { FreshnessBadge } from "./badges";
 import { mood } from "../engine/mood";
 import { MoodChecks, MoodRing, MoodScale } from "./Mood";
-import { trackingStore, toggleIn, useStore } from "../engine/profile";
+import { trackingStore, useStore } from "../engine/profile";
+import { toggleTracking } from "./callAlerts";
 import { DirectionPill, LevelsRow, LivePrice, StatusPill, TradeMap, distanceToZone } from "./signal";
 import { ShareButton } from "./share";
 import { instrumentItem } from "./shareItems";
@@ -189,7 +190,7 @@ function TradeBody({
             type="button"
             className={`sc__track ${tracked ? "is-on" : ""}`}
             aria-pressed={tracked}
-            onClick={() => toggleIn(trackingStore, inst.symbol)}
+            onClick={() => toggleTracking(inst.symbol)}
             title={tracked ? "Stop tracking this signal in Your risk" : "Track this signal in Your risk"}
           >
             {tracked ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}

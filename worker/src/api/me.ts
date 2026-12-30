@@ -8,9 +8,10 @@ import { enforce, hit } from "../lib/ratelimit";
 import { planInfo, publicUser } from "../lib/session";
 import * as v from "../lib/validate";
 import { planOffer, trialHash } from "./billing";
+import { devCodesActive, googleConfigured } from "./config";
 import type { Ctx, RouteDef } from "./context";
 import { param, requireUser } from "./context";
-import { DEFAULT_PROFILE, getConsents, getProfile, upsertProfileStmt, validateProfilePatch } from "./userdata";
+import { DEFAULT_PROFILE, getConsents, getProfile, needsRealSignIn, upsertProfileStmt, validateProfilePatch } from "./userdata";
 
 const LIST_MAX = 200;
 /** Each changed entry costs several database writes, and the whole site shares a daily allowance. */
@@ -47,7 +48,8 @@ async function counts(c: Ctx, userId: string) {
 
 async function getMe(c: Ctx): Promise<Response> {
   const user = requireUser(c);
-  const [profile, consents, cnt, offer] = await Promise.all([getProfile(c.env, user.id), getConsents(c.env, user.id), counts(c, user.id), planOffer(c.env, user)]);
+  const noSignIn = devCodesActive(c.env) && !googleConfigured(c.env); // only on-screen codes: some accounts can't sign in again
+  const [profile, consents, cnt, offer, signInPaused] = await Promise.all([getProfile(c.env, user.id), getConsents(c.env, user.id), counts(c, user.id), planOffer(c.env, user), noSignIn && needsRealSignIn(c.env, user)]);
   return json({
     user: publicUser(user),
     profile,
@@ -56,6 +58,7 @@ async function getMe(c: Ctx): Promise<Response> {
     plan: { ...planInfo(user), ...offer },
     counts: cnt,
     session: { id: c.session?.id, kind: c.session?.kind, expiresAt: c.session?.expiresAt },
+    signInPaused,
   });
 }
 

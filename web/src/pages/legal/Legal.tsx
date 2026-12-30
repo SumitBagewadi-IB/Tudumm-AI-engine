@@ -71,7 +71,7 @@ export default function Legal({ doc }: { doc: LegalDoc }) {
           ))}
         </nav>
         <Link to="/app" className="btn btn--sm legal__open">
-          Open terminal <ArrowUpRight size={13} aria-hidden="true" />
+          Open Tudumm <ArrowUpRight size={13} aria-hidden="true" />
         </Link>
       </header>
 
