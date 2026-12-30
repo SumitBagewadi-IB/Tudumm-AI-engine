@@ -13,9 +13,10 @@ import { join, resolve } from "node:path";
 import type { CandleRow, QuoteRow } from "../../worker/src/market/types.ts";
 import { CORE, nseSessionOpen } from "../../worker/src/market/instruments.ts";
 import { FivePaisa, FpError, FpFeed } from "./fivepaisa.ts";
-import type { FpConfig } from "./fivepaisa.ts";
+import type { FpConfig, FpScrip } from "./fivepaisa.ts";
 import { IN_DEFS, IndiaBook, VIX, backfillDaily, dayT, istYmd, loadScripCatalog, loadScrips, vixSnapshot } from "./india.ts";
 import type { ScripRow } from "./india.ts";
+import { hourHistory, type HourState } from "./hours.ts";
 import { Gaps, historyBars, type GapState, filledBars } from "./gaps.ts";
 import { IndiaDerivativesBook, selectNseIndexDerivatives } from "./derivatives.ts";
 import { contractTrends, segmentSnapshots, selectSegmentContracts } from "./segments.ts";
@@ -352,6 +353,34 @@ export async function main(argv: string[]): Promise<number> {
     }
   };
 
+  /** 1-hour bars for the longer charts: once the day is over, a few minutes at a time. */
+  const HOURS_FILE = "hour-history.json";
+  let hoursBusy = false;
+  let nextHoursAt = 0;
+  const hoursTick = async (now: number) => {
+    const min = istParts(now).min;
+    if (!fp?.accessToken || hoursBusy || cfg.dryRun || now < nextHoursAt || nseSessionOpen(now) || (min >= 8 * 60 + 30 && min < 16 * 60 + 5)) return;
+    const client = fp;
+    hoursBusy = true;
+    nextHoursAt = now + 600_000;
+    try {
+      const symbols = [...book.bySymbol.keys()].filter((s) => s !== VIX);
+      const r = await hourHistory({
+        state: cacheGet<HourState>(HOURS_FILE) ?? { days: {} },
+        symbols,
+        now: () => Date.now(),
+        bars15: async (symbol, from, to) => historyBars(symbol, await client.historical(book.bySymbol.get(symbol) as FpScrip, "15m", from, to), (t) => nseSessionOpen(t * 1000)),
+        send: (candles) => send({ job: "live-hours", candles }),
+        save: (s) => cachePut(HOURS_FILE, s),
+      });
+      if (r.stored) log("india", `hourly history: ${r.stored} bars stored${r.left ? `; ${r.left} requests left` : ""}`);
+      if (r.failed) warn("india", `hourly history: ${r.failed} requests failed (${(r.error ?? "").slice(0, 160)})`);
+      if (!r.left) nextHoursAt = now + 3_600_000;
+    } finally {
+      hoursBusy = false;
+    }
+  };
+
   const storedHistory = (save?: string[]): string[] => {
     const file = join(ROOT, "runner", ".cache", "history-stored.json");
     try {
@@ -657,6 +686,7 @@ export async function main(argv: string[]): Promise<number> {
     // On its own: a slow history must hold up neither prices nor the next sign-in.
     const refill = refillBars(now).catch((e) => warn("india", `missed bars: ${e instanceof Error ? e.message : "failed"}; retrying in 5 minutes`));
     if (cfg.once) await refill;
+    else void refill.then(() => hoursTick(Date.now())).catch((e) => warn("india", `hourly history: ${e instanceof Error ? e.message : "failed"}`));
     if (weekday && p.min >= 16 * 60 + 1 && ist.evalDay !== p.ymd && (ist.closeDay === p.ymd || ist.finalDay === p.ymd)) {
       try {
         const r = cfg.dryRun ? null : await ingest.evaluate("live-india", IN_SYMBOLS);

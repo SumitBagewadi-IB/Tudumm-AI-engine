@@ -161,6 +161,26 @@ test("after a plan ends only Basic's number of alerts keeps working, oldest firs
   assert.equal(fired(), "a0,a1,a2,a3,a4,a5,a6,a7", "all of them on a running plan");
 });
 
+test("alerts paused because a plan ended come back when one starts; ones the person paused don't", async () => {
+  const d1 = makeD1();
+  const env = { DB: d1, APP_ENV: "test" };
+  d1.raw.prepare("INSERT INTO users (id, email, status, plan, plan_expires_at, created_at) VALUES ('u', 'u@example.com', 'active', 'pro', '2026-01-02T00:00:00.000Z', ?)").run(NOW);
+  for (let i = 0; i < 8; i++) d1.raw.prepare("INSERT INTO alerts (id, user_id, symbol, kind, threshold, one_shot, active, created_at) VALUES (?, 'u', 'TCS', 'price_above', ?, 0, ?, ?)").run(`a${i}`, 100 + i, i === 7 ? 0 : 1, `2026-01-01T00:00:0${i}.000Z`);
+  await hooks.onPricesUpdated(env, { TCS: 200 });
+  const on = () => d1.raw.prepare("SELECT id FROM alerts WHERE active = 1 ORDER BY id").all().map((r) => r.id).join();
+  assert.equal(on(), "a0,a1,a2,a3,a4");
+  assert.equal(await hooks.wakePlanAlerts(env), 0, "the plan is still over");
+  d1.raw.prepare("UPDATE users SET plan_expires_at = ?").run(new Date(Date.now() + 86_400_000).toISOString());
+  assert.equal(await hooks.wakePlanAlerts(env), 2);
+  assert.equal(on(), "a0,a1,a2,a3,a4,a5,a6", "a7 was the person's own choice");
+  assert.equal(await hooks.wakePlanAlerts(env), 0);
+});
+
+test("sign-in codes use only their share of the day's emails", async () => {
+  const { signInEmailsPerDay } = await import("../src/lib/email.ts");
+  assert.deepEqual([{}, { EMAILS_PER_DAY: "1000" }, { EMAILS_PER_DAY: "junk" }, { EMAILS_PER_DAY: "1" }].map(signInEmailsPerDay), [55, 550, 55, 10]);
+});
+
 test("onPricesUpdated: tolerates empty/garbage input and never throws", async () => {
   const d1 = makeD1();
   const env = { DB: d1, APP_ENV: "test" };

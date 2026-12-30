@@ -123,13 +123,13 @@ export function createAccountPanel({ compact = false, embedded = false, onLinked
       h("div", { class: "acct-head" }, h("span", { class: "acct-who", title: who }, who), plan ? h("span", { class: "chip mono" }, plan.toUpperCase()) : null),
       st.originMismatch
         ? h("p", { class: "notice notice--warn" }, `Linked on ${hostOf(st.linkedOrigin)}, but the web app URL now points to ${hostOf(st.origin)}. Syncing is paused: switch the URL back, or unlink and link again.`)
-        : h("p", { class: "acct-sub" }, compact ? "Your watchlist syncs with this account." : "Your watchlist syncs with this account in both directions. Stars you add here appear in the web terminal, and the other way round."),
+        : h("p", { class: "acct-sub" }, compact ? "Your watchlist syncs with this account." : "Your watchlist syncs with this account in both directions. Stars you add here appear on tudumm.in, and the other way round."),
       h(
         "p",
         { class: "acct-meta" },
         st.syncedAt ? h("span", {}, `synced ${agoText(st.syncedAt)}`) : h("span", {}, "not synced yet"),
         !compact && st.linkedAt ? h("span", {}, `linked ${agoText(st.linkedAt)}`) : null,
-        !compact && st.trackedCount ? h("span", {}, `${st.trackedCount} tracked in the terminal`) : null,
+        !compact && st.trackedCount ? h("span", {}, `${st.trackedCount} tracked on Tudumm`) : null,
         h("span", {}, hostOf(st.linkedOrigin)),
       ),
       error ? h("p", { class: "acct-err", role: "alert" }, error) : null,
@@ -167,7 +167,7 @@ export function createAccountPanel({ compact = false, embedded = false, onLinked
   function renderUnlinked() {
     const caps = st.capabilities || {};
     const link = st.link;
-    const lead = compact ? "Link your Tudumm account to sync this watchlist with the web terminal." : "Link this browser to your Tudumm account to sync your watchlist with the web terminal. You approve the link on the website; the extension never sees your password or email code.";
+    const lead = compact ? "Link your Tudumm account to sync this watchlist with tudumm.in." : "Link this browser to your Tudumm account to sync your watchlist with tudumm.in. You approve the link on the website; the extension never sees your password or email code.";
     const kids = [head("NOT LINKED")];
     if (st.notice) kids.push(h("p", { class: "notice notice--warn" }, st.notice));
     if (link && link.status === "expired") kids.push(h("p", { class: "notice" }, "That link code expired before it was approved. Start again to get a new one."));

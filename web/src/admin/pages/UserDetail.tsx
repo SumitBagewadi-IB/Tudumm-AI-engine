@@ -348,7 +348,7 @@ function Notes({ userId, notes, onAdded }: { userId: string; notes: Detail["note
 }
 
 function Timeline({ d, now }: { d: Detail; now: number }) {
-  if (!d.timeline.length) return <Empty title="No events yet.">Events appear as the user browses the terminal (page views, tracks, searches…).</Empty>;
+  if (!d.timeline.length) return <Empty title="No events yet.">Events appear as the user browses Tudumm (page views, tracks, searches…).</Empty>;
   return (
     <div className="scroll-x">
       <table className="dtable adm-table">

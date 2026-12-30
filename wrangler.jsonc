@@ -32,6 +32,8 @@
   // One open connection per visitor, for live prices (worker/src/hub.ts)
   "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "PriceHub" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PriceHub"] }],
+  // Requests that miss the cache and read the database, per visitor (worker/src/market/routes.ts). Costs no database writes.
+  "ratelimits": [{ "name": "READS", "namespace_id": "7001", "simple": { "limit": 240, "period": 60 } }],
   // Cloudflare Email Sending on tudumm.in (sending to customers needs the Workers Paid plan)
   "send_email": [{ "name": "EMAIL" }],
   "triggers": {
@@ -41,7 +43,8 @@
   },
   "vars": {
     "APP_ENV": "production",
-    "AUTH_DEV_CODES": "on",
+    // "on" shows sign-in codes on screen when no email service is set: only ever for a local copy
+    "AUTH_DEV_CODES": "off",
     "SITE_URL": "https://tudumm.in",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAHFQcCZYvi-sSc7H"
   },

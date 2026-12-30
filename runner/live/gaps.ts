@@ -92,13 +92,14 @@ export class Gaps {
 }
 
 /** 5paisa's 15-minute history rows as our bars; only the wanted ones, and only sane ones. */
-export function historyBars(symbol: string, rows: [string, number, number, number, number, number][], want: Set<number>): CandleRow[] {
+export function historyBars(symbol: string, rows: [string, number, number, number, number, number][], want: Set<number> | ((t: number) => boolean)): CandleRow[] {
+  const wanted = typeof want === "function" ? want : (t: number) => want.has(t);
   const out: CandleRow[] = [];
   for (const [ts, o, h, l, c, v] of rows) {
     // times come without a zone and mean India time
     const ms = Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(ts) ? ts : `${ts.slice(0, 19)}+05:30`);
     const t = ms / 1000;
-    if (!want.has(t) || !(o > 0 && h > 0 && l > 0 && c > 0) || h < Math.max(o, c, l) || l > Math.min(o, c)) continue;
+    if (!wanted(t) || !(o > 0 && h > 0 && l > 0 && c > 0) || h < Math.max(o, c, l) || l > Math.min(o, c)) continue;
     out.push({ symbol, tf: "15m", t, o, h, l, c, v: Number.isFinite(v) && v >= 0 ? v : 0 });
   }
   return out;

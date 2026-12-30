@@ -856,6 +856,10 @@ async function postback(c: Ctx): Promise<Response> {
   if (!ORDER_ID_RE.test(orderId) || !orderTs || orderTs.length > 40 || !/^[0-9a-f]{64}$/.test(checksum)) throw new HttpError(400, "invalid_postback");
   const expected = await postbackChecksum(orderId, orderTs, env.KITE_API_SECRET as string);
   if (!constantTimeEqual(expected, checksum)) {
+    // The audit log is permanent, so a stranger may add only a few lines to it.
+    const bad = await hit(env, `broker_postback_bad:${ipH}`, 5, 3600);
+    const all = bad.ok ? await hit(env, "broker_postback_bad:all", 50, 86_400) : bad;
+    if (!all.ok) throw new HttpError(429, "rate_limited", { retryAfter: all.retryAfter }, { "retry-after": String(Math.max(1, all.retryAfter)) });
     await audit(env, "anonymous", "broker.postback.bad_checksum", "kite_order", orderId, { ip: ipH.slice(0, 12) });
     throw new HttpError(401, "invalid_checksum");
   }

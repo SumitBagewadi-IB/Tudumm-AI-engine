@@ -123,7 +123,7 @@ export function AdminLayout() {
           <div className="adm-side__foot">
             <Link to="/app" className="adm-nav__i adm-nav__i--quiet">
               <ArrowUpRight size={15} aria-hidden="true" />
-              <span>Open the terminal</span>
+              <span>Open Tudumm</span>
             </Link>
           </div>
         </aside>

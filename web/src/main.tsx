@@ -15,7 +15,6 @@ import "./styles/pages.css";
 import "./styles/live.css";
 import "./styles/shell.css";
 import "./styles/account.css";
-import "./styles/ledger-live.css";
 import "./styles/plans.css";
 import "./styles/demo.css";
 import "./styles/mood.css";

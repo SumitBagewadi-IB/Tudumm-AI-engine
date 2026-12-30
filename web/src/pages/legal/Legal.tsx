@@ -588,7 +588,7 @@ function riskSections(): Section[] {
       title: "Past results don't predict future results",
       body: (
         <p>
-          The public ledger records every live call and its outcome, hash-chained so it can't be quietly edited. A record of past calls, especially
+          Tudumm keeps a record of every live call and its outcome. A record of past calls, especially
           a short one, says little about future performance. With fewer than 30 closed calls it's too early to judge anything.
         </p>
       ),

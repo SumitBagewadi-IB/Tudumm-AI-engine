@@ -83,7 +83,7 @@ async function startWorker({ name, port, vars = {}, cliVars = {} }) {
     compatibility_date: compat,
     assets: { directory: pub, binding: "ASSETS", run_worker_first: true, not_found_handling: base.assets.not_found_handling },
     d1_databases: base.d1_databases.map((d) => ({ ...d, database_id: `local-${name}`, migrations_dir: join(ROOT, d.migrations_dir) })),
-    vars: { ...base.vars, ...vars },
+    vars: { ...base.vars, AUTH_DEV_CODES: "on", ...vars }, // production has it off: these tests read the codes from the answer
   });
   const cfgPath = join(dir, "wrangler.json");
   const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };

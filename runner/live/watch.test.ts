@@ -173,7 +173,7 @@ test("futures that stop on their own are withheld on their own", () => {
 test("feed, server, edge and browser limits add up to a minute at most", () => {
   const ms = (file: string, re: RegExp) => Number(re.exec(readFileSync(new URL(file, import.meta.url), "utf8"))![1]!.replaceAll("_", ""));
   const page = Math.max(ms("../../web/src/components/DataProvider.tsx", /SHOW_MAX_MS = ([\d_]+)/), ms("../../web/src/api/live.ts", /KEEP_PRICES_MS = ([\d_]+)/));
-  const edge = 1000 * ms("../../worker/src/market/routes.ts", /ctx, (\d+), "universe"/);
+  const edge = 1000 * ms("../../worker/src/market/routes.ts", /at, (\d+), "universe"/);
   const list = ms("../../web/src/api/opps.ts", /LIST_KEEP_MS = ([\d_]+)/); // these answers aren't kept at the edge
   // the feed dies right after a push: how long does the server go on showing a price last confirmed `quiet` s before?
   for (let quiet = 0; quiet <= W.SEND_MAX_MS / 1000; quiet++) {
@@ -183,7 +183,7 @@ test("feed, server, edge and browser limits add up to a minute at most", () => {
     assert.ok((quiet + s) * 1000 + Math.max(edge + page, list) <= 60_000, `${quiet} s before the last push`);
   }
   // NSE futures and option chains, commodities and currencies, India VIX
-  const route = (name: string) => 1000 * ms("../../worker/src/market/routes.ts", new RegExp(`ctx, (\\d+), ["\`]${name}`));
+  const route = (name: string) => 1000 * ms("../../worker/src/market/routes.ts", new RegExp(`at, (\\d+), ["\`]${name}`));
   const [segs, evidence, live] = ["../../web/src/api/segments.ts", "../../web/src/components/LiveEvidence.tsx", "../../web/src/api/live.ts"];
   const server = L.LIVE_MAX_SEC * 1000;
   assert.ok(2 * server + route("segments") + ms(segs!, /FNO_KEEP_MS = ([\d_]+)/) <= 60_000);

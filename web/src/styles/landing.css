@@ -149,6 +149,7 @@
 }
 .hero__stage {
   position: relative;
+  min-height: 480px; /* the card's room, so nothing moves when it arrives */
   width: 100%;
   max-width: 470px;
   justify-self: end;
@@ -1118,6 +1119,7 @@ a.cover:hover {
   }
   .hero__stage {
     max-width: none;
+    min-height: 504px;
   }
   .hero__spot {
     width: 460px;

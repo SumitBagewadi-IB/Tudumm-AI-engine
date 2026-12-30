@@ -157,4 +157,4 @@ cap uatGate "$(on UAT_PASSWORD && echo "ON $UAT_NOTE" || echo off)"
 echo
 if [[ ${#SET_NOW[@]} -gt 0 ]]; then info "changed this run: ${SET_NOW[*]}"; else info "nothing changed"; fi
 info "Verify: curl -s https://tudumm.in/api/v1/config | jq .capabilities"
-info "Before public launch: set AUTH_DEV_CODES to \"off\" in wrangler.jsonc once email delivery works."
+info "AUTH_DEV_CODES stays \"off\" in wrangler.jsonc: \"on\" is only for a local copy."

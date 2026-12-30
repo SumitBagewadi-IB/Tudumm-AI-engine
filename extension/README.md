@@ -11,7 +11,7 @@ There's no build step: plain ES modules, plain CSS and bundled fonts. Load the f
 3. Click **Load unpacked** and select `Tudumm-AI-engine/extension`.
 4. Pin the two-beat icon. Open a supported page, e.g. `https://www.tradingview.com/chart/?symbol=NSE%3ARELIANCE`.
 
-The web terminal opens at `https://tudumm.in/app/i/{SYMBOL}` by default. You can change this under **Options**.
+Tudumm opens at `https://tudumm.in/app/i/{SYMBOL}` by default. You can change this under **Options**.
 
 ## Preview without installing
 
@@ -73,4 +73,4 @@ Candidates are resolved against each instrument's `aliases` from the API. When t
 - **Messaging.** The background ignores any sender whose `sender.id` isn't the extension, and checks every message against a strict type allowlist with schema checks (`lib/protocol.js`). A `detect` message must come from a tab's top frame with a matching origin. There is no `externally_connectable` key.
 - **No `web_accessible_resources`.** The chip inlines its mark and styles.
 - **CSP.** `script-src 'self'; object-src 'none'` for extension pages, with no remote code. The pages have no inline scripts or handlers.
-- **"Open terminal".** The URL is validated (https, or http on localhost) before `chrome.tabs.create`, in Options, in the popup and side panel, and again in the background.
+- **"Open Tudumm".** The URL is validated (https, or http on localhost) before `chrome.tabs.create`, in Options, in the popup and side panel, and again in the background.

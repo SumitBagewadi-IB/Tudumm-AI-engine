@@ -113,8 +113,8 @@ test("a live price the feed confirmed too long ago is stale; a quiet but confirm
 
 test("Indian 15-minute candles serve stored 5paisa bars without daily-price fallback", async () => {
   const env = envFor(async (statements) => statements.map(({ sql }) => {
-    if (sql.includes("SELECT symbol, t, o, h, l, c, v FROM")) {
-      return { results: [{ symbol: "SBIN", t: 1_794_540_600, o: 800, h: 805, l: 799, c: 804, v: 250 }] };
+    if (sql.includes("FROM candles")) {
+      return { results: [{ symbol: "SBIN", t: 1_794_541_500, o: 800, h: 805, l: 799, c: 804, v: 250 }] };
     }
     return { results: [{ source: "5paisa", as_of: "2026-11-13T04:00:00.000Z" }] };
   }));
@@ -123,13 +123,13 @@ test("Indian 15-minute candles serve stored 5paisa bars without daily-price fall
   assert.equal(response.status, 200);
   assert.equal(payload.source, "5paisa");
   assert.equal(payload.tf, "15m");
-  assert.equal(payload.bars.length, 1);
+  assert.deepEqual(payload.bars.map((b) => [b.t, b.c]), [[1_794_541_500, 804]]);
   assert.match(payload.note, /latest one is still forming/);
 });
 
 test("Indian 15-minute candles are unavailable rather than mislabeled when only EOD data exists", async () => {
-  const env = envFor(async (statements) => statements.map(({ sql }) => sql.includes("SELECT symbol, t, o, h, l, c, v FROM")
-    ? { results: [{ symbol: "SBIN", t: 1_794_540_600, o: 800, h: 805, l: 799, c: 804, v: 250 }] }
+  const env = envFor(async (statements) => statements.map(({ sql }) => sql.includes("FROM candles")
+    ? { results: [{ symbol: "SBIN", t: 1_794_541_500, o: 800, h: 805, l: 799, c: 804, v: 250 }] }
     : { results: [{ source: "nse-archives", as_of: "2026-11-12T10:30:00.000Z" }] }));
   const response = await handleMarket(new Request("https://api.test/api/v1/market/candles?symbol=SBIN&tf=15m"), env, ctx);
   const payload = await response.json();
@@ -190,6 +190,34 @@ test("option chain: after 20 s without news the strikes stay and the prices go",
   assert.equal(v(3_000, { source: "nse-archives" }).rows[0].callLTP, 7, "a day-end chain carries its date");
 });
 
+test("1-hour and 4-hour candles: stored hours, then today's from 15-minute bars and the live price", async (t) => {
+  const { candlesView } = await import("../src/market/views.ts");
+  const { BY_SYMBOL } = await import("../src/market/instruments.ts");
+  const now = Date.parse("2026-12-30T05:20:00Z"); // 10:50
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const at = (s) => Date.parse(s) / 1000;
+  const open = at("2026-12-30T03:45:00Z");
+  const bar = (tm, c, v = 1) => ({ t: tm, o: c, h: c + 1, l: c - 1, c, v });
+  const hours = [bar(at("2026-12-29T07:45:00Z"), 700), bar(at("2026-12-29T09:45:00Z"), 710)]; // 13:15 and 15:15 yesterday
+  const quarters = [bar(at("2026-12-29T09:45:00Z"), 1), bar(open - 900, 5), ...[0, 1, 2, 3, 4].map((i) => bar(open + i * 900, 720 + i))];
+  const db = (ago, source = "5paisa") => ({ read: async (stmts) => stmts.map(({ sql, params }) => {
+    if (sql.includes("FROM snapshots")) return [{ key: "live:prices", json: JSON.stringify({ at: new Date(now - ago * 1000).toISOString(), q: { SBIN: { p: 750, c: 1, a: now / 1000 - ago, b: [[open + 5400, 724, 751, 724, 750, 3]] } } }) }];
+    if (sql.includes("quotes_now")) return [{ source, as_of: new Date(now).toISOString() }];
+    return params.includes("1H") ? hours : quarters;
+  }) });
+  const get = (tf, ...a) => candlesView(db(...a), BY_SYMBOL.get("SBIN"), tf, 300);
+  const one = await get("1H", 5);
+  assert.deepEqual(one.bars.map((b) => [b.t, b.o, b.h, b.l, b.c, b.v]), [
+    [hours[0].t, 700, 701, 699, 700, 1], [hours[1].t, 710, 711, 709, 710, 1],
+    [open, 720, 724, 719, 723, 4], [open + 3600, 724, 751, 723, 750, 4],
+  ], "no pre-open bar, and yesterday's stored hour isn't replaced");
+  const four = await get("4H", 5);
+  assert.deepEqual(four.bars.map((b) => [b.t, b.o, b.h, b.l, b.c, b.v]), [[hours[0].t, 700, 711, 699, 710, 2], [open, 720, 751, 719, 750, 8]]);
+  assert.deepEqual([one.tf, four.tf, one.freshness], ["1H", "4H", "realtime"]);
+  assert.equal((await get("1H", 30)).bars.at(-1).c, 724, "a price the feed no longer confirms isn't drawn");
+  assert.deepEqual((await get("4H", 5, "nse-archives")).bars, []);
+});
+
 test("candles and India VIX use the live row only while the feed confirms the price", async (t) => {
   const { candlesView, contextView } = await import("../src/market/views.ts");
   const { BY_SYMBOL } = await import("../src/market/instruments.ts");
@@ -211,4 +239,18 @@ test("candles and India VIX use the live row only while the feed confirms the pr
     assert.notEqual(await last(tf, 21, {}), 800);
   }
   assert.deepEqual([await vix(5, {}), await vix(6, { k: 35 }), await vix(21, {})], [13.5, "—", "—"]);
+});
+
+test("a visitor who reads the database too often is told to wait; a broken limiter lets everyone through", async () => {
+  let reads = 0;
+  const db = { prepare: () => ({ bind() { return this; }, all: async () => (reads++, { results: [] }) }), batch: async (s) => (reads++, s.map(() => ({ results: [] }))) };
+  const keys = [];
+  const ask = (READS) => handleMarket(new Request("https://api.test/api/v1/market/ledger/head", { headers: { "cf-connecting-ip": "2001:db8:1:2:3::9" } }), { DB: db, READS }, { waitUntil() {} });
+  const no = await ask({ limit: async ({ key }) => (keys.push(key), { success: false }) });
+  assert.equal(no.status, 429);
+  assert.equal(no.headers.get("retry-after"), "60");
+  assert.equal(reads, 0);
+  assert.deepEqual(keys, ["2001:db8:1:2::/64"]);
+  assert.equal((await ask({ limit: async () => { throw new Error("down"); } })).status, 200);
+  assert.ok(reads > 0);
 });

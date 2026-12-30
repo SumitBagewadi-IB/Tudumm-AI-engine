@@ -76,7 +76,7 @@ export default function Engine() {
       )}
 
       <div className="adm-grid-eng">
-        <Section title="Engine state" meta="from /engine/health and the public ledger head">
+        <Section title="Engine state" meta="from /engine/health and the ledger head">
           {health.error && !health.data ? (
             <ErrorNote error={health.error} onRetry={health.reload} />
           ) : (
@@ -397,7 +397,7 @@ function Signals({ onLedgerChange }: { onLedgerChange: () => void }) {
               {target.row.id} · {target.row.direction ?? "no direction"} · {target.row.status}
             </p>
             {target.kind === "invalidate" ? (
-              <p>Closes the signal early with outcome “invalidated”. It's appended to the public ledger as an event and can't be undone.</p>
+              <p>Closes the signal early with outcome “invalidated”. It's appended to the ledger as an event and can't be undone.</p>
             ) : target.kind === "hold" ? (
               <p>Hides the signal from users until released. Nothing is written to the ledger.</p>
             ) : (

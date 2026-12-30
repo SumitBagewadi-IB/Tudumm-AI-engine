@@ -77,7 +77,7 @@ export function FreshnessBadge({ inst, compact = false }: { inst: Instrument; co
 
 /* ---------------- engine v0 tag ---------------- */
 export const ENGINE_EXPLAINER =
-  "Calls are informational, not investment advice. The confidence score ranks setups against each other; it is not a probability of profit. Every call and its result goes on the public ledger.";
+  "Calls are informational, not investment advice. The confidence score ranks setups against each other; it is not a probability of profit.";
 
 /** Was the "ENGINE V0 · UNCALIBRATED" chip. Internals aren't shown to end users; the plain-language
  *  disclaimer (ENGINE_EXPLAINER / LIVE_DISCLAIMER) covers what they need to know. */

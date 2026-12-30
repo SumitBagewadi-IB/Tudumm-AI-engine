@@ -23,7 +23,7 @@ import { fmtInr, openUpgrade } from "./plans";
 import { usePlans } from "../api/config";
 import { toast } from "./ui";
 
-const TF_NAME: Record<string, string> = { "15m": "15 min", "1D": "Daily", "1W": "Weekly" };
+const TF_NAME: Record<string, string> = { "15m": "15 min", "1H": "1 hour", "4H": "4 hour", "1D": "Daily", "1W": "Weekly" };
 const STYLES: { id: ChartStyle; name: string; plan: PlanId }[] = [
   { id: "candles", name: "Candles", plan: "free" },
   { id: "line", name: "Line", plan: "free" },
@@ -31,6 +31,8 @@ const STYLES: { id: ChartStyle; name: string; plan: PlanId }[] = [
   { id: "heikin", name: "Heikin-Ashi", plan: "pro" },
 ];
 const RANGES: Range[] = ["1M", "3M", "6M", "1Y", "All"];
+/** Hourly bars go back about half a year. */
+const rangesFor = (tf: string): Range[] => (tf === "15m" ? [] : tf === "1H" || tf === "4H" ? ["1M", "3M", "All"] : RANGES);
 const PLAN_NAME: Record<PlanId, string> = { free: "Basic", pro: "Intermediate", elite: "Pro" };
 
 /* ---------------- the person's own setup, kept on this device ---------------- */
@@ -93,7 +95,7 @@ function pastCalls(all: LedgerEntryV2[] | undefined, symbol: string): PastCall[]
 
 export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveStatus }) {
   const realtime = inst.freshness === "realtime";
-  const tfs = realtime ? ["15m", "1D", "1W"] : ["1D", "1W"];
+  const tfs = realtime ? ["15m", "1H", "4H", "1D", "1W"] : ["1D", "1W"];
   const s = inst.signal;
   const sigTf = (s as { timeframe?: string }).timeframe;
   const [tf, setTf] = useState<string>(sigTf && tfs.includes(sigTf) ? sigTf : tfs[0]!);
@@ -116,9 +118,9 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
   const canAlert = useCanAlert();
   const leave = () => (setMode("now"), setCutT(null));
 
-  const intraday = tf === "15m";
+  const intraday = TF_SECONDS[tf]! < 86_400;
   const load = (sym: string, t: string) => () => marketApi.candles(sym, t, 400);
-  const q = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:${tf}`, load(inst.symbol, tf), { refreshMs: 30_000, staleMs: 5_000, pushed: pricesFlow, pushedMs: tf === "15m" ? 60_000 : 300_000 });
+  const q = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:${tf}`, load(inst.symbol, tf), { refreshMs: 30_000, staleMs: 5_000, pushed: pricesFlow, pushedMs: intraday ? 60_000 : 300_000 });
   const daily = useApi<CandlesRes>(`mkt:candles:${inst.symbol}:1D`, load(inst.symbol, "1D"), { refreshMs: 60_000, staleMs: 5_000, pushed: pricesFlow, pushedMs: 300_000 });
   const tick = useTick(inst.symbol);
   const d = q.data as (CandlesRes & { note?: string | null }) | undefined;
@@ -202,9 +204,9 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
             </button>
           ))}
         </div>
-        {!intraday && (
+        {rangesFor(tf).length > 0 && (
           <div className="seg" role="group" aria-label="Period shown">
-            {RANGES.map((x) => (
+            {rangesFor(tf).map((x) => (
               <button key={x} type="button" aria-pressed={range === x} onClick={() => setRange(x)}>
                 {x}
               </button>
@@ -278,6 +280,12 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
           {shown.v > 0 && <span className="t2">Vol {fmtCompact(shown.v)}</span>}
         </p>
       )}
+      {!d && !q.error && (
+        <>
+          <p className="ohlc mono" aria-hidden="true">&nbsp;</p>
+          <p className="cwhy" aria-hidden="true" />
+        </>
+      )}
       {shown && <p className={`cwhy ${tool === "none" ? "" : "t2"}`}>{drawTip(tool) ?? why}</p>}
       {mode === "rewind" && past && <RewindBar bars={all} at={cut} set={(i) => setCutT(all[i]!.t)} close={leave} time={intraday} />}
       {mode === "guess" && effTf === "1D" && all.length > 0 && <GuessBar key={inst.symbol} bars={all} symbol={inst.symbol} set={(i) => (setBar(null), setCutT(all[i]!.t))} close={leave} />}
@@ -332,7 +340,7 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
           )}
         </div>
       )}
-      {!past && intraday && bars.length > 0 && <Today bars={bars} money={money} />}
+      {!past && tf === "15m" && bars.length > 0 && <Today bars={bars} money={money} />}
       {!past && <Readout inst={inst} daily={cleanBars(daily.data)} bench={benchDaily.data ? { symbol: against, bars: cleanBars(benchDaily.data) } : null} plan={plan} ask={ask} />}
       <p className="chart-panel__foot">
         {d && bars.length > 0 && (
@@ -372,7 +380,7 @@ function ToolGroup({ plan, mine, on, intraday, toggle, ask }: { plan: PlanId; mi
                 </span>
                 <span>
                   <b>{t.name}</b>
-                  <small>{off ? (t.only === "daily" ? "For daily and weekly bars." : "For 15-minute bars.") : t.help}</small>
+                  <small>{off ? (t.only === "daily" ? "For daily and weekly bars." : "For 15-minute and hourly bars.") : t.help}</small>
                 </span>
               </button>
             </li>

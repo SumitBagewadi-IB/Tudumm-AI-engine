@@ -198,7 +198,7 @@ export function Composer({ item, me, draft, onSaved, onPublished }: { item: Desk
           Entry {f.entryLow}–{f.entryHigh} · stop {f.stop} · targets {f.target1} / {f.target2} · last price {item.price}
         </p>
         <p>
-          {me.approvalRequired ? "Once released, it" : "It"} appears under your name{me.regNo ? ` (${me.regNo})` : ""} and goes on the public ledger. You can't edit it afterwards, only close it early.
+          {me.approvalRequired ? "Once released, it" : "It"} appears under your name{me.regNo ? ` (${me.regNo})` : ""} and its result is recorded. You can't edit it afterwards, only close it early.
         </p>
       </ConfirmDialog>
     </div>

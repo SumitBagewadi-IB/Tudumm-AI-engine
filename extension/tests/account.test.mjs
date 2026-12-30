@@ -89,7 +89,7 @@ check("same-origin verifyUrl kept", safeVerifyUrl(`${ORIGIN}/app/link?code=ABCD-
 check("foreign verifyUrl replaced", safeVerifyUrl("https://evil.example/app/link", ORIGIN, "ABCD-EF23") === `${ORIGIN}/app/link?code=ABCD-EF23`);
 check("javascript: verifyUrl replaced", safeVerifyUrl("javascript:alert(1)", ORIGIN, "ABCD-EF23").startsWith(ORIGIN));
 check("http verifyUrl to a public host replaced", safeVerifyUrl("http://tudumm.in/app/link", ORIGIN, "X").startsWith(ORIGIN + "/"));
-check("429 says slow down", /Slow down/.test(errorText(429)));
+check("429 asks to wait", /Wait a minute/.test(errorText(429)));
 
 section("device-code linking");
 {

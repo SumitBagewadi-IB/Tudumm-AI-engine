@@ -16,7 +16,6 @@ const ROWS: [string, Cell, Cell, Cell][] = [
   ["Chart tools", "Basic", "Basic and Intermediate", "All of them"],
   ["Opportunities from the nightly scan", "5 stocks", "5 stocks", "Every stock"],
   ["Position sizer", true, true, true],
-  ["Public ledger and chain check", true, true, true],
   ["Alerts", "5", "100", "500"],
   ["New-call alerts", "Instruments you pick", "Whole watchlist", "Whole watchlist"],
   ["Told when a call fills, hits a target or closes", false, true, true],
@@ -96,7 +95,7 @@ export default function Plans() {
         <Q q="What if I pay before my days run out?">On the same plan, the new 30 days are added to what's left. Moving from Intermediate to Pro, the unused value of the days you paid for is turned into extra Pro days.</Q>
         <Q q="My UPI app declined the payment. Why?">Each UPI app runs its own safety checks and can stop a payment another app allows. Nothing is charged when that happens. Try another UPI app or a card. If money left your account, <Link className="u-link" to="/app/support">tell support</Link>.</Q>
         <Q q="How good are the calls?">
-          The record is still short, and too small to judge. Every closed call, win or loss, is on the <Link className="u-link" to="/app/proof">Proof page</Link>, free to check. Read it before you pay.
+          There are still too few closed calls to judge. The latest results, wins and losses, are on <Link className="u-link" to="/app">Momentum</Link>, and each analyst's total is on <Link className="u-link" to="/app/analysts">Analysts</Link>. Look at them before you pay.
         </Q>
         <Q q="Will a paid plan make me money?">Nobody can promise that. A plan gets you told sooner and lets you see more of the reasoning. Any call can lose money.</Q>
         <Q q="Which markets are covered?">Calls cover four NSE indices and 49 heavily traded NSE stocks. The AI Analysts read every NSE share each evening. Commodity and currency prices and trends are shown, without calls.</Q>

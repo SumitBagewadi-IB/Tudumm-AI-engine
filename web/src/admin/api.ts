@@ -35,7 +35,7 @@ export function describeError(e: unknown): string {
     case "invalid_credentials":
       return msg ?? "That password isn't right.";
     case "rate_limited":
-      return `Slow down — try again in ${e.retryAfter ? fmtWait(e.retryAfter) : "a minute"}.`;
+      return `Too many tries. Try again in ${e.retryAfter ? fmtWait(e.retryAfter) : "a minute"}.`;
     case "invalid_input":
       return `${e.field ? `${e.field}: ` : ""}${msg ?? "Invalid input."}`;
     case "bad_origin":

@@ -7,6 +7,9 @@ export interface Env {
   /** Open visitor connections (hub.ts). Optional: without it pages simply ask for prices. */
   HUB?: DurableObjectNamespace<import("./hub").PriceHub>;
 
+  /** Database reads per visitor per minute (market/routes.ts). Optional: without it there is no limit. */
+  READS?: RateLimit;
+
   // vars (wrangler.jsonc)
   APP_ENV: string; // "production" | "development"
   AUTH_DEV_CODES?: string; // "on" => if no email provider, OTP codes are returned to the client (UAT only)
@@ -54,5 +57,6 @@ export interface Env {
   KITE_API_BASE?: string;
   /** ntfy.sh topic for the owner's phone alerts (feed down/recovered, daily Kite login reminder). A long random name. */
   NTFY_TOPIC?: string;
+  EMAILS_PER_DAY?: string; // what the email service allows in a day (100 when unset)
   ALERT_EMAIL?: string; // the owner's address, for "live prices have stopped"
 }

@@ -1527,6 +1527,15 @@ describe("routes.ts: Kite postback (checksum before any order state change)", ()
     assert.equal(count(db, "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'broker.postback.bad_checksum'"), 4);
   });
 
+  test("a flood of bad checksums is refused and stops adding to the permanent audit log", async () => {
+    const { db, env } = await placed();
+    const seen = new Set<number>();
+    for (let i = 0; i < 12; i++) seen.add((await postback(env, good({ checksum: "0".repeat(64) }))).status);
+    assert.deepEqual([...seen], [401, 429]);
+    assert.equal(count(db, "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'broker.postback.bad_checksum'"), 5);
+    assert.equal((await postback(env, good({ status: "REJECTED" }))).status, 200, "a genuine message still gets through");
+  });
+
   test("malformed postbacks -> 400 before anything is written", async () => {
     const { db, env } = await placed();
     for (const body of [good({ checksum: "xyz" }), good({ order_id: "bad id" }), good({ order_timestamp: "" }), good({ order_id: 123 }), "not json", "[]"]) {

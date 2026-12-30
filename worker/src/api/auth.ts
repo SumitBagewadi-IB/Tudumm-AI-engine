@@ -2,11 +2,13 @@
 import { json } from "../lib/edge";
 import { constantTimeEqual, hashSecret, randomDigits, randomToken, safeEqualHashed, sha256B64url, b64url, b64urlDecodeToString } from "../lib/crypto";
 import { first, isoIn, newId, nowIso } from "../lib/db";
-import { emailConfigured, maskEmail, sendEmail } from "../lib/email";
+import { emailConfigured, maskEmail, sendEmail, signInEmailsPerDay } from "../lib/email";
 import {
   clearHostCookie,
+  clientIp,
   hostCookie,
   HttpError,
+  ipNetwork,
   OAUTH_COOKIE,
   parseCookies,
   readJsonObject,
@@ -14,10 +16,11 @@ import {
   userAgent,
 } from "../lib/http";
 import { logError } from "../lib/log";
-import { enforce } from "../lib/ratelimit";
+import { enforce, hit } from "../lib/ratelimit";
 import { createSession, publicUser, sessionCookie } from "../lib/session";
 import { requireTurnstile } from "../lib/turnstile";
 import * as v from "../lib/validate";
+import { pushAlert } from "../market/watchdog";
 import { devCodesActive, googleConfigured, turnstileConfigured } from "./config";
 import type { Ctx, RouteDef } from "./context";
 import { requireUser } from "./context";
@@ -40,9 +43,21 @@ async function authStart(c: Ctx): Promise<Response> {
   await enforce(c.env, `auth_start:email:${emailH}:${ipH}`, 5, 900);
   await enforce(c.env, `auth_start:email:${emailH}`, 15, 900);
   await enforce(c.env, `auth_start:ip:day:${ipH}`, 20, 86_400);
+  const net = ipNetwork(clientIp(c.req));
+  if (net) await enforce(c.env, `auth_start:net:day:${await hashSecret(c.env, "ip", net)}`, 40, 86_400);
 
   const delivery: "email" | "dev" | null = emailConfigured(c.env) ? "email" : devCodesActive(c.env) ? "dev" : null;
   if (!delivery) throw new HttpError(503, "email_unavailable", { message: "Sign-in by email isn't available right now." });
+
+  if (delivery === "email") {
+    // The email service has a daily limit for the whole site. Keep part of it for alerts, plan notes and replies.
+    const day = await hit(c.env, "mail:signin:day", signInEmailsPerDay(c.env), 86_400);
+    if (day.count === Math.floor(day.limit * 0.8)) c.exec.waitUntil(pushAlert(c.env, "Sign-in emails are running out", `${day.count} of today's ${day.limit} are used. When they run out, nobody can sign in by email until 5:30 am.`, "high", "warning"));
+    if (!day.ok) {
+      logError("auth.signin_email_limit", new Error(`daily limit of ${day.limit} reached`));
+      throw new HttpError(503, "email_day_limit", { retryAfter: day.retryAfter }, { "retry-after": String(Math.max(1, day.retryAfter)) });
+    }
+  }
 
   // Note: no users-table lookup here — the response is identical for new and existing emails.
   const code = randomDigits(6);
@@ -79,6 +94,7 @@ async function authStart(c: Ctx): Promise<Response> {
       text: `Your Tudumm sign-in code is ${code}\n\nIt expires in 10 minutes and works once. If you didn't ask for it, you can ignore this email.\n\nTudumm never asks for this code by phone or chat.`,
     });
     if (!ok) {
+      await hit(c.env, "mail:signin:day", signInEmailsPerDay(c.env), 86_400, -1); // nothing went out: give it back
       await c.env.DB.prepare("UPDATE otp_codes SET consumed_at = ? WHERE id = ?").bind(nowIso(), id).run();
       throw new HttpError(502, "email_send_failed", { message: "We couldn't send the email. Try again in a minute." });
     }

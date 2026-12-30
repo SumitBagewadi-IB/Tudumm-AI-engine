@@ -136,7 +136,7 @@ function detailBlock(symbol, list, { reveal = true } = {}) {
     UI.layerBreakdown(engine, symbol),
     sizerSlot,
     UI.setupFacts(engine, symbol),
-    h("div", { class: "detail-actions" }, UI.button(`Open ${symbol} in the terminal`, { kind: "primary", icon: "↗", onClick: () => P.openTerminal(symbol) })),
+    h("div", { class: "detail-actions" }, UI.button(`Open ${symbol} in Tudumm`, { kind: "primary", icon: "↗", onClick: () => P.openTerminal(symbol) })),
   ];
 }
 
@@ -215,7 +215,6 @@ function viewFeed(list, revealed = []) {
           h("div", { class: `rows${animate ? " stagger" : ""}` }, rowsFor(sits)),
         )
       : null,
-    ledgerPanel(),
     UI.disclaimer(),
   ];
 }
@@ -229,28 +228,6 @@ function liveMeta() {
     { class: "feed-meta mono", id: "feed-meta" },
     `Signals and prices refreshed ${at} · every 5 s`,
     p && p.stale ? " · last refresh failed, showing the previous data" : "",
-  );
-}
-
-function ledgerPanel() {
-  const st = engine.ledgerStats();
-  const kpi = (k, v) => h("div", { class: "kpi" }, h("dt", {}, k), h("dd", {}, v));
-  const judged = !st.tooFew;
-  return h(
-    "section",
-    { class: "ledger", "aria-label": "Track record" },
-    h("span", { class: "eyebrow" }, "Track record"),
-    h("h3", {}, "Every call on the record."),
-    h(
-      "dl",
-      { class: "ledger-kpis", style: { margin: 0 } },
-      kpi("Closed calls", String(st.count)),
-      kpi("Win rate", judged ? formatPct(st.winRate, 1).replace("+", "") : "—"),
-      kpi("Expectancy", judged ? formatR(st.expectancy) : "—"),
-    ),
-    st.tooFew ? h("p", { class: "ledger-head", style: { margin: 0 } }, `${st.count} closed call${st.count === 1 ? "" : "s"} — too few to judge. Win rate and expectancy show from 30.`) : null,
-    h("p", { class: "ledger-head", style: { margin: 0 } }, `${st.entries} records. Any later change to a call would show.`),
-    UI.button("Check the record on Tudumm", { small: true, icon: "↗", onClick: () => P.openTerminal(null, "/app/proof") }),
   );
 }
 

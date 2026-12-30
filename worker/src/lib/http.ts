@@ -132,6 +132,12 @@ export function ipBucket(ip: string): string {
   return `${all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":")}::/64`;
 }
 
+/** One IPv6 customer can hold a whole /48, which is 65,536 of the buckets above. Null for IPv4. */
+export function ipNetwork(ip: string): string | null {
+  const b = ipBucket(ip);
+  return b.endsWith("::/64") ? `${b.slice(0, -5).split(":").slice(0, 3).join(":")}::/48` : null;
+}
+
 export async function ipHash(env: Env, request: Request): Promise<string> {
   return hashSecret(env, "ip", ipBucket(clientIp(request)));
 }

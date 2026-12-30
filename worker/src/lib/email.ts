@@ -18,6 +18,14 @@ export function emailConfigured(env: MailEnv): boolean {
   return !!(env.EMAIL_FROM && (env.EMAIL || env.RESEND_API_KEY));
 }
 
+/** Emails the service sends in a day. Resend's free plan allows 100; set EMAILS_PER_DAY after moving to a bigger one. */
+const EMAILS_PER_DAY = 100;
+/** Sign-in codes may use this many of them; the rest is for alerts, plan notes and support replies. */
+export function signInEmailsPerDay(env: Pick<Env, "EMAILS_PER_DAY">): number {
+  const n = Number(env.EMAILS_PER_DAY);
+  return Math.max(10, Math.floor((Number.isInteger(n) && n > 0 ? n : EMAILS_PER_DAY) * 0.55));
+}
+
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 }
