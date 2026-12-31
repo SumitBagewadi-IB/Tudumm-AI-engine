@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { Copy } from "lucide-react";
 import { track } from "../api/events";
 import { liveOptions, useChain } from "../api/chain";
@@ -9,6 +10,7 @@ import { fmtMoney, fmtNum, fmtPrice } from "../engine/format";
 import { around, dayName, futureName, levelMarks, nearestStrike, oneLot, optionName, rowsOf } from "../engine/order";
 import { isTrade, type Instrument } from "../engine/types";
 import { fmtAsOf } from "./badges";
+import { withValues } from "./trading";
 import { toast } from "./ui";
 
 export async function copyText(text: string, done: string) {
@@ -182,6 +184,11 @@ function Contract({ moving, oi, priced, inst, side, row, expiry, lot, from }: { 
         </dl>
       ) : (
         <p>{moving ? "No confirmed price at this moment. It may be back in a few seconds." : "Nobody traded this one, so there is no fair price to show."} Your broker's app has the current offers.</p>
+      )}
+      {sum && (
+        <Link className="u-link" to={withValues("/app/size", { kind: "option", symbol: inst.symbol, contract: name, entry: price, lot })}>
+          How many lots can I afford?
+        </Link>
       )}
       {lots !== null && lots < FEW_LOTS && <p className="c-short">Only {lots.toLocaleString("en-IN")} {lots === 1 ? "lot is" : "lots are"} open. It may be hard to sell again at a fair price.</p>}
       <p className="t3">{sum ? "Before brokerage and taxes. " : ""}Selling an option can lose far more than its price.</p>

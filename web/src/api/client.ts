@@ -145,6 +145,7 @@ const CODE_MESSAGES: Record<string, string> = {
   bad_origin: "This request was refused for safety (cross-origin).",
   alert_limit_reached: "You've used all the alerts in your plan. Delete one you don't need in Account to make room.",
   limit_reached: "That list is full.",
+  journal_full: "Your journal is full. Download it, then delete some old trades to make room.",
   ticket_closed: "That ticket is closed. Open a new one instead.",
   code_not_found: "That code is wrong, expired or already used. Start again from the extension.",
   extension_linking_disabled: "Extension linking is switched off right now.",

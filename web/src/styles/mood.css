@@ -35,7 +35,7 @@
 /* cards */
 .mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 /* cards below the screen are laid out only when they come near */
-.mgrid > li { content-visibility: auto; contain-intrinsic-size: auto 262px; overflow-clip-margin: 8px; }
+.mgrid > li { content-visibility: auto; contain-intrinsic-size: auto 257px; overflow-clip-margin: 8px; }
 .mgrid--options > li { contain-intrinsic-size: auto 640px; }
 .mcard { position: relative; display: grid; gap: 14px; align-content: start; height: 100%; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); transition: border-color .15s, background .15s; }
 .mcard:hover { border-color: var(--line-strong); background: var(--surface-2); }
