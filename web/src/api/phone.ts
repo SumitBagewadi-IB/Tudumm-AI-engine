@@ -41,7 +41,7 @@ function read(): State {
   const push: Push = !set
     ? "hidden"
     : !canPush()
-      ? isIos() && !installed() ? "needs-install" : "hidden"
+      ? install === "ios" ? "needs-install" : "hidden"
       : busy ? "busy" : Notification.permission === "denied" ? "blocked" : on && Notification.permission === "granted" ? "on" : "off";
   return { install, push, ask: ask && push === "off" };
 }

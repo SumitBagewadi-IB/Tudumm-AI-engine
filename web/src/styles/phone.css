@@ -21,7 +21,7 @@
 .invite__act { display: grid; gap: 8px; }
 .invite .is-off { opacity: .5; pointer-events: none; }
 .acct__grid .invite { grid-column: 1 / -1; margin: 0; }
-.invited { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 12px 14px; border: 1px solid rgba(245, 184, 65, .35); border-radius: var(--radius-sm); background: var(--brand-dim); font-size: 13.5px; line-height: 1.5; }
+.invited { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0; padding: 12px 14px; border: 1px solid rgba(245, 184, 65, .35); border-radius: var(--radius-sm); background: var(--brand-dim); font-size: 13.5px; line-height: 1.5; }
 .invited svg { flex: none; margin-top: 2px; color: var(--brand); }
 @media (max-width: 760px) {
   .pushask { bottom: calc(76px + env(safe-area-inset-bottom)); }

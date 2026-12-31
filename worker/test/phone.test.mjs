@@ -119,14 +119,14 @@ test("signing out, a dead address or another account stops the notifications", a
   assert.equal((await withFetch(() => 201, () => note()))[1].length, 0);
 });
 
-test("limits: ten browsers a person, thirty sends a run, a bad address refused, nothing without a key", async () => {
+test("limits: ten browsers a person, ten sends a run, a bad address refused, nothing without a key", async () => {
   const s = await setup();
   const u = await s.add("u1");
   for (let i = 0; i < 12; i++) assert.equal((await u.call("POST", "/api/v1/push", sub(i))).status, 201);
   assert.equal(s.all("SELECT * FROM push_subs").length, 10);
   assert.equal((await u.call("POST", "/api/v1/push", sub(1, "evil.example"))).status, 400);
   const [, sent] = await withFetch(() => 201, () => systemNotes(s.env, Array.from({ length: 5 }, (_, i) => ({ user: "u1", title: "t", body: "b", link: "/app", dedupe: `n${i}` }))));
-  assert.equal(sent.length, 30);
+  assert.equal(sent.length, 10);
   const off = await setup({ VAPID_PRIVATE_KEY: undefined });
   const w = await off.add("u1");
   assert.equal((await w.call("POST", "/api/v1/push", sub())).status, 503);

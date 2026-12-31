@@ -108,7 +108,11 @@ async function emailNotes(env: Env, notes: Note[], siteUrl: string): Promise<num
 
 /** Email and phone, side by side. The phone never holds up or breaks the rest. */
 async function deliver(env: Env, notes: Note[]): Promise<void> {
-  await Promise.all([emailNotes(env, notes, siteUrl(env)), pushNotes(env, notes)]);
+  try {
+    await emailNotes(env, notes, siteUrl(env)); // first: notifications use the most processing time
+  } finally {
+    await pushNotes(env, notes);
+  }
 }
 
 function siteUrl(env: Env): string {

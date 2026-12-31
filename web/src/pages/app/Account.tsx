@@ -568,7 +568,7 @@ function NotificationsSection({ me }: { me: Me }) {
           ? me.user.emailVerified
             ? "Alerts appear in the bell and are also emailed to you."
             : "Alerts appear in the bell. Email copies start once you sign in with a code sent to your email."
-          : "Alerts show up in the bell at the top of Tudumm and nowhere else for now: emails aren't on yet."}
+          : "Alerts show up in the bell at the top of Tudumm, and on any device with notifications on. Emails aren't on yet."}
       </p>
     </Section>
   );

@@ -10,8 +10,8 @@ import type { Ctx, RouteDef } from "./context";
 import { requireUser } from "./context";
 
 const PER_PERSON = 10;
-/** A Worker run may make 50 requests in all, and email and the owner's alert need some. */
-const PER_RUN = 30;
+/** Encrypting one takes about 1 ms, and the free Workers plan allows 10 ms a run (and 50 requests). Raise it on the paid plan. */
+const PER_RUN = 10;
 /** A price alert that arrives hours late is wrong; news about a plan or a reply isn't. */
 const TTL_SEC: Record<string, number> = { price_alert: 1_800, new_signal: 4 * 3_600, signal_update: 4 * 3_600 };
 
