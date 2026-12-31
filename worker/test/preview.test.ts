@@ -21,8 +21,8 @@ test("a shared link previews the price, and never a call that is held", async ()
   assert.doesNotMatch((await previewFor(db, at("/app/i/RELIANCE")))!.description, /Entry/);
   await db.write([stmt("UPDATE live_signals SET held = 0, published = 1")]);
   const open = await previewFor(db, at("/app/i/RELIANCE"));
-  assert.match(open!.title, /short call open/);
-  assert.match(open!.description, /Entry 1,266\.82 to 1,278\.71, stop 1,308\.42/);
+  assert.match(open!.title, /Drop \(sell\) consideration open/);
+  assert.match(open!.description, /Entry 1,266\.82 to 1,278\.71, Safe \(stop-loss\) 1,308\.42/);
 });
 
 test("unknown pages and odd input are left alone", async () => {

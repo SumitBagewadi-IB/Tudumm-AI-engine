@@ -1,7 +1,7 @@
 // What you own, read: bull, neutral or bear for each holding and for the money as a whole.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowUpRight, Check, FileUp, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowUpRight, Check, FileUp, RefreshCw, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import { api, ApiError } from "../../api/client";
 import { track } from "../../api/events";
 import { marketApi } from "../../api/market";
@@ -14,7 +14,7 @@ import { toast } from "../../components/ui";
 import { arrow, fmtMoney, fmtNum, fmtSignedPct, UPDATING, upDown } from "../../engine/format";
 import { useAllTicks, useNow } from "../../engine/live";
 import { mood, type Side } from "../../engine/mood";
-import { finder, merge, parseHoldings, summary, type Own, type Read } from "../../engine/portfolio";
+import { finder, health, merge, parseHoldings, summary, type Own, type Read } from "../../engine/portfolio";
 import { storage } from "../../engine/profile";
 import { lastCloseDay, nseSession } from "../../engine/sessions";
 import { getInstrument, instruments, useDataset } from "../../engine/universe";
@@ -110,6 +110,7 @@ export default function Portfolio() {
       {rows.length > 0 ? (
         <>
           <Money s={s} />
+          <Health rows={rows} />
           <Table rows={rows} closes={closes} removable={(x) => mine.some((m) => m.symbol === x)} remove={(x) => keep(mine.filter((m) => m.symbol !== x))} />
           <div className="pf__acts">
             <button type="button" className="btn" onClick={() => setAdding(true)}>
@@ -201,12 +202,29 @@ function Money({ s }: { s: ReturnType<typeof summary> }) {
           </li>
         ))}
       </ul>
-      {s.biggest && s.biggest.pct >= 25 && (
-        <p className="t2 pf__note">
-          {s.biggest.symbol} alone is {Math.round(s.biggest.pct)}% of what you own.
-        </p>
-      )}
       {s.unpriced > 0 && <p className="t3 pf__note">{s.unpriced === 1 ? "1 holding has no current price and isn't" : `${s.unpriced} holdings have no current price and aren't`} counted.</p>}
+    </section>
+  );
+}
+
+function Health({ rows }: { rows: Read[] }) {
+  const list = health(rows.map((r) => ({ ...r, sector: getInstrument(r.symbol)?.sector ?? null })));
+  if (!list.length) return null;
+  const warn = list.filter((x) => !x.ok).length;
+  return (
+    <section className="panel pf__health" aria-label="Portfolio check">
+      <h2 className="serif">{warn === 0 ? "Nothing stands out" : warn === 1 ? "One thing to look at" : `${warn} things to look at`}</h2>
+      <ul>
+        {list.map((x) => (
+          <li key={x.id} className={x.ok ? "is-ok" : "is-warn"}>
+            {x.ok ? <Check size={16} aria-label="Fine" /> : <TriangleAlert size={16} aria-label="Look at this" />}
+            <span>
+              <b>{x.title}</b> {x.text}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="t3 pf__note">These are common rules of thumb about spreading risk, not advice to buy or sell.</p>
     </section>
   );
 }

@@ -1,5 +1,6 @@
 // The price chart: real bars from GET /api/v1/market/candles, drawn by Tudumm's own engine (web/src/chart).
 // For real-time instruments the last bar and every tool follow the live price; nothing is simulated.
+import { SAFE, sideFull } from "../engine/words";
 import { useEffect, useImperativeHandle, useRef, type RefObject } from "react";
 import type { Bar } from "../api/market";
 import { ChartEngine, type Tool as DrawTool } from "../chart/engine";
@@ -31,7 +32,7 @@ function callLevels(inst: Instrument, status: LiveStatus): LevelLine[] {
   if (!isTrade(s) || status === "sit_out") return [];
   const at = (price: number, color: string, title: string, style: LevelLine["style"] = "dash"): LevelLine => ({ price, color, title, style, pane: 0 });
   const hit = status === "t1_hit";
-  return [at(s.stop, SHORT, hit ? "First stop" : "Stop", hit ? "dot" : "dash"), ...(hit ? [at(entryMid(s), BRAND, "Stop, now at entry", "solid")] : []), at(s.target1, LONG, "Target 1"), at(s.target2, LONG, "Target 2")];
+  return [at(s.stop, SHORT, hit ? "First Safe price" : SAFE, hit ? "dot" : "dash"), ...(hit ? [at(entryMid(s), BRAND, "Safe, now at entry", "solid")] : [at(entryMid(s), BRAND, sideFull(s.direction), "dot")]), at(s.target1, LONG, "Target 1"), at(s.target2, LONG, "Target 2")];
 }
 
 export function LiveChart({

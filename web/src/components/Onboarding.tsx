@@ -102,7 +102,7 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
             <h2 id="onb-title" className="onb__title serif">
               How do you <em>trade</em>?
             </h2>
-            <p className="onb__lede">This sets which evidence you see first on each instrument. You still see every call. Change it any time.</p>
+            <p className="onb__lede">This sets which evidence you see first on each instrument. You still see every consideration. Change it any time.</p>
             <div className="onb__personas" role="radiogroup" aria-label="Trading style">
               {PERSONAS.map((p) => (
                 <button
@@ -154,7 +154,7 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
             <p className="onb__preview">
               {capOk ? (
                 <>
-                  Each call risks <b className="mono">{fmtMoney((cap * risk) / 100)}</b> if its stop is hit.
+                  Each consideration risks <b className="mono">{fmtMoney((cap * risk) / 100)}</b> if its Safe price is hit.
                   {risk > 2 && <span className="c-short"> Above 2% per trade, a normal losing streak cuts deep.</span>}
                 </>
               ) : (
@@ -171,7 +171,7 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
               Probability, <em>not promise</em>.
             </h2>
             <p className="onb__lede">
-              Tudumm is in beta. Calls are informational, not investment advice, and any call can lose money. Each price shows whether it is real-time or end of day.
+              Tudumm is in beta. Considerations are informational, not investment advice, and any consideration can lose money. Each price shows whether it is real-time or end of day.
               {signedIn ? " Your acceptance is recorded with your account." : " Signing in records your acceptance with your account."}
             </p>
             <div className="consents" role="group" aria-label="Legal documents">

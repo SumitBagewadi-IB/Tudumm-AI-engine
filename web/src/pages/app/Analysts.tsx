@@ -1,5 +1,6 @@
 // Who is behind what Tudumm shows: three AI Analysts (fixed rules, a list each evening) and the
 // people who publish calls. The two are kept apart, because only people publish calls.
+import { sideWord } from "../../engine/words";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bot, Check, UserRound } from "lucide-react";
@@ -44,10 +45,10 @@ export default function Analysts() {
         <div>
           <p className="eyebrow phead__eyebrow">Analysts</p>
           <h1 className="phead__title serif">
-            Three AI Analysts, <em>and the people who publish calls.</em>
+            Three AI Analysts, <em>and the people who publish considerations.</em>
           </h1>
         </div>
-        <p className="phead__note">The AI Analysts test every NSE share each evening and list the ones that pass. Only people publish calls, with an entry, a stop and targets.</p>
+        <p className="phead__note">The AI Analysts test every NSE share each evening and list the ones that pass. Only people publish considerations, with an entry, a Safe price and targets.</p>
       </header>
 
       <section className="ans__sec" aria-labelledby="ai-h">
@@ -84,7 +85,7 @@ export default function Analysts() {
             <h2 id="ppl-h" className="serif">
               <UserRound size={19} aria-hidden="true" /> Research analysts
             </h2>
-            <p className="t2">People who study a stock and put their name on a call. Every result counts towards their record.</p>
+            <p className="t2">People who study a stock and put their name on a consideration. Every result counts towards their record.</p>
           </header>
           {d.people.length ? (
             <div className="ans__people">
@@ -196,7 +197,7 @@ function HowMeasured({ ai }: { ai: NonNullable<AnalystsRes["ai"]> }) {
   return (
     <p className="t3 ans__fine">
       Results are worked out from past prices for lists made between {fmtDate(r.from)} and {fmtDate(r.to)}: bought at the next open, sold after {ai.hold} trading days or at the exit level, less {ai.costPct.toFixed(2)}% costs. Nobody traded these. In some
-      earlier months the stricter lists did no better than the simpler ones, and the future can differ. A stock on a list is something to research, not a call to buy.
+      earlier months the stricter lists did no better than the simpler ones, and the future can differ. A stock on a list is something to research, not advice to buy.
     </p>
   );
 }
@@ -223,7 +224,7 @@ function PersonCard({ p }: { p: Person }) {
       {p.bio && <p className="t2">{p.bio}</p>}
       <dl className="ancard__rec">
         <div>
-          <dt>Calls</dt>
+          <dt>Considerations</dt>
           <dd className="mono">{p.calls}</dd>
         </div>
         <div>
@@ -231,26 +232,26 @@ function PersonCard({ p }: { p: Person }) {
           <dd className="mono">{p.closed ? `${p.wins} / ${p.losses}${flat ? ` / ${flat}` : ""}` : "—"}</dd>
         </div>
         <div>
-          <dt title="In multiples of the risk taken on each call">Total result</dt>
+          <dt title="In multiples of the risk taken on each consideration">Total result</dt>
           <dd className={`mono ${p.totalR === null ? "" : p.totalR >= 0 ? "c-long" : "c-short"}`}>{p.totalR === null ? "—" : `${p.totalR < 0 ? MINUS : p.totalR > 0 ? "+" : ""}${Math.abs(p.totalR).toFixed(2)}R`}</dd>
         </div>
       </dl>
-      <p className="t3 pcard__note">{p.closed === 0 ? "No closed calls yet, so there's no record to judge." : p.closed < 30 ? "Too few closed calls to judge." : "R is the result in multiples of the risk taken."}</p>
+      <p className="t3 pcard__note">{p.closed === 0 ? "No closed considerations yet, so there's no record to judge." : p.closed < 30 ? "Too few closed considerations to judge." : "R is the result in multiples of the risk taken."}</p>
       {p.open.length > 0 && (
-        <ul className="pcard__open" aria-label="Open calls">
+        <ul className="pcard__open" aria-label="Open considerations">
           {p.open.map((o) => (
             <li key={o.symbol}>
               <Link to={`/app/i/${o.symbol}`} className="chip">
                 <span className={o.direction === "LONG" ? "c-long" : "c-short"} aria-hidden="true">
                   {o.direction === "LONG" ? "▲" : "▼"}
                 </span>{" "}
-                {o.symbol} {o.direction === "LONG" ? "long" : "short"}
+                {o.symbol} {sideWord(o.direction)}
               </Link>
             </li>
           ))}
         </ul>
       )}
-      {p.lastCallAt && <p className="t3">Last call {fmtDate(p.lastCallAt.slice(0, 10))}</p>}
+      {p.lastCallAt && <p className="t3">Last consideration {fmtDate(p.lastCallAt.slice(0, 10))}</p>}
     </article>
   );
 }

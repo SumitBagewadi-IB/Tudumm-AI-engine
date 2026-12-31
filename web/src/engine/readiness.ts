@@ -45,11 +45,11 @@ const WAIT: Record<string, [string, string]> = {
   stale_data: ["Waiting for prices", "The latest prices haven't arrived, so Tudumm won't judge it yet."],
   insufficient_history: ["Too new to judge", "There isn't enough price history yet."],
   event_risk: ["Event ahead", "A scheduled event could move the price sharply."],
-  strategy_disabled: ["Paused", "Calls on this instrument are paused."],
-  cooldown: ["Cooling off", "Its last call ended recently. It's checked again soon."],
+  strategy_disabled: ["Paused", "Considerations on this instrument are paused."],
+  cooldown: ["Cooling off", "Its last consideration ended recently. It's checked again soon."],
   no_data: ["Waiting for data", "Its first prices are on the way."],
-  under_review: ["Call under review", "A new setup is being checked before it's published."],
-  closed: ["Call just closed", "The last call has ended. It's checked again after the next close."],
+  under_review: ["Consideration under review", "A new setup is being checked before it's published."],
+  closed: ["Consideration just closed", "The last consideration has ended. It's checked again after the next close."],
 };
 
 export function verdict(s: Signal): Verdict | null {
@@ -72,7 +72,7 @@ export function verdict(s: Signal): Verdict | null {
       return {
         tone: down ? "down" : "up",
         label: down ? "Leaning down" : "Leaning up",
-        why: `${agree} of the ${NEED} checks a call needs ${agree === 1 ? "agrees" : "agree"}.${against.length ? ` Against it: ${list(against)}.` : ""}`,
+        why: `${agree} of the ${NEED} checks a consideration needs ${agree === 1 ? "agrees" : "agree"}.${against.length ? ` Against it: ${list(against)}.` : ""}`,
         next: missing > 0 ? (open.length === missing ? `${list(open)} to agree` : `${missing} more of ${list(open)} to agree`) : null,
         direction: s.candidate ?? null,
         score: 2 + Math.min(agree, NEED) / NEED,
@@ -87,7 +87,7 @@ export function verdict(s: Signal): Verdict | null {
       return { ...base, tone: down ? "down" : "up", label: down ? "Points down" : "Points up", why: `${agree} of 5 checks agree. Waiting for an analyst to decide.`, next: "An analyst's review", direction: s.candidate ?? null, score: 3, trend: true, momentum: true, agree };
     }
     default: {
-      const [label, why] = WAIT[s.sitOutReason ?? ""] ?? ["No call", "Nothing to act on right now."];
+      const [label, why] = WAIT[s.sitOutReason ?? ""] ?? ["No consideration", "Nothing to act on right now."];
       return { ...base, tone: "wait", label, why };
     }
   }

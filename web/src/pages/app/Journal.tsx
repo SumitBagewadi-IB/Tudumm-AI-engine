@@ -13,6 +13,7 @@ import { toast } from "../../components/ui";
 import { arrow, fmtDate, fmtMoney, fmtNum, fmtR, upDown } from "../../engine/format";
 import { ENOUGH, pastStop, planned, result, stats, toCsv, type Trade } from "../../engine/journal";
 import { useAllTicks } from "../../engine/live";
+import { chargesOf, usualBrokerage, wayOf } from "../../engine/charges";
 import { amount } from "../../engine/size";
 import { getInstrument, useDataset } from "../../engine/universe";
 
@@ -107,7 +108,7 @@ export default function Journal() {
           <section className="panel tr__empty">
             <NotebookPen size={30} aria-hidden="true" />
             <h2 className="serif">Your first trade goes here</h2>
-            <p className="t2">Note the price, your stop and your reason. When you close it, add the exit price and Tudumm works out the result after charges.</p>
+            <p className="t2">Note the price, your Safe price and your reason. When you close it, add the exit price and Tudumm works out the result after charges.</p>
             <div className="tr__acts">
               {signedIn ? (
                 <button type="button" className="btn btn--primary" onClick={() => setEdit({ trade: blank(), closing: false, isNew: true })}>
@@ -182,8 +183,8 @@ function Summary({ s }: { s: ReturnType<typeof stats> }) {
       </dl>
       <ul className="tr__tells t2">
         {s.closed < ENOUGH && <li>{s.closed === 1 ? "One closed trade is" : `${s.closed} closed trades are`} too few to judge how you trade. Look again after {ENOUGH}.</li>}
-        {s.pastStop > 0 && <li>{s.pastStop === 1 ? "One trade" : `${s.pastStop} trades`} lost more than your stop allowed.</li>}
-        {s.closed > s.withStop && <li>{s.closed - s.withStop === 1 ? "One closed trade" : `${s.closed - s.withStop} closed trades`} had no stop written down.</li>}
+        {s.pastStop > 0 && <li>{s.pastStop === 1 ? "One trade" : `${s.pastStop} trades`} lost more than your Safe price allowed.</li>}
+        {s.closed > s.withStop && <li>{s.closed - s.withStop === 1 ? "One closed trade" : `${s.closed - s.withStop} closed trades`} had no Safe price written down.</li>}
         {s.avgWin !== null && s.avgLoss !== null && s.avgWin < -s.avgLoss && <li>Your average loss is bigger than your average win.</li>}
         {s.charges > 0 && <li>Charges came to {fmtMoney(s.charges)}.</li>}
       </ul>
@@ -210,7 +211,7 @@ function Row({ t, edit, remove }: { t: Trade; edit: (closing: boolean) => void; 
         <span className="t3">
           {fmtDate(t.openedOn)}
           {t.closedOn && t.closedOn !== t.openedOn ? ` to ${fmtDate(t.closedOn)}` : ""}
-          {t.stop !== null && ` · Stop ₹${fmtNum(t.stop, 2)}`}
+          {t.stop !== null && ` · Safe ₹${fmtNum(t.stop, 2)}`}
           {t.target !== null && ` · Target ₹${fmtNum(t.target, 2)}`}
         </span>
       </div>
@@ -238,7 +239,7 @@ function Row({ t, edit, remove }: { t: Trade; edit: (closing: boolean) => void; 
               <span className="t3">Learned</span> {t.lesson}
             </p>
           )}
-          {pastStop(t) && <p className="c-short">Closed beyond the stop.</p>}
+          {pastStop(t) && <p className="c-short">Closed beyond the Safe price.</p>}
         </div>
       )}
       <div className="tr__rowacts">
@@ -275,7 +276,7 @@ function TradeForm({ start, signedIn, close, saved }: { start: Editing; signedIn
     if (!/^[A-Z0-9][A-Z0-9&._:-]*$/.test(f.symbol.trim())) return "Enter what you traded, for example RELIANCE.";
     if (!((v.qty ?? 0) > 0)) return "Enter how many you traded.";
     if (!((v.entry ?? 0) > 0)) return "Enter the price you traded at.";
-    if (v.stop !== null && !(v.stop > 0 && ((v.entry as number) - v.stop) * up > 0)) return side === "buy" ? "The stop must be below the price you bought at." : "The stop must be above the price you sold at.";
+    if (v.stop !== null && !(v.stop > 0 && ((v.entry as number) - v.stop) * up > 0)) return side === "buy" ? "The Safe price must be below the price you bought at." : "The Safe price must be above the price you sold at.";
     if (v.target !== null && !(v.target > 0 && (v.target - (v.entry as number)) * up > 0)) return side === "buy" ? "The target must be above the price you bought at." : "The target must be below the price you sold at.";
     if (!f.openedOn || f.openedOn > today()) return "Enter the day you opened it, today or earlier.";
     if (done && !(v.exit !== null && v.exit >= 0)) return "Enter the price you closed at.";
@@ -284,6 +285,15 @@ function TradeForm({ start, signedIn, close, saved }: { start: Editing; signedIn
     return { id: t.id, symbol: f.symbol.trim(), kind, contract: (kind !== "share" && f.contract.trim()) || null, side, qty: v.qty as number, entry: v.entry as number, stop: v.stop, target: v.target, openedOn: f.openedOn, exit: done ? v.exit : null, closedOn: done ? f.closedOn : null, charges: v.charges, reason: f.reason.trim() || null, lesson: (done && f.lesson.trim()) || null };
   };
   const now = read();
+  const estimate = () => {
+    if (typeof now === "string" || now.exit === null) return setErr(typeof now === "string" ? now : null);
+    const way = wayOf(now.kind, now.openedOn === now.closedOn);
+    const [buy, sell] = side === "buy" ? [now.entry, now.exit] : [now.exit, now.entry];
+    const c = chargesOf({ way, qty: now.qty, buy, sell, ...usualBrokerage(way) });
+    setErr(null);
+    setF((x) => ({ ...x, charges: c.total.toFixed(2) }));
+    toast("Filled in with an estimate. Your contract note has the exact amount.");
+  };
   const preview = typeof now === "string" || now.exit === null ? null : result(now);
 
   const submit = async () => {
@@ -343,7 +353,7 @@ function TradeForm({ start, signedIn, close, saved }: { start: Editing; signedIn
             <Field label="Price (₹)">
               <input className="input mono" inputMode="decimal" value={f.entry} onChange={put("entry")} />
             </Field>
-            <Field label="Stop-loss (₹)" hint="The one you planned at the start">
+            <Field label="Safe (stop-loss) (₹)" hint="The one you planned at the start">
               <input className="input mono" inputMode="decimal" value={f.stop} onChange={put("stop")} />
             </Field>
             <Field label="Target (₹)" hint="Optional">
@@ -371,6 +381,9 @@ function TradeForm({ start, signedIn, close, saved }: { start: Editing; signedIn
               <input className="input mono" inputMode="decimal" value={f.charges} onChange={put("charges")} />
             </Field>
           </div>
+          <button type="button" className="u-link tr__keep" onClick={estimate}>
+            Estimate the charges for me
+          </button>
           <Field label="What did you learn?" hint="Optional">
             <textarea className="input" rows={2} maxLength={500} value={f.lesson} onChange={put("lesson")} />
           </Field>

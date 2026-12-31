@@ -38,9 +38,9 @@ export function confirmEmail(origin: string, to: string, token: string): EmailMe
   return {
     to,
     subject: "Confirm your nightly NSE list",
-    text: `Tap to start getting the nightly list:\n${link}\n\nEach trading evening, usually by 8 pm, we send five NSE shares that passed every test in our scan. They are stocks to research, not calls to buy.\n\nDidn't ask for this? Ignore it. You won't hear from us again, and we delete your address after 7 days.`,
+    text: `Tap to start getting the nightly list:\n${link}\n\nEach trading evening, usually by 8 pm, we send five NSE shares that passed every test in our scan. They are stocks to research, not advice to buy.\n\nDidn't ask for this? Ignore it. You won't hear from us again, and we delete your address after 7 days.`,
     html: shell(
-      `<h1 style="margin:0 0 10px;font-size:21px;line-height:1.3">One tap to start</h1><p style="margin:0 0 18px;font-size:15px;line-height:1.55">Each trading evening, usually by 8 pm, we'll send you five NSE shares that passed every test in our scan. They are stocks to research, not calls to buy.</p>${button(link, "Yes, send me the list")}`,
+      `<h1 style="margin:0 0 10px;font-size:21px;line-height:1.3">One tap to start</h1><p style="margin:0 0 18px;font-size:15px;line-height:1.55">Each trading evening, usually by 8 pm, we'll send you five NSE shares that passed every test in our scan. They are stocks to research, not advice to buy.</p>${button(link, "Yes, send me the list")}`,
       "Didn't ask for this? Ignore it. You won't hear from us again, and we delete your address after 7 days.",
     ),
   };
@@ -56,7 +56,7 @@ export function listEmail(origin: string, s: OppSnapshot): Omit<EmailMessage, "t
   const lead = `We tested ${s.scanned.toLocaleString("en-IN")} NSE shares after the close on ${longDay(s.date)}. ${s.rows.length} passed every test. ${n < s.rows.length ? `Here are the ${n} most traded.` : ""}`.trim();
   const rec = s.record;
   const record = rec ? `In our test on past prices, stocks on this list moved ${signed(rec.avgPct)} on average over the next 10 trading days, after costs. The average share moved ${signed(rec.marketPct)}. ${Math.round(rec.winPct)} in 100 ended higher. Nobody traded these, and the future can differ.` : "";
-  const note = "These are stocks to research, not calls to buy. Not investment advice.";
+  const note = "These are stocks to research, not advice to buy. Not investment advice.";
   const cell = "padding:12px 0;border-top:1px solid #ece9e1;vertical-align:top";
   const table = rows
     .map(

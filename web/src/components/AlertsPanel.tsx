@@ -111,7 +111,7 @@ export function AlertsPanel({ inst }: { inst: Instrument }) {
       </header>
       <div className="panel__body alerts-panel__body">
         <Switch checked={callAlert.on} onChange={() => void callAlert.toggle()}>
-          Tell me about new calls
+          Tell me about new considerations
         </Switch>
         <button type="button" className={`btn btn--sm ${formOpen ? "btn--on" : ""}`} aria-expanded={formOpen} onClick={openForm}>
           <BellPlus size={14} aria-hidden="true" /> Set price alert

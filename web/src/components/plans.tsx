@@ -311,8 +311,8 @@ function Features({ items }: { items: string[] }) {
 
 /* ---------------- cards (landing page and /app/plans) ---------------- */
 const LEAD: Record<PlanDef["id"], string> = {
-  free: "See every call and the evidence behind it.",
-  pro: "Know the moment a call changes.",
+  free: "See every consideration and the evidence behind it.",
+  pro: "Know the moment a consideration changes.",
   elite: "Every stock we find, with the deepest chart tools.",
 };
 
@@ -338,7 +338,7 @@ export function PlanCards({ from, picked }: { from: string; picked?: string | nu
             <div className="plan__foot">
               {p.id === "free" ? (
                 <Link to="/app" className="btn plan__cta">
-                  {cur ? "Open your feed" : "See today's calls"}
+                  {cur ? "Open your feed" : "See today's considerations"}
                 </Link>
               ) : (
                 <PlanButton plan={p.id} from={from} className={`plan__cta ${featured ? "btn--primary" : ""}`} />

@@ -5,6 +5,7 @@
 //   POST /api/v1/billing/webhook/razorpay           -> X-Razorpay-Signature HMAC-SHA256(body)
 //   POST /api/v1/billing/webhook/stripe             -> Stripe-Signature t=..,v1=HMAC(t.body), 5-min tolerance
 // The webhook (never the browser) is the source of truth for the plan change.
+import { sideFull } from "../lib/words";
 import type { Env } from "../env";
 import { audit, auditStmt } from "../lib/audit";
 import { constantTimeEqual, hashSecret, hmacHex, standardWebhookSignature } from "../lib/crypto";
@@ -51,6 +52,12 @@ async function getBilling(c: Ctx): Promise<Response> {
     plans: PLANS.filter((p) => p.id !== "free").map((p) => ({ id: p.id, name: p.name, priceInrPaise: p.priceInrPaise })),
     current,
   });
+}
+
+/** What this person has paid. Payments that never reached their plan are shown too, so nothing they paid is hidden. */
+async function listPayments(c: Ctx): Promise<Response> {
+  const user = requireUser(c);
+  return json({ items: await all(c.env, "SELECT id, provider, provider_ref AS ref, amount_minor AS amountMinor, currency, plan, status, created_at AS at FROM payments WHERE user_id = ? ORDER BY created_at DESC LIMIT 100", user.id) });
 }
 
 /* ---------------- free Intermediate trial, and "tell me when it opens" ---------------- */
@@ -227,7 +234,7 @@ const CALL_COLS = ["id", "symbol", "direction", "timeframe", "strategy", "publis
 
 async function exportCalls(c: Ctx): Promise<Response> {
   const user = requireUser(c);
-  if (effectivePlan(user.plan, user.plan_expires_at) !== "elite") throw new HttpError(403, "plan_required", { plan: "elite", message: "Downloading every call is part of Pro." });
+  if (effectivePlan(user.plan, user.plan_expires_at) !== "elite") throw new HttpError(403, "plan_required", { plan: "elite", message: "Downloading every consideration is part of Pro." });
   await enforce(c.env, `calls-export:${user.id}`, 20, 86_400);
   const layer = (k: string) => `json_extract(layers, '$.${k}') AS ${k}`;
   const rows = await all<Record<string, unknown>>(
@@ -236,10 +243,10 @@ async function exportCalls(c: Ctx): Promise<Response> {
             ${["price", "flow", "derivatives", "fundamentals", "context"].map(layer).join(", ")}, status, outcome, exit_price, r, closed_at
      FROM live_signals WHERE published = 1 AND held = 0 ORDER BY issued_at DESC LIMIT 5000`,
   );
-  const head = CALL_COLS.map((k) => (["price", "flow", "derivatives", "fundamentals", "context"].includes(k) ? `${k}_score` : k)).join(",");
-  const body = rows.map((r) => CALL_COLS.map((k) => csvCell(r[k])).join(",")).join("\r\n");
+  const head = CALL_COLS.map((k) => (["price", "flow", "derivatives", "fundamentals", "context"].includes(k) ? `${k}_score` : k === "stop" ? "safe_stop_loss" : k)).join(",");
+  const body = rows.map((r) => CALL_COLS.map((k) => csvCell(k === "direction" ? sideFull(String(r[k])) : r[k])).join(",")).join("\r\n");
   return new Response(`\ufeff${head}\r\n${body}\r\n`, {
-    headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="tudumm-calls-${nowIso().slice(0, 10)}.csv"`, "cache-control": "no-store" },
+    headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="tudumm-considerations-${nowIso().slice(0, 10)}.csv"`, "cache-control": "no-store" },
   });
 }
 
@@ -595,6 +602,7 @@ async function stripeWebhook(c: Ctx): Promise<Response> {
 
 export const billingRoutes: RouteDef[] = [
   { method: "GET", path: "/api/v1/billing", auth: "optional", handler: getBilling },
+  { method: "GET", path: "/api/v1/billing/payments", auth: "user", cookieOnly: true, handler: listPayments },
   { method: "POST", path: "/api/v1/billing/checkout", auth: "user", cookieOnly: true, handler: checkout },
   { method: "POST", path: "/api/v1/billing/trial", auth: "user", cookieOnly: true, handler: startTrial },
   { method: "POST", path: "/api/v1/billing/interest", auth: "user", cookieOnly: true, handler: addInterest },

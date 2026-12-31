@@ -1,7 +1,7 @@
 // What sits around the chart: drawing tools, tap-to-alert, rewind and "test yourself".
 import { offerNotifications } from "../api/phone";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BellPlus, ChevronLeft, ChevronRight, History, Lock, Minus, Pause, Play, Ruler, Shapes, Trash2, TrendingUp, X } from "lucide-react";
+import { BellPlus, ChevronLeft, ChevronRight, Crosshair, History, Lock, Minus, Pause, Play, Ruler, Shapes, Trash2, TrendingUp, X } from "lucide-react";
 import type { Bar } from "../api/market";
 import { ApiError, errorText } from "../api/client";
 import { alertsApi } from "../api/endpoints";
@@ -54,6 +54,7 @@ export function useShapes(symbol: string) {
 const DRAW: { id: DrawTool; name: string; icon: typeof Ruler; tip: string }[] = [
   { id: "measure", name: "Measure", icon: Ruler, tip: "Drag between two points to see the change and how long it took." },
   { id: "line", name: "Trend line", icon: TrendingUp, tip: "Drag from one point to another. It clings to highs and lows." },
+  { id: "plan", name: "Mark my own Pick or Drop", icon: Crosshair, tip: "Press on the price you'd trade at, then drag to your Safe (stop-loss). Below is a Pick, above is a Drop." },
   { id: "level", name: "Price line", icon: Minus, tip: "Tap a price to keep a line there." },
 ];
 export function DrawBar({ tool, set, picked, remove, count, clear }: { tool: DrawTool; set: (t: DrawTool) => void; picked: string | null; remove: () => void; count: number; clear: () => void }) {

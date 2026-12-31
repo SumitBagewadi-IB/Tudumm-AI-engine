@@ -1,3 +1,4 @@
+import { MEANING, sideFull, sideWord } from "../../engine/words";
 import { useSegments } from "../../api/segments";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
@@ -17,7 +18,7 @@ import { isTrade } from "../../engine/types";
 import { issuedAtMs, useNow, useStatuses, useTick } from "../../engine/live";
 import { trackingStore, toggleIn, useProfile, useStore, watchlistStore } from "../../engine/profile";
 import { closeness } from "../../engine/readiness";
-import { mood, moodForce, type Side } from "../../engine/mood";
+import { mood, moodForce, sectorMoods, type Side } from "../../engine/mood";
 import { CallAlertBell, toggleTracking, useCallAlert } from "../../components/callAlerts";
 import { HowItDecides } from "../../components/Readiness";
 import { MoodChecks, MoodIcon, MoodRing, MoodScale, MoodTag } from "../../components/Mood";
@@ -55,6 +56,7 @@ export function Momentum() {
   const [sort, setSort] = useState<Sort>("confidence");
   const [showSit, setShowSit] = useState(true);
   const [side, setSide] = useState<Side | null>(null);
+  const [sector, setSector] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   // filter_change (debounced; skip the initial render)
@@ -75,6 +77,7 @@ export function Momentum() {
   const resetFilters = () => {
     setSeg("all");
     setSide(null);
+    setSector(null);
     setStyles([]);
     setDir("all");
     setStatus("all");
@@ -83,6 +86,7 @@ export function Momentum() {
   };
   const isDefault =
     side === null &&
+    sector === null &&
     dir === "all" &&
     status === "all" &&
     sort === "confidence" &&
@@ -116,7 +120,7 @@ export function Momentum() {
     // ds: re-run when a live poll swaps the dataset
   }, [seg, styles, dir, status, sort, showSit, statuses, ds]);
   const bySegment = useMemo(() => instruments.filter((i) => seg !== "stocks" || i.assetClass !== "index"), [seg, ds]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shownList = side ? list.filter((i) => mood(i.signal).side === side) : list;
+  const shownList = list.filter((i) => (!side || mood(i.signal).side === side) && (!sector || i.sector === sector));
 
   const toggleStyle = (s: Style) => setStyles((l) => (l.includes(s) ? l.filter((x) => x !== s) : [...l, s]));
   const live_ = instruments.filter((i) => ["active", "pending", "t1_hit"].includes(statuses[i.symbol])).length;
@@ -137,7 +141,7 @@ export function Momentum() {
     <div className="feed">
       <div className="feed__main">
         <h1 className="sr-only">Momentum</h1>
-        <SideBar list={bySegment} side={side} pick={setSide} />
+        <SideBar list={bySegment} side={side} pick={setSide} sector={sector} pickSector={setSector} />
         <WatchStrip />
 
         <div className="mfilters">
@@ -178,8 +182,8 @@ export function Momentum() {
               <span className="eyebrow">Direction</span>
               <select className="select" value={dir} onChange={(e) => setDir(e.target.value as DirF)}>
                 <option value="all">All</option>
-                <option value="LONG">▲ Long</option>
-                <option value="SHORT">▼ Short</option>
+                <option value="LONG">▲ Pick (buy)</option>
+                <option value="SHORT">▼ Drop (sell)</option>
               </select>
             </label>
             <label className="filters__sel">
@@ -200,7 +204,7 @@ export function Momentum() {
               </select>
             </label>
             <Switch checked={showSit} onChange={setShowSit}>
-              Show instruments without a call
+              Show instruments without a consideration
             </Switch>
             <button type="button" className="btn btn--ghost btn--sm filters__reset" onClick={resetFilters} disabled={isDefault}>
               <RotateCcw size={13} aria-hidden="true" /> Reset
@@ -209,7 +213,7 @@ export function Momentum() {
         </div>
 
         <p className="feed__count mono" aria-live="polite">
-          {pricesOnly ? `${more.data?.[seg].items.length ?? 0} futures · prices only, no calls yet` : `${shownList.length} of ${instruments.length} instruments`}
+          {pricesOnly ? `${more.data?.[seg].items.length ?? 0} futures · prices only, no considerations yet` : `${shownList.length} of ${instruments.length} instruments`}
         </p>
 
         {pricesOnly ? (
@@ -257,13 +261,13 @@ function FeedSections({ list, statuses, filtered, onReset, fno, options }: { lis
     <>
       {!calls.length && filtered && (
         <p className="feed__none t2">
-          Your filters are hiding open calls.{" "}
+          Your filters are hiding open considerations.{" "}
           <button type="button" className="u-link" onClick={onReset}>
             Show them
           </button>
         </p>
       )}
-      <section aria-label="Calls and readings">
+      <section aria-label="Considerations and readings">
         <ul className={`mgrid ${options ? "mgrid--options" : ""}`}>
           {shown.map((inst) => (
             <li key={inst.symbol}>
@@ -287,7 +291,7 @@ function Card({ inst, status, options, row }: { inst: Instrument; status: LiveSt
   const m = mood(inst.signal);
   const s = isTrade(inst.signal) && status !== "sit_out" ? inst.signal : null;
   return (
-    <article className={`mcard ${s ? `mcard--call is-${s.direction.toLowerCase()}` : ""}`} aria-label={`${inst.symbol}: ${s ? `${s.direction.toLowerCase()} call` : m.label}`}>
+    <article className={`mcard ${s ? `mcard--call is-${s.direction.toLowerCase()}` : ""}`} aria-label={`${inst.symbol}: ${s ? sideFull(s.direction) : m.label}`}>
       <div className="mcard__top">
         <MoodRing m={m} />
         <div className="mcard__id">
@@ -319,13 +323,13 @@ function CallPrices({ inst, s }: { inst: Instrument; s: TradeSignal }) {
   return (
     <dl className="mcard__levels mono">
       <div>
-        <dt>Entry</dt>
+        <dt title={sideFull(s.direction)}>{sideWord(s.direction)}</dt>
         <dd>
           {fmtLevel(inst, s.entryLow)}–{fmtLevel(inst, s.entryHigh)}
         </dd>
       </div>
       <div>
-        <dt>Stop</dt>
+        <dt title={MEANING}>Safe</dt>
         <dd className="c-short">{fmtLevel(inst, s.stop)}</dd>
       </div>
       <div>
@@ -357,7 +361,7 @@ function CallStatus({ inst, s, status }: { inst: Instrument; s: TradeSignal; sta
 function TrackIcon({ symbol }: { symbol: string }) {
   const on = useStore(trackingStore).includes(symbol);
   return (
-    <button type="button" className={`callbell ${on ? "is-on" : ""}`} aria-pressed={on} aria-label={on ? `Stop tracking ${symbol}` : `Track the ${symbol} call`} title={on ? "Stop tracking this call" : "Track this call"} onClick={() => toggleTracking(symbol)}>
+    <button type="button" className={`callbell ${on ? "is-on" : ""}`} aria-pressed={on} aria-label={on ? `Stop tracking ${symbol}` : `Track the ${symbol} consideration`} title={on ? "Stop tracking this consideration" : "Track this consideration"} onClick={() => toggleTracking(symbol)}>
       {on ? <BookmarkCheck size={15} aria-hidden="true" /> : <Bookmark size={15} aria-hidden="true" />}
     </button>
   );
@@ -377,7 +381,7 @@ const SIDES: { side: Side; label: string }[] = [
 const FIRST = 18;
 
 /** How much of the market reads each way. Each count filters the page. */
-function SideBar({ list, side, pick }: { list: Instrument[]; side: Side | null; pick: (s: Side | null) => void }) {
+function SideBar({ list, side, pick, sector, pickSector }: { list: Instrument[]; side: Side | null; pick: (s: Side | null) => void; sector: string | null; pickSector: (s: string | null) => void }) {
   const sides = list.map((i) => mood(i.signal).side);
   const n = (x: Side) => sides.filter((s) => s === x).length;
   return (
@@ -396,8 +400,40 @@ function SideBar({ list, side, pick }: { list: Instrument[]; side: Side | null; 
       <div className="mbar__line" aria-hidden="true">
         {SIDES.map((x) => (n(x.side) ? <i key={x.side} className={`is-${x.side}`} style={{ flexGrow: n(x.side) }} /> : null))}
       </div>
+      <Sectors list={list} sector={sector} pick={pickSector} />
       <HowItDecides />
     </section>
+  );
+}
+
+/** Which sectors lean up or down, strongest first. Closed until asked for, so the cards stay near the top. */
+function Sectors({ list, sector, pick }: { list: Instrument[]; sector: string | null; pick: (s: string | null) => void }) {
+  const { all, sectors } = sectorMoods(list);
+  if (!all) return null;
+  return (
+    <details className="howto sectors">
+      <summary>
+        Whole market: <b className={`is-${all.side}`}>{all.label}</b>
+        {sector ? ` · Showing ${sector}` : " · See each sector"}
+      </summary>
+      <ul>
+        {sectors.map((x) => (
+          <li key={x.name}>
+            <button type="button" aria-pressed={sector === x.name} onClick={() => pick(sector === x.name ? null : x.name)}>
+              <b>{x.name}</b>
+              <i className="sectors__bar" aria-hidden="true">
+                <i className={x.score < 0 ? "is-bear" : "is-bull"} style={{ [x.score < 0 ? "right" : "left"]: "50%", width: `${Math.min(50, Math.abs(x.score) / 2)}%` }} />
+              </i>
+              <span className={`is-${x.side}`}>{x.label}</span>
+              <small>
+                {x.bull} up · {x.bear} down
+              </small>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="t3">The average reading of the stocks Tudumm follows, not of every stock in the sector. Tap one to see its stocks.</p>
+    </details>
   );
 }
 
@@ -446,12 +482,12 @@ function CallAlerts() {
   return (
     <section className="panel rpanel">
       <header className="panel__head">
-        <span className="eyebrow">New-call alerts</span>
+        <span className="eyebrow">New-consideration alerts</span>
         <span className="chip chip--brand">Intermediate</span>
       </header>
       <div className="panel__body cadence">
         <Switch checked={a.on} onChange={() => void a.toggle()}>
-          Every call on my watchlist
+          Every consideration on my watchlist
         </Switch>
         {list.length === 0 ? (
           <p className="t3">
@@ -497,7 +533,7 @@ function SitOutList() {
   return (
     <section className="panel rpanel">
       <header className="panel__head">
-        <span className="eyebrow">No call yet</span>
+        <span className="eyebrow">No consideration yet</span>
         <span className="mono t3 rpanel__meta">{sits.length}</span>
       </header>
       <ul className="sitlist">
@@ -567,7 +603,7 @@ function YourRisk() {
         </div>
         {items.length === 0 ? (
           <p className="risk__hint">
-            Press <b>Track</b> on any active card to add its risk here. Capital × risk % × tracked active signals.
+            Press <b>Track</b> on any active card to add its risk here. Capital × risk % × tracked active considerations.
           </p>
         ) : (
           <ul className="rlist">
@@ -580,7 +616,7 @@ function YourRisk() {
                   {status === "active"
                     ? fmtMoney(perTrade)
                     : status === "t1_hit"
-                      ? "0 · stop at breakeven"
+                      ? "0 · Safe now at entry"
                       : "not filled yet"}
                 </span>
                 <button
@@ -610,7 +646,7 @@ function YourRisk() {
           </p>
         )}
         <p className="risk__fine t3">
-          Per-trade risk sized from stop distance ({items[0] ? `e.g. ${items[0].inst.symbol} risks ${riskPerUnit(items[0].inst.signal as never).toFixed(2)} per unit` : "see any instrument's sizer"}).
+          Per-trade risk sized from the distance to Safe ({items[0] ? `e.g. ${items[0].inst.symbol} risks ${riskPerUnit(items[0].inst.signal as never).toFixed(2)} per unit` : "see any instrument's sizer"}).
         </p>
       </div>
     </section>
@@ -634,11 +670,11 @@ function EngineCadence() {
       </header>
       <div className="panel__body cadence">
         {h.error && !h.data ? (
-          <NAState title="Status unavailable" reason="Couldn't check the latest status. Prices and calls above are from the last refresh." />
+          <NAState title="Status unavailable" reason="Couldn't check the latest status. Prices and considerations above are from the last refresh." />
         ) : (
           <>
             <p className="cadence__main">
-              Calls checked
+              Considerations checked
               <span className="mono t2"> {mins === null ? (h.data ? "not yet" : "…") : mins === 0 ? "just now" : `${mins} min ago`}</span>
             </p>
             {bad.length > 0 && (

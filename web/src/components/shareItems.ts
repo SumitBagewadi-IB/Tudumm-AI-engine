@@ -1,4 +1,5 @@
 // Turns each kind of card into the same shareable item.
+import { SAFE, sideFull } from "../engine/words";
 import type { FuturePrice, FnoRow } from "../api/market";
 import type { ListPrices, OppRow } from "../api/opps";
 import type { Instrument, LiveStatus } from "../engine/types";
@@ -30,12 +31,12 @@ export function instrumentItem(inst: Instrument, tick: Tick | undefined, status:
   if (isTrade(s) && STATUS[status]) {
     return {
       ...base,
-      headline: `${s.direction === "LONG" ? "Long" : "Short"} call`,
+      headline: sideFull(s.direction),
       tone: s.direction === "LONG" ? "up" : "down",
       rows: [
         ["Status", STATUS[status] as string],
-        ["Entry", `${fmtLevel(inst, s.entryLow)} to ${fmtLevel(inst, s.entryHigh)}`],
-        ["Stop", fmtLevel(inst, s.stop)],
+        ["Price", `${fmtLevel(inst, s.entryLow)} to ${fmtLevel(inst, s.entryHigh)}`],
+        [SAFE, fmtLevel(inst, s.stop)],
         ["Targets", `${fmtLevel(inst, s.target1)} and ${fmtLevel(inst, s.target2)}`],
         ...fut,
       ],
@@ -87,7 +88,7 @@ export function oppItem(r: OppRow, date: string, covered: boolean, prices: ListP
       ["Below 52-week high", `${r.offHighPct.toFixed(1)}%`],
       ["Usual daily swing", `${r.atrPct.toFixed(1)}%`],
     ],
-    by: "A stock to research, not a call to buy",
+    by: "A stock to research, not advice to buy",
     path: covered ? `/app/i/${encodeURIComponent(r.symbol)}` : `/app/opportunities?stock=${encodeURIComponent(r.symbol)}`,
     from: "opportunities",
   };

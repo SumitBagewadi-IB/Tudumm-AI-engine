@@ -133,7 +133,7 @@ test("onSignalEvent: notifies '*' alert owners with the symbol on their watchlis
   assert.equal(b.length, 1, "bob: tracks sym:RELIANCE");
   assert.equal(notes(d1, "u-dina").length, 0, "dina: '*' alert but no RELIANCE on watchlist");
   assert.equal(a[0].kind, "new_signal");
-  assert.match(a[0].body, /uncalibrated/i, "honesty label present");
+  assert.match(a[0].body, /fixed rules\. Not investment advice/, "honesty label present");
   assert.equal(a[0].dedupe_key, "sig:SIG-RELIANCE-42:issued");
 
   await hooks.onSignalEvent(env, ev); // replay
@@ -158,7 +158,7 @@ test("onSignalEvent: held signals stay silent; lifecycle updates reach trackers 
   const d = notes(d1, "u-dina");
   assert.equal(d.length, 1, "dina tracks SIG-SBIN-1 and has a signal_update alert: one (deduped) notification");
   assert.equal(d[0].kind, "signal_update");
-  assert.match(d[0].title, /closed: target \(\+2\.50R\)/);
+  assert.match(d[0].title, /reached target 2 \(\+2\.50R\)/);
 
   // Once the plan lapses, call updates stop.
   d1.raw.prepare("UPDATE users SET plan_expires_at = '2026-01-01T00:00:00.000Z' WHERE id = 'u-dina'").run();

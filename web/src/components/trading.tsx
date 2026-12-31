@@ -15,6 +15,7 @@ export function TradeTabs() {
       <NavLink to="/app/portfolio">Holdings</NavLink>
       <NavLink to="/app/size">Position size</NavLink>
       <NavLink to="/app/journal">Journal</NavLink>
+      <NavLink to="/app/charges">Charges</NavLink>
     </nav>
   );
 }

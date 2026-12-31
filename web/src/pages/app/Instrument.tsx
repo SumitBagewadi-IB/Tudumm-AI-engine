@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Bookmark, BookmarkCheck, ChevronRight, Star } from "lucide-react";
+import { Bookmark, BookmarkCheck, ChevronRight, Columns3, Star } from "lucide-react";
 import { LayerEvidence } from "../../components/Evidence";
 import { Strikes, useLot } from "../../components/Strikes";
 import { CopyOrder, SignalCard, regimeLabel } from "../../components/SignalCard";
@@ -131,6 +131,9 @@ function InstrumentView({ inst }: { inst: Inst }) {
             <Star size={15} aria-hidden="true" fill={starred ? "currentColor" : "none"} />
             {starred ? "Watching" : "Watchlist"}
           </button>
+          <Link className="btn" to={`/app/compare?s=${encodeURIComponent(inst.symbol)}`}>
+            <Columns3 size={15} aria-hidden="true" /> Compare
+          </Link>
           <ShareButton className="btn btn--wa" item={() => instrumentItem(inst, t, status, "instrument")} />
           {trade && (
             <button type="button" className={`btn ${tracked ? "btn--on" : ""}`} aria-pressed={tracked} onClick={() => toggleTracking(inst.symbol)}>
@@ -197,7 +200,7 @@ function SignalPanel({ inst, s }: { inst: Inst; s: TradeSignal }) {
   const r = rAt(s, t.price);
   const filled = status === "active" || status === "t1_hit";
   return (
-    <section className="panel spanel" aria-label="Signal">
+    <section className="panel spanel" aria-label="Consideration">
       <div className="spanel__top">
         <div className="sc__pills">
           <DirectionPill direction={s.direction} size="lg" />
@@ -325,7 +328,7 @@ function PositionSizer({ inst, s }: { inst: Inst; s: TradeSignal }) {
             <dd>{fmtMoney(notional)}</dd>
           </div>
           <div>
-            <dt>Max loss at SL</dt>
+            <dt>Max loss at the Safe price</dt>
             <dd className="c-short">{fmtMoney(-maxLoss)}</dd>
           </div>
           <div>
@@ -349,7 +352,7 @@ function PositionSizer({ inst, s }: { inst: Inst; s: TradeSignal }) {
       </p>
       {lot !== null && (
         <p className="sizer__fine sizer__fine--note">
-          One futures lot is {lot.toLocaleString("en-IN")} {unit} and risks {fmtMoney(lot * perUnit)} at the stop.
+          One futures lot is {lot.toLocaleString("en-IN")} {unit} and risks {fmtMoney(lot * perUnit)} at the Safe price.
           {valid && (lot * perUnit > budget ? " That is more than your risk budget." : ` Your budget covers ${Math.floor(budget / (lot * perUnit))}.`)}
         </p>
       )}
@@ -381,11 +384,11 @@ function AnalystNote({ inst }: { inst: Inst }) {
   const trade = isTrade(s);
   const mind = s.live
     ? trade
-      ? `${weakest ? `${LAYER_LABEL[weakest.l]} is the weakest leg (${weakest.v > 0 ? "+" : ""}${weakest.v}). ` : ""}${s.analyst ? "The call closes at its stop, target 2 or expiry, and the analyst can close it early." : `The rules check again after every close; the stop or the condition above closes the call, and an entry that never fills expires.`}`
-      : `${verdict(s)?.why ?? ""} A call needs a clear trend, recent moves that match it, at least three checks agreeing at the close, and an analyst's approval.`
+      ? `${weakest ? `${LAYER_LABEL[weakest.l]} is the weakest leg (${weakest.v > 0 ? "+" : ""}${weakest.v}). ` : ""}${s.analyst ? "The consideration closes at its Safe price, target 2 or expiry, and the analyst can close it early." : `The rules check again after every close; the Safe price or the condition above closes the consideration, and an entry that never fills expires.`}`
+      : `${verdict(s)?.why ?? ""} A consideration needs a clear trend, recent moves that match it, at least three checks agreeing at the close, and an analyst's approval.`
     : trade
-    ? `${weakest ? `${LAYER_LABEL[weakest.l]} is the weakest leg (${weakest.v > 0 ? "+" : ""}${weakest.v}); if it turns against the call, confidence falls below 55% and Tudumm stands aside. ` : ""}If the entry never fills, the call expires.`
-    : `At least four of five layers agreeing on one side, with price leaving the ${regimeLabel(s.regime).toLowerCase()} regime on volume. Until then, no call.`;
+    ? `${weakest ? `${LAYER_LABEL[weakest.l]} is the weakest leg (${weakest.v > 0 ? "+" : ""}${weakest.v}); if it turns against the consideration, confidence falls below 55% and Tudumm stands aside. ` : ""}If the entry never fills, the consideration expires.`
+    : `At least four of five layers agreeing on one side, with price leaving the ${regimeLabel(s.regime).toLowerCase()} regime on volume. Until then, no consideration.`;
   return (
     <section className="panel note">
       <p className="eyebrow">The why · analyst note</p>

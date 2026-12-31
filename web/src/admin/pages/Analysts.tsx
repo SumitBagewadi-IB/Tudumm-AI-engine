@@ -52,8 +52,8 @@ export default function Analysts() {
     <>
       <PageHead eyebrow="Research" title="Analysts" actions={<Refreshed fetchedAt={q.fetchedAt} refreshing={q.refreshing} onRefresh={q.reload} />}>
         <p className="t2">
-          Analysts publish calls at <span className="mono">{url}</span>. They can't see users or anything else in this console. To review calls before they go live, turn on <span className="mono">require_signal_approval</span> in Content, then
-          release them from Engine. The engine only suggests setups; it doesn't publish calls.
+          Analysts publish considerations at <span className="mono">{url}</span>. They can't see users or anything else in this console. To review considerations before they go live, turn on <span className="mono">require_signal_approval</span> in Content, then
+          release them from Engine. The engine only suggests setups; it doesn't publish considerations.
         </p>
       </PageHead>
 
@@ -74,12 +74,12 @@ export default function Analysts() {
       <Section title="Add an analyst">
         <form className="adm-form2" onSubmit={submit}>
           <label className="field">
-            <span>Name, shown on their calls</span>
+            <span>Name, shown on their considerations</span>
             <input className="input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} required minLength={2} />
           </label>
           <label className="field">
             <span>
-              Registration number <span className="t3">e.g. SEBI RA; shown on their calls</span>
+              Registration number <span className="t3">e.g. SEBI RA; shown on their considerations</span>
             </span>
             <input className="input mono" value={regNo} maxLength={40} onChange={(e) => setRegNo(e.target.value)} />
           </label>
@@ -104,7 +104,7 @@ export default function Analysts() {
                     <tr>
                       <th>Analyst</th>
                       <th>Access</th>
-                      <th className="r">Calls</th>
+                      <th className="r">Considerations</th>
                       <th className="r">Open</th>
                       <th className="r">Win rate</th>
                       <th className="r">Total R</th>
@@ -174,7 +174,7 @@ export default function Analysts() {
           {target?.kind === "key"
             ? "The old key stops working and they're signed out everywhere."
             : target?.a.status === "active"
-              ? "They're signed out and can't publish. Their open calls keep running; close those from Engine if needed."
+              ? "They're signed out and can't publish. Their open considerations keep running; close those from Engine if needed."
               : "Their existing key works again."}
         </p>
       </ConfirmDialog>
@@ -217,9 +217,9 @@ export default function Analysts() {
             </label>
             <label className="adm-inline">
               <input type="checkbox" checked={edit.listed} onChange={(e) => setEdit({ ...edit, listed: e.target.checked })} />
-              <span>Show on the Analysts page before their first call. After it, they always show.</span>
+              <span>Show on the Analysts page before their first consideration. After it, they always show.</span>
             </label>
-            <p className="t3">The name and number apply to new calls. Calls already published keep the details they were published with.</p>
+            <p className="t3">The name and number apply to new considerations. Considerations already published keep the details they were published with.</p>
           </>
         )}
       </ConfirmDialog>

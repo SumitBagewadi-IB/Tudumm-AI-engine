@@ -7,7 +7,7 @@ import { useDocumentTitle } from "../../components/hooks";
 import { EmptyState, Switch, toast } from "../../components/ui";
 import { fmtAsOf } from "../../components/badges";
 import { useSession, openSignIn, requestSignOut, signedOutLocally, patchMe, refreshMe } from "../../api/session";
-import { alertsApi, consentApi, meApi } from "../../api/endpoints";
+import { alertsApi, billingApi, consentApi, meApi } from "../../api/endpoints";
 import { offerForLimit, sleeping, useCallAlert } from "../../components/callAlerts";
 import { ExportCalls } from "../../components/ExportCalls";
 import { PlanButton, StaySignedIn } from "../../components/plans";
@@ -18,6 +18,7 @@ import { setAnalyticsEnabled, useAnalyticsEnabled } from "../../api/events";
 import type { Alert, Consent, Me, SessionRow } from "../../api/types";
 import { PERSONA_BY_ID, useProfile } from "../../engine/profile";
 import { fmtMoney } from "../../engine/format";
+import { paidText, planName } from "../../components/pay";
 
 /* ---------------- helpers ---------------- */
 
@@ -69,8 +70,8 @@ function deviceLabel(ua: string | null, kind: SessionRow["kind"]): string {
 const KIND_LABEL: Record<Alert["kind"], string> = {
   price_above: "Price above",
   price_below: "Price below",
-  new_signal: "New call",
-  signal_update: "Call update",
+  new_signal: "New consideration",
+  signal_update: "Consideration update",
 };
 
 const CONSENT_LABEL: Record<string, { label: string; to: string | null }> = {
@@ -160,7 +161,7 @@ export default function Account() {
             </Link>
           }
         >
-          If you think that's a mistake, open a support ticket and a person will look at it. You can keep looking at calls as a guest.
+          If you think that's a mistake, open a support ticket and a person will look at it. You can keep looking at considerations as a guest.
         </EmptyState>
       </div>
     );
@@ -199,7 +200,7 @@ function SignedOut() {
           <ul className="acct__bullets">
             <li>Sign in with a one-time code. No password.</li>
             <li>Your guest watchlist, tracked list and profile are merged into the account the first time.</li>
-            <li>Price and call alerts, notifications and your support history need an account.</li>
+            <li>Price and consideration alerts, notifications and your support history need an account.</li>
           </ul>
           <button type="button" className="btn btn--primary" onClick={() => openSignIn("Sign in to manage your account")}>
             <LogIn size={15} aria-hidden="true" /> Sign in
@@ -248,6 +249,7 @@ function SignedIn({ me }: { me: Me }) {
       <div className="acct__grid">
         <InviteCard from="account" />
         <PlanSection me={me} />
+        <PaymentsSection />
         <ProfileSection me={me} />
         <AlertsSection me={me} />
         <DeviceAnchor />
@@ -311,6 +313,42 @@ function PlanSection({ me }: { me: Me }) {
       {p.id === "elite" && p.expiresAt && <PlanButton plan="elite" from="account" />}
       {p.id === "elite" && <ExportCalls />}
       <StaySignedIn />
+    </Section>
+  );
+}
+
+/* ---------------- payments ---------------- */
+function PaymentsSection() {
+  const p = useApi("me:payments", billingApi.payments, { staleMs: 30_000 });
+  if (p.error && !p.data)
+    return (
+      <Section title="Payments">
+        <p className="acct__hint">
+          Your payments didn't load.{" "}
+          <button type="button" className="u-link" onClick={() => void p.reload()}>
+            Try again
+          </button>
+        </p>
+      </Section>
+    );
+  if (!p.data?.items.length) return null; // most people have none: nothing to show
+  return (
+    <Section title="Payments">
+      <ul className="pays">
+        {p.data.items.map((x) => (
+          <li key={x.id}>
+            <span>
+              <b>{planName(x.plan)}</b>
+              <small className="t3">
+                {fmtDay(x.at)}
+                {x.status === "refunded" ? " · Refunded" : x.status === "orphaned" ? " · Not added to a plan" : ""}
+              </small>
+            </span>
+            <span className="mono">{paidText(x)}</span>
+            {x.status === "orphaned" ? <Link className="u-link" to="/app/support">Tell support</Link> : <Link className="u-link" to={`/app/receipt/${x.id}`}>Receipt</Link>}
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }
@@ -451,7 +489,7 @@ function AlertsSection({ me }: { me: Me }) {
         <p className="acct__hint">Loading your alerts…</p>
       ) : shown.length === 0 ? (
         <p className="acct__hint">
-          No price or call alerts yet. Open any instrument and use <b>Set price alert</b> or <b>Tell me about new calls</b>.{" "}
+          No price or consideration alerts yet. Open any instrument and use <b>Set price alert</b> or <b>Tell me about new considerations</b>.{" "}
           <Link to="/app/segments" className="u-link">
             Browse instruments
           </Link>
@@ -460,7 +498,7 @@ function AlertsSection({ me }: { me: Me }) {
         <>
         {asleep.size > 0 && (
           <p className="acct__note acct__note--warn">
-            {asleep.size === 1 ? "One alert below isn't" : `${asleep.size} alerts below aren't`} working. Basic covers your {me.plan.limits.alerts} oldest alerts, and whole-watchlist and call-update alerts need Intermediate. Delete ones you don't need, or{" "}
+            {asleep.size === 1 ? "One alert below isn't" : `${asleep.size} alerts below aren't`} working. Basic covers your {me.plan.limits.alerts} oldest alerts, and whole-watchlist and consideration-update alerts need Intermediate. Delete ones you don't need, or{" "}
             <Link to="/app/plans" className="u-link">
               see plans
             </Link>
@@ -551,10 +589,10 @@ function NotificationsSection({ me }: { me: Me }) {
     <Section title="Notifications">
       <div className="acct__row acct__row--switch">
         <Switch checked={watch.on} onChange={() => void watch.toggle()}>
-          New calls on my watchlist
+          New considerations on my watchlist
         </Switch>
         <p className="acct__hint">
-          Tells you when there's a new call on anything you've starred.{me.plan.id === "free" && " Part of Intermediate; on Basic, use the bell next to each instrument."}
+          Tells you when there's a new consideration on anything you've starred.{me.plan.id === "free" && " Part of Intermediate; on Basic, use the bell next to each instrument."}
         </p>
       </div>
       <div className="acct__row acct__row--switch">

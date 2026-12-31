@@ -15,7 +15,7 @@ const FUNNEL_LABEL: Record<string, string> = {
   signup_start: "Started sign-up",
   login: "Signed in",
   onboarding_complete: "Finished onboarding",
-  first_track: "Tracked a signal",
+  first_track: "Tracked a consideration",
 };
 
 const UPGRADE_LABEL: Record<string, string> = {
@@ -107,7 +107,7 @@ function OverviewBody({ d }: { d: OverviewData }) {
         <Kpi label="Basic → paid" value={pct(k.paidShare)} meter={k.paidShare} sub={`${int(k.paidUsers)} paying; trials and grants not counted`} />
         <Kpi label="Extension-linked" value={int(k.extensionLinkedUsers)} sub="users with a live device token" />
         <Kpi label="Open tickets" value={int(k.openTickets)} sub="open + pending" to="/admin/support" tone={k.openTickets > 0 ? "brand" : undefined} />
-        <Kpi label="Tracked signals" value={int(k.trackedSignals)} sub={`by ${int(k.trackingUsers)} users · ${int(k.activeAlerts)} active alerts`} />
+        <Kpi label="Tracked considerations" value={int(k.trackedSignals)} sub={`by ${int(k.trackingUsers)} users · ${int(k.activeAlerts)} active alerts`} />
       </div>
 
       <div className="adm-grid2">

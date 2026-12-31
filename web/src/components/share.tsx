@@ -335,7 +335,7 @@ function Join({ symbol }: { symbol?: string }) {
   useEffect(() => track("share_open", { symbol: symbol ?? null }), [symbol]);
   if (s.status === "signed_in" || s.status === "unknown") return null;
   return (
-    <button type="button" className="btn btn--primary btn--sm" onClick={() => openSignIn(symbol ? `Sign in free to hear when ${symbol} gets a new call.` : "Sign in free to follow the stocks you care about.")}>
+    <button type="button" className="btn btn--primary btn--sm" onClick={() => openSignIn(symbol ? `Sign in free to hear when ${symbol} gets a new consideration.` : "Sign in free to follow the stocks you care about.")}>
       Join free
     </button>
   );

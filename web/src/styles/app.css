@@ -140,63 +140,13 @@
   flex-wrap: wrap;
   align-items: center;
   column-gap: 14px;
-  height: 90px;
+  height: 56px;
   padding: 0 22px;
   border-bottom: 1px solid var(--line);
   background: rgba(10, 11, 13, 0.97);
 }
-.top > :not(.idx) {
-  margin-top: 11px;
-}
 .top__mark {
   display: none;
-}
-.idx {
-  flex: 0 0 calc(100% + 44px);
-  display: flex;
-  align-items: center;
-  gap: 26px;
-  height: 33px;
-  margin: 0 -22px;
-  padding: 0 22px;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.idx__item {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-}
-a.idx__item:hover .idx__name {
-  color: var(--text);
-}
-.idx__name {
-  color: var(--text-2);
-  font-weight: 600;
-  font-size: 11px;
-  letter-spacing: 0.03em;
-}
-.idx__px {
-  border-radius: 3px;
-  transition: background-color 0.5s;
-}
-.idx__px--up {
-  background: color-mix(in srgb, var(--long) 24%, transparent);
-}
-.idx__px--down {
-  background: color-mix(in srgb, var(--short) 24%, transparent);
-}
-.idx__none {
-  min-width: 128px; /* the room a price takes, so the others stay put when it arrives */
-}
-.idx__none,
-.idx__when {
-  color: var(--text-3);
-}
-.idx__when {
-  margin-left: auto;
-  font-size: 11px;
 }
 .top__search {
   display: flex;
@@ -959,41 +909,8 @@ a.idx__item:hover .idx__name {
   }
   .top {
     column-gap: 10px;
-    height: 104px;
+    height: 56px;
     padding: 0 16px;
-  }
-  .idx {
-    flex-basis: calc(100% + 32px);
-    height: 47px;
-    margin: 0 -16px;
-    padding: 0 16px;
-    gap: 8px;
-    justify-content: space-between;
-  }
-  .idx__none {
-    min-width: 0;
-  }
-  .idx__item {
-    flex: 1 1 0;
-    min-width: 0;
-    display: grid;
-    grid-template-columns: auto auto;
-    justify-content: start;
-    gap: 1px 4px;
-  }
-  .idx__name {
-    grid-column: 1 / -1;
-    font-size: 10px;
-  }
-  .idx__px,
-  .idx__chg {
-    font-size: 10.5px;
-  }
-  .idx__dir {
-    display: none;
-  }
-  .idx__when {
-    display: none;
   }
   .top__mark {
     display: block;
@@ -1188,15 +1105,5 @@ a.idx__item:hover .idx__name {
 
 /* the app header is taller than the landing page one: links to a section stop below it */
 html:has(.shell) {
-  scroll-padding-top: 106px;
-}
-@media (max-width: 370px) {
-  .idx {
-    gap: 5px;
-  }
-  .idx__px,
-  .idx__chg {
-    font-size: 9.5px;
-    letter-spacing: -0.02em;
-  }
+  scroll-padding-top: 72px;
 }

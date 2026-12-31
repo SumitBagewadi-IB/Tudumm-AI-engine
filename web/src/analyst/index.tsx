@@ -1,4 +1,5 @@
 // Research analyst desk (/analyst). Lazy chunk; reuses the operator console's components and styles.
+import { sideWord } from "../engine/words";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { LogOut } from "lucide-react";
 import "../admin/admin.css";
@@ -70,7 +71,7 @@ function Login({ onDone }: { onDone: () => void }) {
           <LogoMark size={30} />
           <span className="eyebrow">Tudumm · research desk</span>
         </div>
-        <h1 className="adm-login__t serif">Sign in to publish calls</h1>
+        <h1 className="adm-login__t serif">Sign in to publish considerations</h1>
         <p className="t2 adm-login__lede">Use the access key the owner gave you. Keep it in a password manager; it can't be shown again.</p>
         <form className="adm-login__form" onSubmit={submit}>
           <label className="field" htmlFor="an-key">
@@ -140,7 +141,7 @@ function Desk({ me, active, onSignOut }: { me: AnalystMe; active: boolean; onSig
       <main className="adm-page an-page">
         <PageHead eyebrow="Research desk" title="Publish research">
           <p className="t2">
-            For a call, score the five research layers and set the levels. {me.approvalRequired ? "The owner reviews each call before users see it." : "Users see it straight away."} Results are recorded. Nothing you
+            For a consideration, score the five research layers and set the levels. {me.approvalRequired ? "The owner reviews each consideration before users see it." : "Users see it straight away."} Results are recorded. Nothing you
             publish can be edited afterwards.
           </p>
         </PageHead>
@@ -149,16 +150,16 @@ function Desk({ me, active, onSignOut }: { me: AnalystMe; active: boolean; onSig
           value={tab}
           onChange={setTab}
           tabs={[
-            { key: "new", label: "New call" },
+            { key: "new", label: "New consideration" },
             { key: "scan", label: "Shortlist", count: scan.data?.available ? scan.data.rows.length : undefined },
-            { key: "calls", label: "My calls and drafts", count: mine.data ? mine.data.calls.length + mine.data.drafts.length : undefined },
+            { key: "calls", label: "My considerations and drafts", count: mine.data ? mine.data.calls.length + mine.data.drafts.length : undefined },
           ]}
         />
         {done && (
           <div className="adm-banner adm-banner--ok" role="status">
             <b>{done.held ? `${done.symbol} sent for approval` : `${done.symbol} published`}</b>
             <span className="mono">{done.id}</span>
-            <span>{done.held ? "Users will see it once the owner releases it." : done.status === "active" ? "The price is in your entry zone, so the call is active." : nseSession().state === "open" ? "Waiting for the price to reach your entry zone." : "The market is closed, so the call waits. It can only start at prices from the next session."}</span>
+            <span>{done.held ? "Users will see it once the owner releases it." : done.status === "active" ? "The price is in your entry zone, so the consideration is active." : nseSession().state === "open" ? "Waiting for the price to reach your entry zone." : "The market is closed, so the consideration waits. It can only start at prices from the next session."}</span>
             <button type="button" className="btn btn--sm btn--ghost" onClick={() => setDone(null)}>
               Dismiss
             </button>
@@ -189,7 +190,7 @@ function Desk({ me, active, onSignOut }: { me: AnalystMe; active: boolean; onSig
               />
             ) : (
               <div className="adm-card">
-                <Empty title="Pick an instrument to start.">Each one can have a single open call at a time, from the engine or an analyst.</Empty>
+                <Empty title="Pick an instrument to start.">Each one can have a single open consideration at a time, from the engine or an analyst.</Empty>
               </div>
             )}
           </div>
@@ -202,7 +203,7 @@ function Desk({ me, active, onSignOut }: { me: AnalystMe; active: boolean; onSig
           />
         )}
         {tab === "calls" && (
-          <Async q={mine} label="Loading your calls">
+          <Async q={mine} label="Loading your considerations">
             {(d) => <Mine calls={d.calls} drafts={d.drafts} onOpen={(x) => pick(x.symbol, x)} onChange={refresh} />}
           </Async>
         )}
@@ -223,7 +224,7 @@ function Picker({ items, value, onPick }: { items: DeskItem[]; value: string | n
             </span>
             <span className="an-pick__r">
               <span className="mono">{i.price === null ? "no price" : i.price.toLocaleString("en-IN", { minimumFractionDigits: Math.min(i.decimals, 2), maximumFractionDigits: i.decimals })}</span>
-              {i.openCall ? <Pill tone="info">{i.openCall.mine ? "your call open" : `${i.openCall.by} call open`}</Pill> : i.paused ? <Pill tone="warn">paused</Pill> : i.price === null ? null : i.stale ? <Pill tone="warn">old price</Pill> : <Pill tone="ok">available</Pill>}
+              {i.openCall ? <Pill tone="info">{i.openCall.mine ? "your consideration open" : `${i.openCall.by} consideration open`}</Pill> : i.paused ? <Pill tone="warn">paused</Pill> : i.price === null ? null : i.stale ? <Pill tone="warn">old price</Pill> : <Pill tone="ok">available</Pill>}
             </span>
           </button>
         </li>
@@ -271,18 +272,18 @@ function Mine({ calls, drafts, onOpen, onChange }: { calls: Call[]; drafts: Draf
           </table>
         )}
       </Section>
-      <Section title="Calls" meta="latest 100" flush>
+      <Section title="Considerations" meta="latest 100" flush>
         {calls.length === 0 ? (
-          <Empty title="You haven't published a call yet." />
+          <Empty title="You haven't published a consideration yet." />
         ) : (
           <div className="scroll-x">
             <table className="dtable adm-table">
               <thead>
                 <tr>
-                  <th>Call</th>
+                  <th>Consideration</th>
                   <th>Status</th>
                   <th className="r">Entry</th>
-                  <th className="r">Stop</th>
+                  <th className="r">Safe</th>
                   <th className="r">Targets</th>
                   <th className="r">Result</th>
                   <th>Issued</th>
@@ -295,7 +296,7 @@ function Mine({ calls, drafts, onOpen, onChange }: { calls: Call[]; drafts: Draf
                     <td>
                       <span className="adm-sig">
                         <b className="mono">
-                          {c.symbol} <span className={c.direction === "LONG" ? "c-long" : "c-short"}>{c.direction}</span>
+                          {c.symbol} <span className={c.direction === "LONG" ? "c-long" : "c-short"}>{sideWord(c.direction)}</span>
                         </b>
                         <span className="mono t3">{c.id}</span>
                       </span>
@@ -332,7 +333,7 @@ function Mine({ calls, drafts, onOpen, onChange }: { calls: Call[]; drafts: Draf
         open={target !== null}
         title={target ? `Close ${target.symbol} early?` : ""}
         tone="danger"
-        confirmLabel="Close call"
+        confirmLabel="Close consideration"
         reason={{ required: true, label: "Why are you closing it?", placeholder: "e.g. Results came in weaker than the thesis assumed" }}
         onConfirm={async (reason) => {
           if (target && (await close.run(target.id, reason))) {

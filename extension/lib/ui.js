@@ -144,7 +144,7 @@ export function offlineState({ onRetry } = {}) {
     h("b", {}, "Live data temporarily unavailable — retrying."),
     " ",
     dataState.reasonText || "Can't reach Tudumm.",
-    h("span", { class: "notice-fine" }, ` Tudumm shows only real market data: prices and calls appear as soon as the API answers.${secs ? ` Next attempt in about ${secs} s.` : ""}`),
+    h("span", { class: "notice-fine" }, ` Tudumm shows only real market data: prices and considerations appear as soon as the API answers.${secs ? ` Next attempt in about ${secs} s.` : ""}`),
     retry ? h("div", { class: "notice-actions" }, retry) : null,
   );
 }
@@ -178,7 +178,7 @@ export function disclaimer() {
   return h(
     "p",
     { class: "disclaimer" },
-    "Tudumm is in beta. Signals are informational, not investment advice. Trading involves risk of loss.",
+    "Tudumm is in beta. Considerations are informational, not investment advice. Trading involves risk of loss.",
   );
 }
 
@@ -187,7 +187,7 @@ export function disclaimer() {
 export function dirPill(direction, { small = false } = {}) {
   if (!direction) return null;
   const long = direction === "LONG";
-  return h("span", { class: `dir dir--${long ? "long" : "short"}${small ? " dir--sm" : ""}` }, h("span", { "aria-hidden": "true" }, long ? "▲" : "▼"), ` ${direction}`);
+  return h("span", { class: `dir dir--${long ? "long" : "short"}${small ? " dir--sm" : ""}` }, h("span", { "aria-hidden": "true" }, long ? "▲" : "▼"), long ? " Pick" : " Drop");
 }
 
 export function statusPill(status) {
@@ -205,7 +205,7 @@ export function tradeMap(map, { compact = false, levels = null } = {}) {
   const zoneW = Math.max(map.entry.pos1 - map.entry.pos0, 1.2);
   const stopPos = map.breakeven ? map.entry.pos : map.stop.pos;
   const aria = levels
-    ? `Trade map. Stop ${levels.stop}${map.breakeven ? " moved to breakeven" : ""}, entry ${levels.entry}, target 1 ${levels.t1} (${map.t1.rText}), target 2 ${levels.t2} (${map.t2.rText}).`
+    ? `Trade map. Safe (stop-loss) ${levels.stop}${map.breakeven ? " moved to the entry price" : ""}, entry ${levels.entry}, target 1 ${levels.t1} (${map.t1.rText}), target 2 ${levels.t2} (${map.t2.rText}).`
     : "Trade map";
   const track = h(
     "div",
@@ -228,7 +228,7 @@ export function tradeMap(map, { compact = false, levels = null } = {}) {
     h(
       "div",
       { class: "tmap-row tmap-row--top", "aria-hidden": "true" },
-      lbl(stopPos, map.breakeven ? "SL·BE" : "SL", "is-sl"),
+      lbl(stopPos, map.breakeven ? "Safe→entry" : "Safe", "is-sl"),
       lbl((map.entry.pos0 + map.entry.pos1) / 2, "ENTRY"),
       lbl(map.t1.pos, "T1", "is-t"),
       lbl(map.t2.pos, "T2", "is-t"),
@@ -368,7 +368,7 @@ function changeEl(snap) {
 
 function levelsRow(levels) {
   const item = (k, v, cls = "") => h("div", { class: `lv ${cls}`.trim() }, h("dt", {}, k), h("dd", { class: "mono" }, v));
-  return h("dl", { class: "levels" }, item("Entry", levels.entry, "lv--entry"), item("SL", levels.stop, "lv--sl"), item("T1", levels.t1, "lv--t"), item("T2", levels.t2, "lv--t"), item("R:R", levels.rr, "lv--rr"));
+  return h("dl", { class: "levels" }, item("Entry", levels.entry, "lv--entry"), item("Safe", levels.stop, "lv--sl"), item("T1", levels.t1, "lv--t"), item("T2", levels.t2, "lv--t"), item("R:R", levels.rr, "lv--rr"));
 }
 
 function cardHead(snap, { star } = {}) {
@@ -398,7 +398,7 @@ function buildCardBody(snap, opts) {
   if (snap.status === "sit_out") {
     kids.push(
       cardHead(snap, opts),
-      h("div", { class: "sc-sit" }, h("h3", { class: "sc-sit-title" }, "No call yet"), statusPill("sit_out")),
+      h("div", { class: "sc-sit" }, h("h3", { class: "sc-sit-title" }, "No consideration yet"), statusPill("sit_out")),
       h("div", { class: "sc-live" }, h("span", { class: "sc-price mono", "data-price": "" }, snap.priceText), changeEl(snap)),
       freshBadge(snap),
       h("p", { class: "sc-reason" }, snap.thesis),
@@ -538,7 +538,7 @@ export function createRow(engine, symbol, { onOpen, index = 0 } = {}) {
     el.className = `row row--${s.status}`;
     el.setAttribute(
       "aria-label",
-      `${s.symbol}, ${s.name}. ${s.direction ? `${s.direction} ${s.confidencePct}% confidence, ${STATUS_TEXT[s.status]}` : STATUS_TEXT[s.status]}. Open details.`,
+      `${s.symbol}, ${s.name}. ${s.direction ? `${s.direction === "LONG" ? "Pick" : "Drop"} ${s.confidencePct}% confidence, ${STATUS_TEXT[s.status]}` : STATUS_TEXT[s.status]}. Open details.`,
     );
     el.replaceChildren(
       h("span", { class: "row-main" }, h("span", { class: "row-line" }, h("span", { class: "row-sym mono" }, s.symbol), verdict), h("span", { class: "row-sub" }, h("span", { class: "row-name" }, inst.name), h("span", { class: "row-dot", "aria-hidden": "true" }, "·"), h("span", { class: "row-status mono", "data-sub": "" }, sub))),
@@ -686,7 +686,7 @@ export function createSizer(engine, symbol, settings, { onEditDefaults } = {}) {
         row("Risk amount", formatMoney(r.riskCap, ccy)),
         row("Quantity", `${r.qtyText} ${r.unit}`),
         row("Notional", formatMoney(r.notional, inst.currency)),
-        row("Max loss at SL", formatMoney(-r.maxLoss, inst.currency), "so--loss"),
+        row("Max loss at the Safe price", formatMoney(-r.maxLoss, inst.currency), "so--loss"),
         row(`Reward at T1 (${formatR(sig.rr1)})`, formatMoney(r.rewardT1, inst.currency), "so--gain"),
         row(`Reward at T2 (${formatR(sig.rr2)})`, formatMoney(r.rewardT2, inst.currency), "so--gain"),
       );

@@ -29,7 +29,7 @@ export function Ticker() {
   return useWide() ? <Rolling /> : null;
 }
 
-const STOPPED = "tudumm.ticker-stopped.v1";
+const STOPPED = "tudumm.tape-stopped.v1";
 /** Seconds each price takes to pass: slow enough to read. */
 const SEC_EACH = 3;
 
@@ -39,14 +39,14 @@ function Rolling() {
   const [stopped, setStopped] = useState(() => storage.get(STOPPED) === "1");
   const more = useSegments().data;
   const list = universe.instruments;
-  if (!list.length) return <div className="ticker" />;
+  if (!list.length) return <div className="tape" />;
   const still = stopped || calm;
   const n = list.length + universe.indices.length + (more?.commodity.items.length ?? 0) + (more?.currency.items.length ?? 0);
   const run = (copy: boolean) => <Run key={String(copy)} ds={ds} copy={copy} commodity={more?.commodity} currency={more?.currency} />;
   return (
-    <div className={`ticker ${still ? "is-still" : ""}`} role="group" aria-label="All prices">
-      <div className="ticker__view" tabIndex={still ? 0 : undefined}>
-        <div className="ticker__run" style={{ animationDuration: `${n * SEC_EACH}s` }}>
+    <div className={`tape ${still ? "is-still" : ""}`} role="group" aria-label="All prices">
+      <div className="tape__view" tabIndex={still ? 0 : undefined}>
+        <div className="tape__run" style={{ animationDuration: `${n * SEC_EACH}s` }}>
           {run(false)}
           {!still && run(true)}
         </div>
@@ -54,7 +54,7 @@ function Rolling() {
       {!calm && (
         <button
           type="button"
-          className="ticker__btn"
+          className="tape__btn"
           aria-label={stopped ? "Roll the prices" : "Stop the rolling prices"}
           title={stopped ? "Roll the prices" : "Stop the rolling prices"}
           onClick={() => {
@@ -75,7 +75,7 @@ const Run = memo(function Run({ copy, commodity, currency }: { ds: unknown; copy
   const followed = new Set(list.map((i) => i.symbol));
   return (
     // the second copy only fills the gap behind the first
-    <div className="ticker__set" aria-hidden={copy || undefined} ref={(e) => e?.toggleAttribute("inert", copy)}>
+    <div className="tape__set" aria-hidden={copy || undefined} ref={(e) => e?.toggleAttribute("inert", copy)}>
       {list.filter((i) => i.assetClass === "index").map((i) => <Live key={i.symbol} inst={i} />)}
       {universe.indices.filter((i) => !followed.has(i.symbol)).map((i) => <Price key={i.symbol} name={i.symbol} price={i.price ?? null} pct={i.changePct ?? null} digits={2} waiting={open} />)}
       {list.filter((i) => i.assetClass !== "index").map((i) => <Live key={i.symbol} inst={i} />)}
@@ -111,5 +111,5 @@ function Price({ name, price, pct, digits, waiting, to }: { name: string; price:
       )}
     </>
   );
-  return to ? <Link to={to} className="ticker__item mono">{body}</Link> : <span className="ticker__item mono">{body}</span>;
+  return to ? <Link to={to} className="tape__item mono">{body}</Link> : <span className="tape__item mono">{body}</span>;
 }

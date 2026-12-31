@@ -222,7 +222,7 @@ function topSection(list, revealed = []) {
   });
   const more =
     syms.length > 6
-      ? UI.button(showAll ? "Show top 6" : `Show all ${syms.length} live signals`, {
+      ? UI.button(showAll ? "Show top 6" : `Show all ${syms.length} live considerations`, {
           kind: "ghost",
           small: true,
           onClick: () => {
@@ -235,10 +235,10 @@ function topSection(list, revealed = []) {
   return h(
     "section",
     { class: "top", id: "results" },
-    h("div", { class: "section-head" }, h("span", { class: "eyebrow" }, `Open signals · ${syms.length}`), UI.engineTag({ small: true })),
+    h("div", { class: "section-head" }, h("span", { class: "eyebrow" }, `Open considerations · ${syms.length}`), UI.engineTag({ small: true })),
     syms.length
       ? h("div", { class: `rows${revealed.length ? "" : " stagger"}` }, rows)
-      : UI.emptyState({ icon: false, title: "No open calls", body: `Tudumm checks every instrument after each close and an analyst publishes a call only when enough checks agree. Search above to see each instrument's reason.` }),
+      : UI.emptyState({ icon: false, title: "No open considerations", body: `Tudumm checks every instrument after each close and an analyst publishes a consideration only when enough checks agree. Search above to see each instrument's reason.` }),
     more,
   );
 }
@@ -359,7 +359,7 @@ async function init() {
       else renderHome({ keepScroll: true, revealed: added });
       for (const s of added) {
         const snap = engine.snapshot(s);
-        if (snap && snap.direction) P.toast(`New signal: ${s} ${snap.direction === "LONG" ? "▲" : "▼"} ${snap.direction}`, { tone: "ok" });
+        if (snap && snap.direction) P.toast(`New consideration: ${s} ${snap.direction === "LONG" ? "▲ Pick (buy)" : "▼ Drop (sell)"}`, { tone: "ok" });
       }
     },
     onMode: (payload, { modeChanged }) => {

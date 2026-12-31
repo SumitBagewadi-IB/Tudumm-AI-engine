@@ -53,7 +53,7 @@ const LOSE: Intent = { say: "Falling today", test: (e) => (e.pct ?? 0) < 0, sort
 const UP: Intent = { say: "Trend up", test: (e) => e.lean === "up", group: "trend" };
 const DOWN: Intent = { say: "Trend down", test: (e) => e.lean === "down", group: "trend" };
 const FLAT: Intent = { say: "Sideways", test: (e) => e.lean === "flat", group: "trend" };
-const LISTED: Intent = { say: "Today's picks", test: (e) => e.listed, group: "list" };
+const LISTED: Intent = { say: "Passed the scan", test: (e) => e.listed, group: "list" };
 const FNO: Intent = { say: "Futures & options", test: (e) => e.fno, fact: "fno", group: "fno" };
 
 /** Longest phrases first, so "top losers" isn't read as "top". */
@@ -64,9 +64,9 @@ const INTENTS: [string, Intent][] = (
     ["uptrend|up trend|trending up|bullish|bulls|bull|strong", UP],
     ["downtrend|down trend|trending down|bearish|bear|bears|weak", DOWN],
     ["sideways|range|rangebound|flat|neutral", FLAT],
-    ["open calls|open call|calls|signals|signal", { say: "Open calls", test: (e) => !!e.call, group: "call" }],
-    ["buy calls|buy call|buy|long", { say: "Buy calls", test: (e) => e.call?.direction === "LONG", group: "call" }],
-    ["sell calls|sell call|sell|short", { say: "Sell calls", test: (e) => e.call?.direction === "SHORT", group: "call" }],
+    ["open considerations|open consideration|considerations|consideration|open calls|open call|calls|signals|signal", { say: "Open considerations", test: (e) => !!e.call, group: "call" }],
+    ["pick|buy considerations|buy calls|buy call|buy|long", { say: "Pick (buy)", test: (e) => e.call?.direction === "LONG", group: "call" }],
+    ["drop|sell considerations|sell calls|sell call|sell|short", { say: "Drop (sell)", test: (e) => e.call?.direction === "SHORT", group: "call" }],
     ["hot picks|hot pick|top picks|picks|hot|opportunities|scan", LISTED],
     ["new picks|new today|new", { say: "New today", test: (e) => e.listed && e.isNew, group: "list" }],
     ["buyers adding|long build up|long buildup", { say: "Buyers adding", test: (e) => /buyers adding/i.test(e.buildUp ?? ""), fact: "fno", group: "fno" }],

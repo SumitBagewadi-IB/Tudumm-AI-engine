@@ -1,4 +1,5 @@
 // Everything the chart can add on top of price, worked out from the same bars. Pure: no drawing here.
+import { sideWord } from "./words";
 import { adx, atr, bollinger, donchian, ema, ichimoku, macd, obv, rsi, sma, stochastic, supertrend, swingLevels, type C } from "./ta";
 
 export type PlanId = "free" | "pro" | "elite";
@@ -27,7 +28,7 @@ export const TOOLS: Tool[] = [
   { id: "volavg", plan: "free", name: "Usual volume", help: "A line for normal volume, so busy days stand out." },
   { id: "year", plan: "free", name: "52-week high and low", help: "The edges of the past year.", only: "daily" },
   { id: "prevday", plan: "free", name: "Previous day's levels", help: "Yesterday's high, low and close." },
-  { id: "calls", plan: "free", name: "Past Tudumm calls", help: "Where calls were published and closed, wins and losses." },
+  { id: "calls", plan: "free", name: "Past Tudumm considerations", help: "Where each Pick or Drop was published, its Safe price, and how it ended." },
   { id: "supertrend", plan: "pro", name: "Supertrend", help: "A trailing line that flips when the trend does." },
   { id: "bollinger", plan: "pro", name: "Bollinger Bands", help: "The normal range around the 20 average." },
   { id: "donchian", plan: "pro", name: "20-bar channel", help: "The highest high and lowest low of the last 20 bars." },
@@ -101,6 +102,7 @@ export interface Drawing {
   levels: Level[];
   marks: Mark[];
   fills: Fill[];
+  zones?: { from: number; to: number | null; low: number; high: number; safe: number; goal: number }[];
 }
 
 const COL = { blue: "#7FA7FF", violet: "#C9A6FF", gold: "#F5B841", green: "#3DD68C", red: "#FF5C4D", grey: "#8B93A3", teal: "#5AC8C8", cream: "#EEEAE0" };
@@ -121,6 +123,10 @@ export interface PastCall {
   issuedAt: string;
   closedAt: string | null;
   r: number | null;
+  entryLow: number;
+  entryHigh: number;
+  stop: number;
+  target: number;
 }
 export interface Extra {
   tfSec: number;
@@ -156,8 +162,9 @@ export function draw(tool: ToolId, bars: C[], x: Extra): Drawing {
     case "calls":
       for (const c of x.calls ?? []) {
         const at = barAt(bars, Date.parse(c.issuedAt) / 1000, x.tfSec);
-        if (at !== null) d.marks.push({ t: at, where: c.direction === "LONG" ? "below" : "above", color: COL.gold, shape: c.direction === "LONG" ? "arrowUp" : "arrowDown", text: c.direction === "LONG" ? "Long call" : "Short call" });
+        if (at !== null) d.marks.push({ t: at, where: c.direction === "LONG" ? "below" : "above", color: COL.gold, shape: c.direction === "LONG" ? "arrowUp" : "arrowDown", text: sideWord(c.direction) });
         const end = c.closedAt ? barAt(bars, Date.parse(c.closedAt) / 1000, x.tfSec) : null;
+        if (at !== null && c.stop > 0) (d.zones ??= []).push({ from: at, to: end, low: c.entryLow, high: c.entryHigh, safe: c.stop, goal: c.target });
         if (end !== null) d.marks.push({ t: end, where: "above", color: (c.r ?? 0) > 0 ? COL.green : (c.r ?? 0) < 0 ? COL.red : COL.grey, shape: "circle", text: c.r === null || c.r === 0 ? "Closed flat" : `${c.r > 0 ? "+" : "−"}${Math.abs(c.r).toFixed(1)}R` });
       }
       break;

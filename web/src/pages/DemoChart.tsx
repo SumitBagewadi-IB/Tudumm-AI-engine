@@ -54,7 +54,7 @@ export default function DemoChart() {
 
       <aside className="demo-disclosure" role="note" aria-label="Simulated data warning">
         <ShieldAlert size={16} aria-hidden="true" />
-        <p><strong>SIMULATION ONLY.</strong> Candles, depth quantities, and bid/ask volume bars are illustrative—not sourced from an exchange or broker. Nothing here creates signals, ledger entries, or orders.</p>
+        <p><strong>SIMULATION ONLY.</strong> Candles, depth quantities, and bid/ask volume bars are illustrative—not sourced from an exchange or broker. Nothing here creates considerations, ledger entries, or orders.</p>
       </aside>
 
       <section className="demo-workstation" aria-label="Simulated trading workstation">

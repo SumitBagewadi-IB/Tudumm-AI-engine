@@ -1197,3 +1197,24 @@
   .ohlc { min-height: 48px; align-content: start; }
   .cwhy { min-height: 45px; }
 }
+
+/* ---------- Pick, Drop and Safe above the chart ---------- */
+.tg { padding: 8px 12px 0; }
+.tg:empty { display: none; }
+.tg__row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.tg__row > div { padding: 7px 10px; border-radius: 8px; background: var(--surface-2, #161a20); border-left: 3px solid var(--c); min-width: 0; }
+.tg__row .is-entry { --c: #f5b841; }
+.tg__row .is-safe { --c: #ff5c4d; }
+.tg__row .is-goal { --c: #3dd68c; }
+.tg__row dt { font-size: 11px; color: var(--c); }
+.tg__row dd { margin: 2px 0 0; font-size: 13px; color: var(--text-1); }
+.tg__row small { display: block; font-size: 11px; color: var(--text-3); }
+.tg__none, .tg__mine { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.tg__mine { margin-top: 8px; }
+.tg__mine p { margin: 0; }
+.tg__none .btn { flex: none; }
+.tg__acts { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+@media (max-width: 720px) {
+  .tg__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tg__none, .tg__mine { flex-wrap: wrap; }
+}

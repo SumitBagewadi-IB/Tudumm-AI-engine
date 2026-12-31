@@ -139,7 +139,7 @@ export function evaluate(input: EngineInput): EngineView {
 
   // ---- gates
   if (ageSec > input.staleAfterSec) {
-    return sitOut(v, "stale_data", `The last price is ${ageWords(ageSec)} old. No call until fresh prices arrive.`);
+    return sitOut(v, "stale_data", `The last price is ${ageWords(ageSec)} old. No consideration until fresh prices arrive.`);
   }
   if (trend === 0) {
     return sitOut(
@@ -181,7 +181,7 @@ export function evaluate(input: EngineInput): EngineView {
   v.thesis = levels.pending
     ? `Extended ${((Math.abs(close - e20) / a)).toFixed(1)} ATR from the 20-EMA, so the entry waits for a pullback to ${fmt(e20, ld)}. ${body}`
     : body;
-  v.invalidation = `A ${TF_WORD[input.tf] ?? input.tf} close ${d > 0 ? "below" : "above"} ${fmt(levels.stop, ld)} (the stop) breaks the ${d > 0 ? "up" : "down"}trend structure.`;
+  v.invalidation = `A ${TF_WORD[input.tf] ?? input.tf} close ${d > 0 ? "below" : "above"} ${fmt(levels.stop, ld)} (Safe, the stop-loss) breaks the ${d > 0 ? "up" : "down"}trend structure.`;
   return v;
 }
 

@@ -157,7 +157,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           const fresh = storeRef.current.applyUniverse(insts);
           for (const f of fresh.slice(0, 3)) {
             const s = f.inst.signal as { direction?: string };
-            toast(`New signal: ${f.symbol} ${s.direction === "SHORT" ? "▼ SHORT" : "▲ LONG"}`);
+            toast(`New consideration: ${f.symbol} ${s.direction === "SHORT" ? "▼ Drop (sell)" : "▲ Pick (buy)"}`);
           }
         }
         setState({ phase: "ready", reason: null, unavailable: u.unavailable, lastPollAt: Date.now(), stale: false, nextRetryAt: schedule(pollMs()) ?? null });

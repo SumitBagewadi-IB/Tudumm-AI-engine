@@ -11,14 +11,14 @@ export function ExportCalls() {
   const s = useSession();
   const [busy, setBusy] = useState(false);
   const run = async () => {
-    if (s.me?.plan.id !== "elite") return openUpgrade({ plan: "elite", from: "export", title: "Download every call, with its layer scores" });
+    if (s.me?.plan.id !== "elite") return openUpgrade({ plan: "elite", from: "export", title: "Download every consideration, with its layer scores" });
     setBusy(true);
     try {
       const text = await api<string>("/api/v1/calls/export");
       const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
       const a = document.createElement("a");
       a.href = url;
-      a.download = `tudumm-calls-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `tudumm-considerations-${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
       track("calls_export");
@@ -30,7 +30,7 @@ export function ExportCalls() {
   };
   return (
     <button type="button" className="btn" disabled={busy} onClick={() => void run()}>
-      <Download size={15} aria-hidden="true" /> {busy ? "Preparing…" : "Download calls"}
+      <Download size={15} aria-hidden="true" /> {busy ? "Preparing…" : "Download considerations"}
     </button>
   );
 }

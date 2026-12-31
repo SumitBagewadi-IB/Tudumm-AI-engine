@@ -92,3 +92,15 @@ test("a full journal can still be edited, and the account's download and deletio
   assert.equal(mine.length, 1000);
   assert.ok(!("user_id" in mine[0]));
 });
+
+test("payments are listed only for the person who paid", async () => {
+  const s = await setup();
+  const [a, b] = [await s.add("pa"), await s.add("pb")];
+  const put = s.d1.raw.prepare("INSERT INTO payments (id, user_id, provider, provider_ref, amount_minor, currency, plan, status, created_at, raw) VALUES (?, ?, 'razorpay', ?, 19900, 'INR', 'pro', 'paid', ?, '{\"secret\":1}')");
+  put.run("p1", "pa", "pay_1", "2026-12-01T00:00:00.000Z");
+  put.run("p2", "pb", "pay_2", "2026-12-02T00:00:00.000Z");
+  const r = await a("GET", "/api/v1/billing/payments");
+  assert.deepEqual(r.json.items, [{ id: "p1", provider: "razorpay", ref: "pay_1", amountMinor: 19900, currency: "INR", plan: "pro", status: "paid", at: "2026-12-01T00:00:00.000Z" }]);
+  assert.deepEqual((await b("GET", "/api/v1/billing/payments")).json.items.map((x) => x.id), ["p2"]);
+  assert.equal((await s.send(null, "GET", "/api/v1/billing/payments")).status, 401);
+});

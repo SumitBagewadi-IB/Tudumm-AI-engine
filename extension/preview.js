@@ -295,7 +295,7 @@ function describe(d) {
   }
   if (d.symbol) {
     const s = engine.snapshot(d.symbol);
-    el.append(`${d.siteLabel} → detected `, h("b", {}, d.symbol), ` via ${d.via} · ${s.direction ? `${s.direction === "LONG" ? "▲" : "▼"} ${s.direction} ${s.confidencePct}%` : s.statusText} · ${s.statusText}`);
+    el.append(`${d.siteLabel} → detected `, h("b", {}, d.symbol), ` via ${d.via} · ${s.direction ? `${s.direction === "LONG" ? "▲" : "▼"} ${s.direction === "LONG" ? "Pick" : "Drop"} ${s.confidencePct}%` : s.statusText} · ${s.statusText}`);
     return;
   }
   if (d.ticker) {

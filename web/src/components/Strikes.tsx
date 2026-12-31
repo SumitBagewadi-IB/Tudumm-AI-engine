@@ -10,6 +10,7 @@ import { fmtMoney, fmtNum, fmtPrice } from "../engine/format";
 import { around, dayName, futureName, levelMarks, nearestStrike, oneLot, optionName, rowsOf } from "../engine/order";
 import { isTrade, type Instrument } from "../engine/types";
 import { fmtAsOf } from "./badges";
+import { Payoff } from "./Payoff";
 import { withValues } from "./trading";
 import { toast } from "./ui";
 
@@ -118,7 +119,7 @@ export function Strikes({ inst, future, each = 2, card = false, from }: { inst: 
               <th scope="row">
                 {r[0].toLocaleString("en-IN")}
                 {r[0] === at && inside && <small>Nearest</small>}
-                {marks.get(r[0])?.map((m) => <small key={m} className={m === "Stop" ? "c-short" : m === "Entry" ? "c-brand" : "c-long"}>{m}</small>)}
+                {marks.get(r[0])?.map((m) => <small key={m} className={m === "Safe" ? "c-short" : m === "Pick" || m === "Drop" ? "c-brand" : "c-long"}>{m}</small>)}
               </th>
               <td>{cell(r, "put")}</td>
             </tr>
@@ -185,6 +186,7 @@ function Contract({ moving, oi, priced, inst, side, row, expiry, lot, from }: { 
       ) : (
         <p>{moving ? "No confirmed price at this moment. It may be back in a few seconds." : "Nobody traded this one, so there is no fair price to show."} Your broker's app has the current offers.</p>
       )}
+      {sum && lot && price !== null && <Payoff side={side} strike={row[0]} price={price} lot={lot} symbol={inst.symbol} />}
       {sum && (
         <Link className="u-link" to={withValues("/app/size", { kind: "option", symbol: inst.symbol, contract: name, entry: price, lot })}>
           How many lots can I afford?

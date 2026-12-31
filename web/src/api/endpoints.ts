@@ -108,7 +108,9 @@ export const supportApi = {
   reply: (id: string, body: string) => api<{ ok: boolean }>(`/api/v1/support/${enc(id)}/reply`, { body: { body } }),
 };
 
+export interface Paid { id: string; provider: string; ref: string; amountMinor: number; currency: string; plan: string | null; status: "captured" | "orphaned" | "refunded"; at: string }
 export const billingApi = {
+  payments: () => api<{ items: Paid[] }>("/api/v1/billing/payments"),
   get: () => api<BillingState>("/api/v1/billing"),
   checkout: (plan: "pro" | "elite", provider: string) => api<{ provider: string; url?: string; plan: string }>("/api/v1/billing/checkout", { body: { plan, provider } }),
   trial: () => api<{ ok: boolean; expiresAt: string }>("/api/v1/billing/trial", { body: {} }),

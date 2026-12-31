@@ -1,6 +1,7 @@
 // Analyst-published calls. An analyst scores the same five layers as the engine, sets the levels, and
 // the call then runs through the SAME lifecycle, outbox and hash-chained ledger as an engine call.
 // Validation is pure; publishAnalystCall only needs a MarketDb (unit-tested on node:sqlite).
+import { sideFull } from "../lib/words";
 import { nseSessionOpen } from "./instruments";
 import { indiaQuoteProblem } from "./watchdog";
 import type { Candle, Direction, LayerId } from "../engine/types";
@@ -62,9 +63,9 @@ export function checkLevels<T extends Pick<AnalystCall, "direction" | "entryLow"
   for (const k of ["entryLow", "entryHigh", "stop", "target1", "target2"] as const) o[k] = roundTo(c[k], decimals);
   const long = o.direction === "LONG";
   if (o.entryLow > o.entryHigh) throw bad("entryLow", "must not be above the top of the entry zone");
-  if (long ? o.stop >= o.entryLow : o.stop <= o.entryHigh) throw bad("stop", `must be ${long ? "below" : "above"} the entry zone for a ${o.direction}`);
-  if (long ? o.target1 <= o.entryHigh : o.target1 >= o.entryLow) throw bad("target1", `must be ${long ? "above" : "below"} the entry zone for a ${o.direction}`);
-  if (long ? o.target2 <= o.target1 : o.target2 >= o.target1) throw bad("target2", `must be ${long ? "above" : "below"} target 1 for a ${o.direction}`);
+  if (long ? o.stop >= o.entryLow : o.stop <= o.entryHigh) throw bad("stop", `must be ${long ? "below" : "above"} the entry zone for a ${sideFull(o.direction)}`);
+  if (long ? o.target1 <= o.entryHigh : o.target1 >= o.entryLow) throw bad("target1", `must be ${long ? "above" : "below"} the entry zone for a ${sideFull(o.direction)}`);
+  if (long ? o.target2 <= o.target1 : o.target2 >= o.target1) throw bad("target2", `must be ${long ? "above" : "below"} target 1 for a ${sideFull(o.direction)}`);
   if (long ? price <= o.stop : price >= o.stop) throw bad("stop", `is already hit: the last price is ${price}`);
   if (long ? price >= o.target1 : price <= o.target1) throw bad("target1", `is already reached: the last price is ${price}`);
   return o;
@@ -135,11 +136,11 @@ export async function publishAnalystCall(db: MarketDb, input: PublishInput): Pro
     readCandlesStmt([i.symbol], i.tf, 3),
   ]);
   if (inst?.[0] && Number(inst[0].enabled) === 0) throw new CallError("instrument_disabled", `${i.symbol} is switched off.`, "symbol", 409);
-  if (strat?.[0] && Number(strat[0].enabled) === 0) throw new CallError("publishing_paused", `Analyst calls are paused for ${i.market} by the owner.`, "symbol", 409);
+  if (strat?.[0] && Number(strat[0].enabled) === 0) throw new CallError("publishing_paused", `Analyst considerations are paused for ${i.market} by the owner.`, "symbol", 409);
   if (open?.[0]) throw openCallError(i.symbol, open[0].analyst_name === null ? "the engine" : String(open[0].analyst_name));
   const qr = q?.[0];
   const price = qr ? Number(qr.price) : 0;
-  if (!qr || !(price > 0)) throw new CallError("no_price", `There's no price for ${i.symbol} yet, so the call can't be tracked.`, "symbol", 409);
+  if (!qr || !(price > 0)) throw new CallError("no_price", `There's no price for ${i.symbol} yet, so the consideration can't be tracked.`, "symbol", 409);
   if (nowSec - Date.parse(String(qr.as_of)) / 1000 > i.staleAfterSec) throw new CallError("stale_price", `The last ${i.symbol} price is from ${new Date(String(qr.as_of)).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}. Publish once new prices arrive.`, "symbol", 409);
 
   // in session the call may be "filled" at once, so the price must be one people can actually get
@@ -148,7 +149,7 @@ export async function publishAnalystCall(db: MarketDb, input: PublishInput): Pro
 
   const decimals = price < 1 ? Math.max(i.decimals, 4) : i.decimals;
   const c = checkLevels(input.call, decimals, price);
-  if (agreeing(c.layers) < MIN_AGREE) throw new CallError("insufficient_agreement", `At least ${MIN_AGREE} layers must score +${AGREE} or more for the call; ${agreeing(c.layers)} do.`, "layers");
+  if (agreeing(c.layers) < MIN_AGREE) throw new CallError("insufficient_agreement", `At least ${MIN_AGREE} layers must score +${AGREE} or more for the consideration; ${agreeing(c.layers)} do.`, "layers");
 
   const num = (x: unknown) => (x === null || x === undefined ? null : Number(x));
   const bars = (stored ?? []).map((r) => ({ t: Number(r.t), o: Number(r.o), h: Number(r.h), l: Number(r.l), c: Number(r.c), v: Number(r.v) }));
@@ -232,7 +233,7 @@ export async function publishAnalystCall(db: MarketDb, input: PublishInput): Pro
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
       if (/live_signals\.symbol/.test(m)) throw openCallError(i.symbol, null);
-      if (/live_signals\.id/.test(m)) throw new CallError("too_soon", `A ${i.symbol} call was already issued this minute. Try again in a minute.`, null, 409);
+      if (/live_signals\.id/.test(m)) throw new CallError("too_soon", `A ${i.symbol} consideration was already issued this minute. Try again in a minute.`, null, 409);
       if (attempt < 3 && /ledger_chain_mismatch|live_ledger\./.test(m)) continue;
       throw e;
     }
@@ -240,5 +241,5 @@ export async function publishAnalystCall(db: MarketDb, input: PublishInput): Pro
 }
 
 function openCallError(symbol: string, by: string | null): CallError {
-  return new CallError("open_call_exists", `${symbol} already has an open call${by ? ` from ${by}` : ""}. Only one call per instrument can be open; it has to close first.`, "symbol", 409);
+  return new CallError("open_call_exists", `${symbol} already has an open consideration${by ? ` from ${by}` : ""}. Only one consideration per instrument can be open; it has to close first.`, "symbol", 409);
 }

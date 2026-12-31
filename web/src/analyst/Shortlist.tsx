@@ -49,13 +49,13 @@ export function Shortlist({ q, items, onUse }: { q: Query<ShortRes>; items: Desk
             meta={`${d.date}${d.record ? ` · average ${signed(d.record.avgPct, 2, "%")} over ${d.hold} sessions, average stock ${signed(d.record.marketPct, 2, "%")}` : ""}`}
             actions={
               <label className="an-check">
-                <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Only stocks a call can be published on ({d.rows.filter((r) => r.covered).length} of {d.rows.length})
+                <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Only stocks a consideration can be published on ({d.rows.filter((r) => r.covered).length} of {d.rows.length})
               </label>
             }
             flush
           >
             {rows.length === 0 ? (
-              <Empty title="None of today's stocks can carry a call yet.">Untick the box to see the whole list.</Empty>
+              <Empty title="None of today's stocks can carry a consideration yet.">Untick the box to see the whole list.</Empty>
             ) : (
               <div className="scroll-x">
                 <table className="dtable adm-table">
@@ -90,10 +90,10 @@ export function Shortlist({ q, items, onUse }: { q: Query<ShortRes>; items: Desk
                           {!r.covered ? (
                             <Pill tone="neutral">research only</Pill>
                           ) : open.has(r.symbol) ? (
-                            <Pill tone="info">call open</Pill>
+                            <Pill tone="info">consideration open</Pill>
                           ) : (
                             <button type="button" className="btn btn--sm" onClick={() => onUse(r, d.hold)}>
-                              Start a call
+                              Start a consideration
                             </button>
                           )}
                         </td>

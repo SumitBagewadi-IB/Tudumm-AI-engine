@@ -147,8 +147,8 @@ export function rr(f: Form, target: "target1" | "target2"): number | null {
 /** What still blocks publishing, in the order the form shows it. */
 export function problems(f: Form, i: DeskItem, rules: AnalystMe["rules"]): string[] {
   const out: string[] = [];
-  if (i.openCall) out.push(`${i.symbol} already has an open call from ${i.openCall.mine ? "you" : i.openCall.by === "engine" ? "the engine" : i.openCall.by}.`);
-  if (i.paused) out.push(`Analyst calls are paused for ${i.market}.`);
+  if (i.openCall) out.push(`${i.symbol} already has an open consideration from ${i.openCall.mine ? "you" : i.openCall.by === "engine" ? "the engine" : i.openCall.by}.`);
+  if (i.paused) out.push(`Analyst considerations are paused for ${i.market}.`);
   if (i.price === null) out.push(`There's no price for ${i.symbol} yet.`);
   const agree = agreeCount(f, rules.agreeScore);
   if (agree < rules.minAgree) out.push(`${agree} of ${rules.minAgree} required layers score +${rules.agreeScore} or more.`);
@@ -160,10 +160,10 @@ export function problems(f: Form, i: DeskItem, rules: AnalystMe["rules"]): strin
     const s = f.direction === "LONG" ? 1 : -1;
     const [near, far] = s === 1 ? [lo, hi] : [hi, lo];
     if (lo > hi) out.push("Entry from must not be above entry to.");
-    else if ((near - st) * s <= 0) out.push(`Stop must be ${s === 1 ? "below" : "above"} the entry zone.`);
+    else if ((near - st) * s <= 0) out.push(`Safe must be ${s === 1 ? "below" : "above"} the entry zone.`);
     else if ((t1 - far) * s <= 0) out.push(`Target 1 must be ${s === 1 ? "above" : "below"} the entry zone.`);
     else if ((t2 - t1) * s <= 0) out.push(`Target 2 must be beyond target 1.`);
-    else if (i.price !== null && (i.price - st) * s <= 0) out.push("The price is already through the stop.");
+    else if (i.price !== null && (i.price - st) * s <= 0) out.push("The price is already through the Safe price.");
     else if (i.price !== null && (t1 - i.price) * s <= 0) out.push("The price is already at target 1.");
   }
   for (const [k, label] of [["pendingBars", "Entry window"], ["expiryBars", "Expiry"]] as const) {
@@ -171,7 +171,7 @@ export function problems(f: Form, i: DeskItem, rules: AnalystMe["rules"]): strin
     if (!Number.isInteger(v) || v < 1 || v > rules.maxBars) out.push(`${label} must be 1 to ${rules.maxBars} bars.`);
   }
   if (f.thesis.trim().length < 40) out.push("Write the thesis (at least 40 characters).");
-  if (f.invalidation.trim().length < 10) out.push("Say what would invalidate the call.");
+  if (f.invalidation.trim().length < 10) out.push("Say what would cancel the consideration.");
   if (f.holdsPosition === null) out.push("State whether you hold a position.");
   else if (f.holdsPosition && f.disclosure.trim().length < 5) out.push("Describe the position you hold.");
   return out;

@@ -77,7 +77,7 @@ export function FreshnessBadge({ inst, compact = false }: { inst: Instrument; co
 
 /* ---------------- engine v0 tag ---------------- */
 export const ENGINE_EXPLAINER =
-  "Calls are informational, not investment advice. The confidence score ranks setups against each other; it is not a probability of profit.";
+  "Considerations are informational, not investment advice. The confidence score ranks setups against each other; it is not a probability of profit.";
 
 /** Was the "ENGINE V0 · UNCALIBRATED" chip. Internals aren't shown to end users; the plain-language
  *  disclaimer (ENGINE_EXPLAINER / LIVE_DISCLAIMER) covers what they need to know. */
@@ -88,7 +88,7 @@ export function EngineTag(_props: { className?: string }) {
 /* ---------------- disclaimer ---------------- */
 export const BETA_DISCLAIMER = "Tudumm is in beta. It shows data and analysis, not investment advice. Trading involves risk of loss.";
 export const LIVE_DISCLAIMER =
-  "Calls are informational, not investment advice, and any call can lose money. Each price shows whether it is live or the last close.";
+  "Considerations are informational, not investment advice, and any consideration can lose money. Each price shows whether it is live or the last close.";
 
 export function Disclaimer({ className = "" }: { className?: string }) {
   return <p className={`disclaimer ${className}`}>{LIVE_DISCLAIMER}</p>;
@@ -135,7 +135,7 @@ export function LiveUnavailable({ compact = false }: { compact?: boolean }) {
       <AlertTriangle size={compact ? 16 : 20} aria-hidden="true" />
       <p className="live-na__title">Live data temporarily unavailable — retrying</p>
       {d.reason && <p className="live-na__why">{d.reason}</p>}
-      {!compact && <p className="live-na__fine">Tudumm never fills gaps with made-up or cached numbers. Prices and calls appear here as soon as they arrive.</p>}
+      {!compact && <p className="live-na__fine">Tudumm never fills gaps with made-up or cached numbers. Prices and considerations appear here as soon as they arrive.</p>}
       <p className="live-na__meta mono">
         {secs !== null ? `next attempt in ${secs}s` : "retrying"}
         {d.unavailable.length ? ` · ${d.unavailable.length} instruments waiting on their source` : ""}

@@ -31,3 +31,27 @@ test("server text that reaches the page is plain too", () => {
   }
   assert.deepEqual(bad, []);
 });
+
+test("trades are considerations, a Pick, a Drop and a Safe price everywhere", async () => {
+  const ts = (await import("typescript")).default;
+  // option words, and "calls" that were never about a trade
+  const fine = /put[-\/ ]calls?|calls? wall|calls and puts|calls? \((CE|volume)\)|call OI|most calls|engine call failed|calls \(CE\)/gi;
+  const skip = /search\.ts$|Strikes\.tsx$|Payoff\.tsx$|payoff\.ts$|LiveEvidence\.tsx$|words\.ts$|options\.ts$|broker\/|extension\/content\.js$|engine\/profile\.ts$|validate\.ts$/;
+  const all = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((f) => (/node_modules|^tests$|fixtures/.test(f.name) ? [] : f.isDirectory() ? all(join(d, f.name)) : /\.(tsx?|js)$/.test(f.name) ? [join(d, f.name)] : []));
+  const bad: string[] = [];
+  for (const dir of ["../src/", "../../worker/src/", "../../extension/"])
+    for (const f of all(new URL(dir, import.meta.url).pathname)) {
+      if (skip.test(f)) continue;
+      const sf = ts.createSourceFile(f, readFileSync(f, "utf8"), ts.ScriptTarget.Latest, true, f.endsWith("x") ? ts.ScriptKind.TSX : f.endsWith(".js") ? ts.ScriptKind.JS : ts.ScriptKind.TS);
+      const go = (n: import("typescript").Node): void => {
+        const text = ts.isJsxText(n) || ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n) ? n.text : null;
+        if (text !== null && /\s/.test(text.trim()) && !/SELECT|INSERT|UPDATE |FROM |^\s*[\w-]*--/.test(text)) {
+          const t = text.replace(fine, "").replace(/\((stop-loss|Safe, the stop-loss|the stop)\)|is the stop-loss|, the stop-loss/g, "");
+          if (/(?<![\w-])calls?(?![\w-])/i.test(t) || /\b(LONG|SHORT)\b|(?<![\w-])SL(?![\w-])|stop[- ]loss|\b(a|its|the|your) stop\b/i.test(t.replace(/\b(long|short)\b/g, ""))) bad.push(`${f.split("/next/").pop()}: ${text.trim().slice(0, 120)}`);
+        }
+        ts.forEachChild(n, go);
+      };
+      go(sf);
+    }
+  assert.deepEqual(bad, []);
+});

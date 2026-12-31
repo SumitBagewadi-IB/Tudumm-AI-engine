@@ -26,8 +26,8 @@ test("the strikes shown surround the price, also at the ends of the list", () =>
   assert.equal(o.around(rows, 1211, 20).length, rows.length);
 });
 test("a call's levels are marked only at listed strikes", () => {
-  const m = o.levelMarks(rows, { entryLow: 1218, entryHigh: 1224, stop: 1300, target1: 1191, target2: 1189 });
-  assert.deepEqual([...m], [[1220, ["Entry"]], [1190, ["T1", "T2"]]]);
+  const m = o.levelMarks(rows, { direction: "SHORT", entryLow: 1218, entryHigh: 1224, stop: 1300, target1: 1191, target2: 1189 });
+  assert.deepEqual([...m], [[1220, ["Drop"]], [1190, ["T1", "T2"]]]);
 });
 test("one lot's cost and break-even", () => {
   assert.deepEqual(o.oneLot("call", 1220, 28.4, 500), { cost: 14200, even: 1248.4 });

@@ -59,7 +59,7 @@ export default function Engine() {
         }
       >
         <p className="t2">
-          Rule-based and <b>uncalibrated</b>: confidence is a score, not a probability estimate yet. Holds hide a signal from users; invalidations close it early and are recorded as
+          Rule-based and <b>uncalibrated</b>: confidence is a score, not a probability estimate yet. Holds hide a consideration from users; invalidations close it early and are recorded as
           ledger events, never edits.
         </p>
       </PageHead>
@@ -87,7 +87,7 @@ export default function Engine() {
                 {health.data?.lastRunAt && <dd className="mono t3">{dateTimeShort(health.data.lastRunAt)}</dd>}
               </div>
               <div>
-                <dt>Live signals</dt>
+                <dt>Live considerations</dt>
                 <dd className="mono">{health.data ? int(health.data.liveSignals) : "…"}</dd>
               </div>
               <div>
@@ -190,7 +190,7 @@ export default function Engine() {
         pending={run.pending}
         error={run.error}
       >
-        <p>Fetches the light sources, recomputes signals and advances the lifecycle, exactly like the */15 cron. Limited to 6 runs per 10 minutes per admin session.</p>
+        <p>Fetches the light sources, recomputes considerations and advances the lifecycle, exactly like the */15 cron. Limited to 6 runs per 10 minutes per admin session.</p>
       </ConfirmDialog>
     </>
   );
@@ -222,7 +222,7 @@ function Signals({ onLedgerChange }: { onLedgerChange: () => void }) {
 
   return (
     <Section
-      title="Live signals"
+      title="Live considerations"
       meta={res.data ? `${int(res.data.total)} matching` : undefined}
       actions={<Refreshed fetchedAt={res.fetchedAt} refreshing={res.refreshing} onRefresh={res.reload} />}
       flush
@@ -230,7 +230,7 @@ function Signals({ onLedgerChange }: { onLedgerChange: () => void }) {
       <div className="adm-filters adm-filters--in">
         <label className="adm-search">
           <Search size={14} aria-hidden="true" />
-          <span className="visually-hidden">Search signals</span>
+          <span className="visually-hidden">Search considerations</span>
           <input className="input" type="search" placeholder="Symbol or signal id" value={qRaw} maxLength={40} onChange={(e) => onFilter(() => setQ(e.target.value))} />
         </label>
         <label className="adm-sel">
@@ -252,10 +252,10 @@ function Signals({ onLedgerChange }: { onLedgerChange: () => void }) {
         </div>
       )}
 
-      <Async q={res} label="Loading signals">
+      <Async q={res} label="Loading considerations">
         {(d) =>
           d.items.length === 0 ? (
-            <Empty title={status || q ? "No signals match." : "No signals yet."}>
+            <Empty title={status || q ? "No considerations match." : "No considerations yet."}>
               {status || q ? "Clear a filter to widen the list." : "The engine hasn't issued anything. Use Run engine now, or wait for the */15 cron."}
             </Empty>
           ) : (
@@ -264,8 +264,8 @@ function Signals({ onLedgerChange }: { onLedgerChange: () => void }) {
                 <table className="dtable adm-table">
                   <thead>
                     <tr>
-                      <th>Signal</th>
-                      <th>Call</th>
+                      <th>Consideration</th>
+                      <th>Consideration</th>
                       <th>Status</th>
                       <th>Strategy</th>
                       <th className="r" title="Engine v0 confidence score (0–100). Uncalibrated: not a probability.">
@@ -289,9 +289,9 @@ function Signals({ onLedgerChange }: { onLedgerChange: () => void }) {
                           </td>
                           <td>
                             {s.direction === "LONG" ? (
-                              <span className="adm-dir adm-dir--long mono">▲ LONG</span>
+                              <span className="adm-dir adm-dir--long mono">▲ Pick (buy)</span>
                             ) : s.direction === "SHORT" ? (
-                              <span className="adm-dir adm-dir--short mono">▼ SHORT</span>
+                              <span className="adm-dir adm-dir--short mono">▼ Drop (sell)</span>
                             ) : (
                               <span className="t3 mono">—</span>
                             )}
@@ -348,7 +348,7 @@ function Signals({ onLedgerChange }: { onLedgerChange: () => void }) {
                 <span className="mono t3">
                   {int(offset + 1)}–{int(offset + d.items.length)} of {int(d.total)}
                 </span>
-                <nav className="adm-pager" aria-label="Signals pages">
+                <nav className="adm-pager" aria-label="Considerations pages">
                   <button type="button" className="btn btn--sm" disabled={offset === 0 || res.refreshing} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
                     ← Previous
                   </button>
@@ -374,7 +374,7 @@ function Signals({ onLedgerChange }: { onLedgerChange: () => void }) {
             : ""
         }
         tone={target?.kind === "invalidate" ? "danger" : "primary"}
-        confirmLabel={target?.kind === "invalidate" ? "Invalidate signal" : target?.kind === "hold" ? "Hold signal" : "Release signal"}
+        confirmLabel={target?.kind === "invalidate" ? "Invalidate consideration" : target?.kind === "hold" ? "Hold consideration" : "Release consideration"}
         reason={{ required: true, placeholder: target?.kind === "invalidate" ? "e.g. Bad print from source; levels computed off a stale candle" : "e.g. Reviewing before release" }}
         typeToConfirm={target?.kind === "invalidate" ? target.row.symbol : undefined}
         onConfirm={async (reason) => {
@@ -397,11 +397,11 @@ function Signals({ onLedgerChange }: { onLedgerChange: () => void }) {
               {target.row.id} · {target.row.direction ?? "no direction"} · {target.row.status}
             </p>
             {target.kind === "invalidate" ? (
-              <p>Closes the signal early with outcome “invalidated”. It's appended to the ledger as an event and can't be undone.</p>
+              <p>Closes the consideration early with outcome “invalidated”. It's appended to the ledger as an event and can't be undone.</p>
             ) : target.kind === "hold" ? (
-              <p>Hides the signal from users until released. Nothing is written to the ledger.</p>
+              <p>Hides the consideration from users until released. Nothing is written to the ledger.</p>
             ) : (
-              <p>Makes the signal visible to users again.</p>
+              <p>Makes the consideration visible to users again.</p>
             )}
           </>
         )}
@@ -422,7 +422,7 @@ function Strategies() {
   const rows = useMemo(() => (res.data?.items ?? []).filter((i) => i.market === MARKET).sort((a, b) => a.strategy.localeCompare(b.strategy)), [res.data]);
 
   return (
-    <Section title="Strategy kill switches" meta="disabled strategies issue no new signals" actions={<Refreshed fetchedAt={res.fetchedAt} refreshing={res.refreshing} onRefresh={res.reload} />}>
+    <Section title="Strategy kill switches" meta="disabled strategies issue no new considerations" actions={<Refreshed fetchedAt={res.fetchedAt} refreshing={res.refreshing} onRefresh={res.reload} />}>
       {receipt && (
         <div className="adm-receipt-wrap">
           <AuditReceipt key={receipt.key} targetId={receipt.id} action="engine.strategy_set" onDismiss={() => setReceipt(null)} />
@@ -438,7 +438,7 @@ function Strategies() {
                 <thead>
                   <tr>
                     <th scope="col">Strategy</th>
-                    <th scope="col">New signals</th>
+                    <th scope="col">New considerations</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -494,7 +494,7 @@ function Strategies() {
       >
         {target && (
           <>
-            <p>{target.enabled ? "No new signals from this strategy. Live signals already issued keep running to their exit." : "The strategy starts suggesting setups to analysts on the next engine run."}</p>
+            <p>{target.enabled ? "No new considerations from this strategy. Live considerations already issued keep running to their exit." : "The strategy starts suggesting setups to analysts on the next engine run."}</p>
             <p className="t3">Audit-logged as engine.strategy_set. This endpoint takes no reason field.</p>
           </>
         )}

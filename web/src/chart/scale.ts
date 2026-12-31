@@ -151,7 +151,8 @@ export interface Spot {
 }
 export interface Shape {
   id: string;
-  kind: "line" | "level";
+  /** "plan" is a person's own trade: a is the price to trade at, b is their Safe price. */
+  kind: "line" | "level" | "plan";
   a: Spot;
   b: Spot;
 }
@@ -161,6 +162,8 @@ export function gapTo(px: number, py: number, x1: number, y1: number, x2: number
   const k = dx || dy ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy))) : 0;
   return Math.hypot(px - x1 - k * dx, py - y1 - k * dy);
 }
+/** A person's own plan: Safe below the price is a Pick, above it a Drop. The goal is twice the risk. */
+export const planOf = (s: Pick<Shape, "a" | "b">) => ({ side: s.b.p < s.a.p ? ("LONG" as const) : ("SHORT" as const), entry: s.a.p, safe: s.b.p, goal: s.a.p + 2 * (s.a.p - s.b.p), risk: Math.abs(s.a.p - s.b.p) });
 /** What a ruler says between two spots. */
 export function measure(a: Spot, b: Spot, times: number[], sec: number): { change: number; pct: number; bars: number; days: number } {
   return {
@@ -175,7 +178,7 @@ const okSpot = (s: unknown): s is Spot => !!s && Number.isFinite((s as Spot).t) 
 export function readShapes(raw: string | null): Shape[] {
   try {
     const l = JSON.parse(raw ?? "[]") as Shape[];
-    return Array.isArray(l) ? l.filter((s) => s && typeof s.id === "string" && (s.kind === "line" || s.kind === "level") && okSpot(s.a) && okSpot(s.b)).slice(0, 50) : [];
+    return Array.isArray(l) ? l.filter((s) => s && typeof s.id === "string" && ["line", "level", "plan"].includes(s.kind) && okSpot(s.a) && okSpot(s.b)).slice(0, 50) : [];
   } catch {
     return [];
   }

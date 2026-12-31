@@ -61,7 +61,7 @@ export function shareText(x: ShareItem, url: string): string {
 }
 
 /** What a friend gets on WhatsApp with the invite link. */
-export const inviteText = (link: string, days: number): string => `I use Tudumm to see which NSE stocks look strong or weak, with an entry, a stop and targets for each call. Join with my link and its Intermediate plan is free for ${days} days, no card needed:\n${link}\n\nIt shows data and analysis, not investment advice.`;
+export const inviteText = (link: string, days: number): string => `I use Tudumm to see which NSE stocks look strong or weak, with an entry, a Safe price and targets for each consideration. Join with my link and its Intermediate plan is free for ${days} days, no card needed:\n${link}\n\nIt shows data and analysis, not investment advice.`;
 export const whatsappUrl = (text: string): string => `https://wa.me/?text=${encodeURIComponent(text)}`;
 
 /** The close on the day a card was shared (or the last one before it) against the latest price. */

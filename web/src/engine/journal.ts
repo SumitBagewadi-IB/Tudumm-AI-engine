@@ -74,7 +74,7 @@ const cell = (x: string | number | null) => {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 export function toCsv(list: Trade[]): string {
-  const head = ["Opened", "Closed", "Symbol", "Type", "Contract", "Side", "Quantity", "Entry", "Stop", "Target", "Exit", "Charges", "Result after charges", "Why", "Lesson"];
+  const head = ["Opened", "Closed", "Symbol", "Type", "Contract", "Side", "Quantity", "Entry", "Safe (stop-loss)", "Target", "Exit", "Charges", "Result after charges", "Why", "Lesson"];
   const rows = list.map((t) => {
     const v = result(t);
     return [t.openedOn, t.closedOn, t.symbol, t.kind, t.contract, t.side, t.qty, t.entry, t.stop, t.target, t.exit, t.charges, v === null ? null : Number(v.toFixed(2)), t.reason, t.lesson];

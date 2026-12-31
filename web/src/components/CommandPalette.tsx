@@ -1,5 +1,6 @@
 // Search: everything on the market in one box. What it finds comes from engine/search.ts; this file gathers
 // the live numbers and draws them. A price that isn't current is never shown, here or anywhere else.
+import { sideWord } from "../engine/words";
 import { useSegments } from "../api/segments";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -19,11 +20,11 @@ import { fnoAsOf } from "./Futures";
 import { track } from "../api/events";
 
 const PAGES: [string, string][] = [
-  ["Momentum", "/app"], ["Portfolio", "/app/portfolio"], ["Position size calculator", "/app/size"], ["Trade journal", "/app/journal"], ["Journal", "/app/journal"], ["Opportunities", "/app/opportunities"], ["Analysts", "/app/analysts"], ["Segments", "/app/segments"],
+  ["Momentum", "/app"], ["Portfolio", "/app/portfolio"], ["Position size calculator", "/app/size"], ["Trade journal", "/app/journal"], ["Brokerage and tax calculator", "/app/charges"], ["Charges calculator", "/app/charges"], ["Compare stocks", "/app/compare"], ["Journal", "/app/journal"], ["Opportunities", "/app/opportunities"], ["Analysts", "/app/analysts"], ["Segments", "/app/segments"],
   ["Plans", "/app/plans"], ["Profile", "/app/profile"], ["Account", "/app/account"], ["Support", "/app/support"],
 ];
 const TRY: [string, string][] = [
-  ["Hot picks", "hot picks"], ["Top gainers", "top gainers"], ["Top losers", "top losers"], ["Trend up", "bullish"], ["Trend down", "bearish"], ["Open calls", "open calls"], ["Buyers adding", "buyers adding"],
+  ["Passed the scan", "scan"], ["Top gainers", "top gainers"], ["Top losers", "top losers"], ["Trend up", "bullish"], ["Trend down", "bearish"], ["Open considerations", "open considerations"], ["Buyers adding", "buyers adding"],
   ["Futures & options", "futures and options"], ["Commodity", "commodity"], ["Currency", "currency"], ["Banks", "banks"], ["IT", "it sector"], ["Pharma", "pharma"], ["Auto", "auto"], ["Metals", "metals"], ["Energy", "energy"],
 ];
 const KIND = { index: "Index", stock: "Stock", commodity: "Commodity future", currency: "Currency future", share: "Share" } as const;
@@ -146,8 +147,8 @@ function Box({ onClose }: { onClose: () => void }) {
       const once = (title: string, list: (Entry | undefined)[]): Group => ({ title, rows: list.filter((e): e is Entry => !!e && !used.has(e.key) && !!used.add(e.key)).map(row) });
       return [
         once("Recent", recent.map((k) => entries.get(k))),
-        once("Open calls", all.filter((e) => e.call).sort((a, b) => (b.call?.confidence ?? 0) - (a.call?.confidence ?? 0)).slice(0, 4)),
-        once("Hot picks from the latest scan", all.filter((e) => e.listed).slice(0, 4)),
+        once("Open considerations", all.filter((e) => e.call).sort((a, b) => (b.call?.confidence ?? 0) - (a.call?.confidence ?? 0)).slice(0, 4)),
+        once("Passed the latest scan", all.filter((e) => e.listed).slice(0, 4)),
         once("Rising most", up),
         once("Falling most", down),
         once("Commodity and currency", ["commodity:GOLD", "commodity:SILVER", "commodity:CRUDEOIL", "currency:USDINR"].map((k) => entries.get(k))),
@@ -313,7 +314,7 @@ function Line({ e, recent, selected, facts, f, untracked }: { e: Entry; recent: 
       <span className="cmdk__say">
         {e.call ? (
           <span className={e.call.direction === "LONG" ? "c-long" : "c-short"}>
-            {e.call.direction === "LONG" ? "Buy" : "Sell"} call · {Math.round(e.call.confidence * 100)}%
+            {sideWord(e.call.direction)} · {Math.round(e.call.confidence * 100)}%
           </span>
         ) : facts && f ? (
           <span className="t2">
@@ -322,7 +323,7 @@ function Line({ e, recent, selected, facts, f, untracked }: { e: Entry; recent: 
         ) : (
           e.leanLabel && <span className={e.lean === "up" ? "c-long" : e.lean === "down" ? "c-short" : "t3"}>{e.leanLabel}</span>
         )}
-        {e.listed && <span className="chip chip--brand">{e.isNew ? "New pick" : "Pick"}</span>}
+        {e.listed && <span className="chip chip--brand">{e.isNew ? "New in scan" : "In the scan"}</span>}
       </span>
       <span className="cmdk__px mono">
         <span>{e.price ?? (untracked ? "" : UPDATING)}</span>

@@ -146,8 +146,8 @@ function termsSections(): Section[] {
         <>
           <p>
             Tudumm is a market-analysis tool in public beta. It reads price and structure, order flow, derivatives, fundamentals and context for a
-            small set of instruments and turns them into trade setups (direction, entry zone, stop, two targets, a confidence score and the
-            condition that cancels the call), or tells you it is sitting out.
+            small set of instruments and turns them into trade setups (Pick to buy or Drop to sell, entry zone, Safe price, two targets, a confidence score and the
+            condition that cancels the consideration), or tells you it is sitting out.
           </p>
           <p>
             Because it is a beta, features change, break or disappear without notice, data can be late or missing, and the service can be paused.
@@ -258,7 +258,7 @@ function termsSections(): Section[] {
         <>
           <p>
             Tudumm is provided "as is" and "as available". To the fullest extent the law allows, we are not liable for trading losses, lost profits,
-            or any indirect or consequential loss arising from your use of the service, its signals or its data, including errors, delays and
+            or any indirect or consequential loss arising from your use of the service, its considerations or its data, including errors, delays and
             outages.
           </p>
           <p>
@@ -317,10 +317,10 @@ function privacySections(): Section[] {
               IP), marketing preference, and sign-up and last-seen times.
             </li>
             <li>
-              <b>Settings and lists:</b> your profile (trading style, markets, capital, currency, risk per trade), watchlist, tracked signals, and the trades you write in your journal.
+              <b>Settings and lists:</b> your profile (trading style, markets, capital, currency, risk per trade), watchlist, tracked considerations, and the trades you write in your journal.
             </li>
             <li>
-              <b>Alerts and notifications:</b> the price and signal alerts you set and the notifications they generated.
+              <b>Alerts and notifications:</b> the price and consideration alerts you set and the notifications they generated.
             </li>
             <li>
               <b>Consents:</b> which version of the terms, risk disclosure and privacy notice you accepted, when, and any withdrawal.
@@ -513,11 +513,11 @@ function riskSections(): Section[] {
   return [
     {
       id: "probabilistic",
-      title: "Signals are probabilities, not promises",
+      title: "Considerations are judgements, not promises",
       body: (
         <>
           <p>
-            Every Tudumm call can lose. A setup with a stop, two targets and a confidence score describes a possible trade with defined risk; it
+            Every Tudumm consideration can lose. A setup with a Safe price, two targets and a confidence score describes a possible trade with defined risk; it
             doesn't predict what the market will do. Losing streaks happen even when a method has an edge.
           </p>
           <p>Probability, not promise. Never risk money you can't afford to lose.</p>
@@ -526,22 +526,22 @@ function riskSections(): Section[] {
     },
     {
       id: "engine",
-      title: "Where calls come from: research analysts and Tudumm's rules",
+      title: "Where considerations come from: research analysts and Tudumm's rules",
       body: (
         <ul>
-          <li>New calls are published by a research analyst. Tudumm's software applies fixed rules on trend, momentum, options and market mood, and suggests setups for them to review. Calls published before 29 December 2026 came straight from those rules and name no analyst.</li>
+          <li>New considerations are published by a research analyst. Tudumm's software applies fixed rules on trend, momentum, options and market mood, and suggests setups for them to review. Considerations published before 29 December 2026 came straight from those rules and name no analyst.</li>
           <li>
-            The confidence number on those calls is a score from the rules, not a measured chance of winning. Too few calls have closed to test it, so
-            use it only to compare one Tudumm call with another.
+            The confidence number on those considerations is a score from the rules, not a measured chance of winning. Too few considerations have closed to test it, so
+            use it only to compare one Tudumm consideration with another.
           </li>
           <li>
-            The AI Analysts are fixed, automated rules. They publish lists of stocks that pass their checks, with the past results of doing the same; they don't publish calls.
+            The AI Analysts are fixed, automated rules. They publish lists of stocks that pass their checks, with the past results of doing the same; they don't publish considerations.
           </li>
           <li>
-            Analyst calls show the analyst's name, registration number if they have one, and any disclosure.
+            Analyst considerations show the analyst's name, registration number if they have one, and any disclosure.
             Their confidence number is the analyst's own judgement, not a measured probability.
           </li>
-          <li>Sitting out is a deliberate outcome. A missing call is not a hidden one.</li>
+          <li>Sitting out is a deliberate outcome. A missing consideration is not a hidden one.</li>
         </ul>
       ),
     },
@@ -585,7 +585,8 @@ function riskSections(): Section[] {
       body: (
         <ul>
           <li>Trading involves risk of loss, and leveraged products (futures, options, margin) can lose more than your stake.</li>
-          <li>Stops are not guaranteed: gaps, slippage and fast markets can fill you far beyond a stop.</li>
+          <li>“Pick” means buy, “Drop” means sell, and “Safe” is the stop-loss price. “Safe” does not mean free of risk.</li>
+          <li>A Safe price is not guaranteed: gaps, slippage and fast markets can fill you far beyond it.</li>
           <li>The position sizer is arithmetic on your inputs. It doesn't know your broker's margin, lot sizes, fees or taxes.</li>
         </ul>
       ),
@@ -595,8 +596,8 @@ function riskSections(): Section[] {
       title: "Past results don't predict future results",
       body: (
         <p>
-          Tudumm keeps a record of every live call and its outcome. A record of past calls, especially
-          a short one, says little about future performance. With fewer than 30 closed calls it's too early to judge anything.
+          Tudumm keeps a record of every live consideration and its outcome. A record of past considerations, especially
+          a short one, says little about future performance. With fewer than 30 closed considerations it's too early to judge anything.
         </p>
       ),
     },

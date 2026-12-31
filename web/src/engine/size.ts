@@ -42,10 +42,10 @@ export function sizeOf(i: SizeIn): SizeResult {
   if (!(i.entry > 0)) return no("entry", i.kind === "option" ? "Enter the option's price." : "Enter the price you'll trade at.");
   const lot = i.kind === "share" ? 1 : (i.lot ?? 0);
   if (!(lot >= 1) || lot % 1) return no("lot", "Enter how many units are in one lot. Your broker's app shows it.");
-  if (i.stop !== null && !(i.stop > 0)) return no("stop", "Enter a stop-loss price above zero.");
-  if (i.stop === null && i.kind !== "option") return no("stop", "Enter your stop-loss: the price that proves the idea wrong.");
-  if (i.stop === i.entry) return no("stop", "The stop can't be the same as your price.");
-  if (i.kind === "option" && i.stop !== null && i.stop > i.entry) return no("stop", "You're buying the option, so the stop must be below its price.");
+  if (i.stop !== null && !(i.stop > 0)) return no("stop", "Enter a Safe (stop-loss) price above zero.");
+  if (i.stop === null && i.kind !== "option") return no("stop", "Enter your Safe (stop-loss): the price that proves the idea wrong.");
+  if (i.stop === i.entry) return no("stop", "The Safe price can't be the same as your price.");
+  if (i.kind === "option" && i.stop !== null && i.stop > i.entry) return no("stop", "You're buying the option, so the Safe price must be below its price.");
   const stop = i.stop ?? 0;
   const side = stop < i.entry ? "buy" : "sell";
   const target = i.target ?? null;

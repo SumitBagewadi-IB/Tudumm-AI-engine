@@ -120,7 +120,7 @@ function build() {
     "div",
     { class: "data-note" },
     h("b", {}, "Live · beta"),
-    h("span", {}, "Real prices, each labelled real-time or delayed. Signals are informational, not investment advice. If the live API can't be reached, the extension says so and retries; it never shows made-up numbers."),
+    h("span", {}, "Real prices, each labelled real-time or delayed. Considerations are informational, not investment advice. If the live API can't be reached, the extension says so and retries; it never shows made-up numbers."),
   );
 
   if (!acctPanel) acctPanel = createAccountPanel({ embedded: true, onLinked: () => P.toast("Linked. Your watchlist now syncs with your Tudumm account.", { tone: "ok", timeout: 4000 }) });
@@ -228,7 +228,7 @@ async function refreshWatch() {
   const known = data && data.universe ? new Set(data.universe.instruments.map((i) => i.symbol)) : null;
   const all = await P.getWatchlist();
   const list = known ? all.filter((s) => known.has(s)) : all;
-  refs.watchInfo.textContent = list.length ? `Watchlist: ${list.length} instrument${list.length === 1 ? "" : "s"} (${list.join(", ")}).` : "Your watchlist is empty. Star signals in the side panel or popup.";
+  refs.watchInfo.textContent = list.length ? `Watchlist: ${list.length} instrument${list.length === 1 ? "" : "s"} (${list.join(", ")}).` : "Your watchlist is empty. Star any instrument in the side panel or popup.";
   refs.clearWatch.disabled = !all.length;
 }
 

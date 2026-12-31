@@ -1,3 +1,4 @@
+import { MEANING, SAFE, sideFull, sideWord } from "../engine/words";
 import type { Direction, Instrument, LayerScores, LiveStatus, TradeSignal } from "../engine/types";
 import { LAYER_LABEL, LAYER_ORDER, LAYER_SHORT, agreement, entryMid, rAt } from "../engine/universe";
 import { fmtPrice, fmtSignedPct, fmtLevel, MINUS, arrow, upDown } from "../engine/format";
@@ -9,7 +10,7 @@ export function DirectionPill({ direction, size = "md" }: { direction: Direction
   const long = direction === "LONG";
   return (
     <span className={`dpill dpill--${long ? "long" : "short"} dpill--${size}`} data-anchor="direction">
-      <span aria-hidden="true">{long ? "▲" : "▼"}</span> {direction}
+      <span aria-hidden="true">{long ? "▲" : "▼"}</span> {size === "lg" ? sideFull(direction) : sideWord(direction)}
     </span>
   );
 }
@@ -18,8 +19,8 @@ export function DirectionPill({ direction, size = "md" }: { direction: Direction
 export const STATUS_LABEL: Record<LiveStatus, string> = {
   active: "Active",
   pending: "Entry pending",
-  t1_hit: "T1 hit · stop at breakeven",
-  sit_out: "No call yet",
+  t1_hit: "T1 hit · Safe now at entry",
+  sit_out: "No consideration yet",
 };
 export function StatusPill({ status }: { status: LiveStatus }) {
   return (
@@ -152,7 +153,7 @@ export function TradeMap({
   const known = Number.isFinite(rNow);
   const xs = { sl: x(-1), zl: x(zLo), zh: x(zHi), e: x(0), t1: x(s.rr1), t2: x(s.rr2), now: x(rNow) };
   const t1 = status === "t1_hit";
-  const aria = `Trade map. Stop ${fmtLevel(inst, s.stop)} at minus 1R. Entry ${fmtLevel(inst, s.entryLow)} to ${fmtLevel(inst, s.entryHigh)}. Target 1 ${fmtLevel(inst, s.target1)} at ${s.rr1}R. Target 2 ${fmtLevel(inst, s.target2)} at ${s.rr2}R. ${known ? `Price now ${fmtPrice(inst, px)}, ${rNow.toFixed(2)}R.` : "The current price is updating."}`;
+  const aria = `Trade map. ${SAFE} ${fmtLevel(inst, s.stop)} at minus 1R. ${sideFull(s.direction)} ${fmtLevel(inst, s.entryLow)} to ${fmtLevel(inst, s.entryHigh)}. Target 1 ${fmtLevel(inst, s.target1)} at ${s.rr1}R. Target 2 ${fmtLevel(inst, s.target2)} at ${s.rr2}R. ${known ? `Price now ${fmtPrice(inst, px)}, ${rNow.toFixed(2)}R.` : "The current price is updating."}`;
   const lab = (pos: number, cls: string, text: string, anchor?: string) => (
     <span className={`tm__lab ${cls}`} style={{ left: `${pos}%`, ["--x" as string]: pos }} data-anchor={anchor}>
       {text}
@@ -172,7 +173,7 @@ export function TradeMap({
         <span className="tm__seg tm__seg--gain" style={{ left: `${xs.zh}%`, width: `${Math.max(0, xs.t2 - xs.zh)}%` }} />
         <span className="tm__zone" style={{ left: `${xs.zl}%`, width: `${Math.max(1.2, xs.zh - xs.zl)}%` }} data-anchor="entry" />
         <span className="tm__tick tm__tick--sl" style={{ left: `${xs.sl}%` }} data-anchor="stop" />
-        {t1 && <span className="tm__tick tm__tick--be" style={{ left: `${xs.e}%` }} title="Stop trailed to breakeven" />}
+        {t1 && <span className="tm__tick tm__tick--be" style={{ left: `${xs.e}%` }} title="Safe moved up to the entry price" />}
         <span className="tm__tick tm__tick--t tm__tick--t1" style={{ left: `${xs.t1}%` }} data-anchor="t1" />
         <span className="tm__tick tm__tick--t" style={{ left: `${xs.t2}%` }} data-anchor="t2" />
         {known && (
@@ -182,8 +183,8 @@ export function TradeMap({
         )}
       </div>
       <div className="tm__labels tm__labels--n mono">
-        {lab(xs.sl, "is-sl", t1 ? "SL→BE" : "SL")}
-        {lab(xs.e, "is-e", "Entry")}
+        {lab(xs.sl, "is-sl", t1 ? "Safe→entry" : "Safe")}
+        {lab(xs.e, "is-e", sideWord(s.direction))}
         {lab(xs.t1, "is-t", t1 ? "T1 ✓" : "T1")}
         {lab(xs.t2, "is-t", "T2")}
       </div>
@@ -196,13 +197,13 @@ export function LevelsRow({ inst, s }: { inst: Instrument; s: TradeSignal }) {
   return (
     <dl className="levels mono" data-anchor="levels">
       <div data-anchor="lv-entry">
-        <dt>Entry</dt>
+        <dt title={sideFull(s.direction)}>{sideWord(s.direction)}</dt>
         <dd>
           {fmtLevel(inst, s.entryLow)}–{fmtLevel(inst, s.entryHigh)}
         </dd>
       </div>
       <div data-anchor="lv-stop">
-        <dt>SL</dt>
+        <dt title={MEANING}>Safe</dt>
         <dd className="c-short">{fmtLevel(inst, s.stop)}</dd>
       </div>
       <div data-anchor="lv-t1">

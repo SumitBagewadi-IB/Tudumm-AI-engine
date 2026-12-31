@@ -113,7 +113,7 @@ export const FRESHNESS_HELP = {
 };
 export const ENGINE_TAG = "SCORE, NOT A CHANCE";
 export const ENGINE_HELP =
-  "New calls are published by a research analyst. A call that names no analyst came from Tudumm's fixed rules. Confidence is a score for comparing calls: 70% doesn't mean 7 in 10 calls work out.";
+  "New considerations are published by a research analyst. A consideration that names no analyst came from Tudumm's fixed rules. Pick means buy, Drop means sell, Safe is the stop-loss. Confidence is a score for comparing considerations: 70% doesn't mean 7 in 10 considerations work out.";
 
 /** "LIVE PRICE", or null when the API didn't say. */
 export function freshnessText(inst) {
@@ -228,7 +228,7 @@ export const STATUS_TEXT = {
   active: "ACTIVE",
   pending: "ENTRY PENDING",
   t1_hit: "T1 HIT · STOP AT BREAKEVEN",
-  sit_out: "NO CALL YET",
+  sit_out: "NO CONSIDERATION YET",
 };
 
 export const REGIME_TEXT = {
@@ -292,7 +292,7 @@ export function normalizeSignal(raw, inst) {
     layers[l.id] = v == null ? null : Math.max(-100, Math.min(100, Math.round(v)));
   }
   if (!s) {
-    return { id: `SIT-${inst.symbol}`, status: "sit_out", regime: "range", issuedMinutesAgo: 0, layers, layerNotes: {}, thesis: "No signal for this instrument yet.", invalidation: null, direction: null, confidence: null };
+    return { id: `SIT-${inst.symbol}`, status: "sit_out", regime: "range", issuedMinutesAgo: 0, layers, layerNotes: {}, thesis: "No consideration for this instrument yet.", invalidation: null, direction: null, confidence: null };
   }
   const status = KNOWN_STATUSES.has(s.status) ? s.status : "sit_out";
   const out = {
@@ -546,7 +546,7 @@ export function createEngine(universe, options = {}) {
     const st = state?.status ?? sig.status;
     return {
       sign: g.sign,
-      stop: { pos: pos(-1), price: sig.stop, label: "SL", rText: "−1R" },
+      stop: { pos: pos(-1), price: sig.stop, label: "Safe", rText: "−1R" },
       entry: { pos0: pos(Math.min(eA, eB)), pos1: pos(Math.max(eA, eB)), pos: pos(0), label: "Entry", rText: "0" },
       t1: { pos: pos(rOf(sig.target1)), price: sig.target1, label: "T1", rText: `+${sig.rr1.toFixed(1)}R` },
       t2: { pos: pos(rOf(sig.target2)), price: sig.target2, label: "T2", rText: `+${sig.rr2.toFixed(1)}R` },
