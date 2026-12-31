@@ -125,8 +125,10 @@ function siteUrl(env: Env): string {
 }
 
 /** Notes from Tudumm itself (plan ending, payments open), with an email copy when email is on. */
-export async function systemNotes(env: Env, items: { user: string; title: string; body: string; link: string; dedupe: string; email?: Omit<EmailMessage, "to"> }[]): Promise<number> {
-  const notes: Note[] = items.map((i) => ({ id: newId(), u: i.user, k: "system", t: i.title, b: i.body, l: i.link, d: i.dedupe, m: i.email }));
+export const systemNotes = (env: Env, items: Parameters<typeof sendNotes>[1]): Promise<number> => sendNotes(env, items);
+/** One note a person. Any kind but "system" counts towards the day's email limits. */
+export async function sendNotes(env: Env, items: { user: string; title: string; body: string; link: string; dedupe: string; kind?: string; email?: Omit<EmailMessage, "to"> }[]): Promise<number> {
+  const notes: Note[] = items.map((i) => ({ id: newId(), u: i.user, k: i.kind ?? "system", t: i.title, b: i.body, l: i.link, d: i.dedupe, m: i.email }));
   const n = await insertNotes(env, notes);
   if (n > 0) await deliver(env, notes);
   return n;

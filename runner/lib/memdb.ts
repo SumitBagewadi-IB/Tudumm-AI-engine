@@ -14,7 +14,7 @@ export class MemDb implements MarketDb {
 
   constructor(migrations: string[] = ["0002_market.sql", "0004_lifecycle_forming.sql"]) {
     this.db = new DatabaseSync(":memory:");
-    for (const m of [...migrations, "0011_quotes_now.sql"]) this.db.exec(readFileSync(join(ROOT, "worker", "migrations", m), "utf8"));
+    for (const m of [...migrations, "0011_quotes_now.sql", "0018_mood_and_quiet.sql"]) this.db.exec(readFileSync(join(ROOT, "worker", "migrations", m), "utf8"));
   }
 
   async read(stmts: SqlStmt[]): Promise<Row[][]> {

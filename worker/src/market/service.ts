@@ -2,6 +2,7 @@
 // Runner-safe: depends only on MarketDb (D1 in the Worker, wrangler in Node) and pure modules.
 // Hooks are NOT called here: events land in signal_events with notified_at NULL and the Worker
 // dispatches them (market/outbox.ts), so runner-issued signals notify users on the next cron.
+import { dayOfBar, daySide, type MoodInput } from "../engine/mood";
 import type { Candle, EngineView } from "../engine/types";
 import { evaluate } from "../engine/engine";
 import type { LifecycleSignal, Transition } from "../engine/lifecycle";
@@ -536,6 +537,11 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
       }
     }
     if (view.decision === "sit_out") out.sitOut.push(i.symbol);
+    // while a consideration is open the site shows its reading, so the history keeps that one too
+    const held = open.find((r) => r.symbol === i.symbol && stillOpen.has(r.symbol) && r.published === 1 && r.held === 0);
+    const day = held ? daySide({ decision: "trade", direction: held.direction, layers: parseJson<Record<string, number | null>>(held.layers, {}) }) : daySide(view as unknown as MoodInput);
+    if (day && barT !== null)
+      p.stmts.push(stmt(`INSERT INTO mood_history (symbol, day, side, strong, score) VALUES (?, ?, ?, ?, ?) ON CONFLICT (symbol, day) DO UPDATE SET side = excluded.side, strong = excluded.strong, score = excluded.score`, i.symbol, dayOfBar(barT), day.side, day.strong ? 1 : 0, day.score));
     p.stmts.push(
       stmt(
         `INSERT OR REPLACE INTO engine_state (symbol, last_bar_t, evaluated_at, view, run_by) VALUES (?, ?, ?, ?, ?)`,

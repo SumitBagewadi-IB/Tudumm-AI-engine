@@ -15,9 +15,13 @@ const PER_PERSON = 10;
 const PER_GROUP = 8;
 const PER_EVENT = 200;
 /** A price alert that arrives hours late is wrong; news about a plan or a reply isn't. */
-const TTL_SEC: Record<string, number> = { price_alert: 1_800, new_signal: 4 * 3_600, signal_update: 4 * 3_600 };
+const TTL_SEC: Record<string, number> = { price_alert: 1_800, new_signal: 4 * 3_600, signal_update: 4 * 3_600, mood_change: 12 * 3_600 };
 
 const CURRENT = "FROM push_subs p JOIN sessions s ON s.id = p.session_id AND s.revoked_at IS NULL AND s.expires_at > ?1 JOIN users u ON u.id = p.user_id AND u.status = 'active'";
+
+/** Inside a person's quiet hours, which may run past midnight. ?3 is the minute of the day in India. */
+const QUIET = "q.quiet_from IS NOT NULL AND CASE WHEN q.quiet_from < q.quiet_to THEN ?3 >= q.quiet_from AND ?3 < q.quiet_to ELSE ?3 >= q.quiet_from OR ?3 < q.quiet_to END";
+const istMinute = (now = Date.now()) => Math.floor(((now / 1000 + 19_800) % 86_400) / 60);
 
 export interface PushNote { u: string; k: string; t: string; b: string; l: string; d: string }
 /** Never throws: the bell in the app and the email don't depend on it. */
@@ -25,8 +29,8 @@ export async function pushNotes(env: Env, notes: PushNote[]): Promise<number> {
   if (!pushKey(env) || !notes.length) return 0;
   try {
     const users = [...new Set(notes.map((n) => n.u))];
-    const res = await env.DB.prepare(`SELECT p.id, p.user_id, p.endpoint, p.p256dh, p.auth ${CURRENT} WHERE p.user_id IN (SELECT value FROM json_each(?2)) LIMIT 1000`)
-      .bind(nowIso(), JSON.stringify(users))
+    const res = await env.DB.prepare(`SELECT p.id, p.user_id, p.endpoint, p.p256dh, p.auth ${CURRENT} WHERE p.user_id IN (SELECT value FROM json_each(?2)) AND NOT EXISTS (SELECT 1 FROM alert_prefs q WHERE q.user_id = p.user_id AND ${QUIET}) LIMIT 1000`)
+      .bind(nowIso(), JSON.stringify(users), istMinute())
       .all<PushTarget & { id: string; user_id: string }>();
     const of = new Map<string, (PushTarget & { id: string })[]>();
     for (const r of res.results ?? []) of.set(r.user_id, [...(of.get(r.user_id) ?? []), r]);

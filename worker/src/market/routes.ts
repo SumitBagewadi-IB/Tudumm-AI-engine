@@ -1,5 +1,6 @@
 // Public market API (/api/v1/market/*, all GET) + POST /api/internal/ingest. Return null when unmatched.
 import { segmentsView } from "./segments";
+import { moodChanges, moodDays } from "./moods";
 import { sharesView } from "./opps";
 import type { Candle } from "../engine/types";
 import type { Env } from "../env";
@@ -80,7 +81,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
   if (path === "/api/internal/ingest") return handleIngest(request, env, ctx);
   if (!path.startsWith("/api/v1/market/")) return null;
   const route = path.slice("/api/v1/market/".length);
-  const known = ["universe", "segments", "strikes", "shares", "candles", "depth", "derivatives", "fundamentals", "context", "ledger", "ledger/head", "sources", "health", "signal"];
+  const known = ["universe", "segments", "strikes", "moods", "shares", "candles", "depth", "derivatives", "fundamentals", "context", "ledger", "ledger/head", "sources", "health", "signal"];
   if (!known.includes(route)) return null;
   if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, { Allow: "GET" }, 405);
   const db: MarketDb = d1Db(env.DB);
@@ -105,6 +106,13 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
         return cached(at, 4, "segments", () => segmentsView(db));
       case "strikes":
         return cached(at, 60, "strikes", () => strikesView(db)); // changes once an evening
+      case "moods": {
+        const asked = p.get("symbol");
+        if (!asked) return cached(at, 600, "moods", () => moodChanges(db)); // changes once an evening
+        const inst = resolveSymbol(asked);
+        if (!inst) return bad("unknown symbol");
+        return cached(at, 600, `moods?symbol=${inst.symbol}`, () => moodDays(db, inst.symbol));
+      }
       case "shares":
         return cached(at, 300, "shares", () => sharesView(db)); // changes once a day
       case "sources":
