@@ -1,4 +1,5 @@
 // "Tell me when there's a new call": per instrument (Free) and for the whole watchlist (Pro).
+import { offerNotifications } from "../api/phone";
 import { useState } from "react";
 import { Bell, BellRing } from "lucide-react";
 import { alertsApi } from "../api/endpoints";
@@ -85,6 +86,7 @@ export function useCallAlert(symbol: string, from: string) {
         count(1);
         track("alert_create", { symbol, kind: "new_signal", from });
         toast(`We'll tell you when there's a new call on ${what}`);
+        offerNotifications();
       }
     } catch (e) {
       if (!offerForLimit(e, from)) toast(errorText(e));

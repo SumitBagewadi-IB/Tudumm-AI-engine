@@ -188,6 +188,7 @@ export async function main(argv: string[]): Promise<number> {
   let futureRows: ScripRow[] = [];
   const ist = {
     loginDay: "",
+    clockAt: 0,
     historyDays: 0, // 0 until the first full backfill succeeds
     backfillDue: false, // set by a login, cleared once history is stored
     nextBackfillAt: 0,
@@ -605,6 +606,17 @@ export async function main(argv: string[]): Promise<number> {
   const indiaClock = async () => {
     if (!fp) return;
     const now = Date.now();
+    // A computer waking from sleep can run with a wrong clock for a while. Times noted by it are worth nothing.
+    if (now < ist.clockAt - 60_000) {
+      ist.nextLoginAt = 0; // login codes need the right time, so refusals were probably the clock's fault; five in all still stop it
+      ist.nextLastPricesAt = ist.lastStore = ist.lastHealth = ist.lastDerivatives = ist.lastDayBars = 0;
+      restAt = nextRefillAt = seg.nextLoadAt = 0;
+      ist.loggedInAt = Math.min(ist.loggedInAt, now);
+      ist.lastMsgAt = Math.min(ist.lastMsgAt, now);
+      ist.nextBackfillAt = Math.min(ist.nextBackfillAt, now);
+      warn("india", "the computer's clock was set back; signing in again now if needed");
+    }
+    ist.clockAt = now;
     // Two refusals can be a wrong PIN or a fault at the broker. One careful try an hour, three in all, then stop.
     if (ist.refusals >= 5) return;
     const p = istParts(now);

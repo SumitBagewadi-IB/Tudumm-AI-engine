@@ -3,6 +3,7 @@ import type { Env } from "../env";
 import { json } from "../lib/edge";
 import { emailConfigured } from "../lib/email";
 import { flagOn, loadFlags, PUBLIC_FLAGS, type FlagRow } from "../lib/flags";
+import { pushKey } from "../lib/push";
 import { nowIso } from "../lib/db";
 import { LEGAL, PLANS } from "../lib/plans";
 import { kiteConfigured } from "../broker/kite";
@@ -21,6 +22,8 @@ export interface Capabilities {
   liveData: boolean;
   extensionLinking: boolean;
   signups: boolean;
+  /** Notifications while Tudumm is closed. */
+  push: boolean;
   /** Zerodha Kite Connect configured (KITE_API_KEY + KITE_API_SECRET). Owner-only feature. */
   brokerKite: boolean;
 }
@@ -72,6 +75,7 @@ export function capabilities(env: Env, flags: Record<string, FlagRow>): Capabili
     liveData: flagOn(flags, "live_data"),
     extensionLinking: flagOn(flags, "extension_linking"),
     signups: flagOn(flags, "signups"),
+    push: !!pushKey(env),
     brokerKite: kiteConfigured(env),
   };
 }
@@ -95,6 +99,7 @@ async function getConfig(c: Ctx): Promise<Response> {
       appEnv: c.env.APP_ENV ?? "production",
       capabilities: capabilities(c.env, flags),
       turnstileSiteKey: turnstileConfigured(c.env) ? (c.env.TURNSTILE_SITE_KEY as string) : null,
+      pushKey: pushKey(c.env),
       flags: publicFlags,
       announcements: (ann.results ?? []).map((a) => ({ id: a.id, level: a.level, message: a.message, link: a.link, startsAt: a.starts_at, endsAt: a.ends_at })),
       plans: PLANS.map((p) => ({ id: p.id, name: p.name, priceInrPaise: p.priceInrPaise, features: p.features, limits: p.limits })),

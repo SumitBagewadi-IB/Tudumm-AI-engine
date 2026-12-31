@@ -190,6 +190,16 @@ test("option chain: after 20 s without news the strikes stay and the prices go",
   assert.equal(v(3_000, { source: "nse-archives" }).rows[0].callLTP, 7, "a day-end chain carries its date");
 });
 
+test("strike prices: day-end lists around the price; live chains and past expiries are left out", async () => {
+  const { strikesView } = await import("../src/market/views.ts");
+  const now = Date.parse("2026-12-31T05:00:00Z");
+  const row = (k) => ({ strike: k, callOI: 500, putOI: 1000, callLTP: k === 1200 ? null : 9.5, putLTP: 3 });
+  const chain = (symbol, x = {}) => ({ key: `deriv:${symbol}`, source: "x", as_of: "", json: JSON.stringify({ source: "nse-archives", expiry: "2027-01-25", tradeDate: "2026-12-30", lotSize: 500, atm: 1200, rows: Array.from({ length: 31 }, (_, i) => row(1050 + i * 10)), ...x }) });
+  const { items } = await strikesView({ read: async () => [[chain("RELIANCE"), chain("NIFTY", { source: "5paisa" }), chain("TCS", { expiry: "2026-12-30" }), chain("INFY", { rows: [] })]] }, now);
+  assert.deepEqual(items.map((x) => x.symbol), ["RELIANCE"]);
+  assert.deepEqual([items[0].rows.length, items[0].rows[0][0], items[0].rows[5], items[0].more, items[0].lotSize], [11, 1150, [1200, null, 3, 500, 1000], true, 500]);
+});
+
 test("1-hour and 4-hour candles: stored hours, then today's from 15-minute bars and the live price", async (t) => {
   const { candlesView } = await import("../src/market/views.ts");
   const { BY_SYMBOL } = await import("../src/market/instruments.ts");

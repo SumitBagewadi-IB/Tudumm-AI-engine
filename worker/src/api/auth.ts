@@ -24,6 +24,7 @@ import { pushAlert } from "../market/watchdog";
 import { devCodesActive, googleConfigured, turnstileConfigured } from "./config";
 import type { Ctx, RouteDef } from "./context";
 import { requireUser } from "./context";
+import { attachReferral } from "./referrals";
 import { findOrCreateUser, getProfile, serverEventStmt } from "./userdata";
 
 const OTP_TTL_MS = 10 * 60_000;
@@ -149,6 +150,8 @@ async function authVerify(c: Ctx): Promise<Response> {
 
   const viaEmail = row.delivery === "email";
   const { user, isNew } = await findOrCreateUser(c.env, c.req, email, viaEmail);
+  // a code shown on screen proves no mailbox, so it earns nothing outside local tests
+  if (viaEmail || devCodesActive(c.env)) c.cookies.push(...(await attachReferral(c.env, c.req, user, isNew)));
   const session = await createSession(c.env, user.id, "web", userAgent(c.req));
   c.cookies.push(sessionCookie(session.token));
   await serverEventStmt(c.env, c.req, user.id, "login", { method: viaEmail ? "email" : "dev_code", isNew }).run();
@@ -278,7 +281,7 @@ async function googleCallback(c: Ctx): Promise<Response> {
     }
     const session = await createSession(c.env, user.id, "web", userAgent(c.req));
     await serverEventStmt(c.env, c.req, user.id, "login", { method: "google", isNew }).run();
-    return redirect(next, [clear, sessionCookie(session.token)]);
+    return redirect(next, [clear, sessionCookie(session.token), ...(await attachReferral(c.env, c.req, user, isNew))]);
   } catch (err) {
     if (err instanceof HttpError) return fail(err.code);
     throw err;

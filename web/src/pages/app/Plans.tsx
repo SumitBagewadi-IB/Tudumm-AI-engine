@@ -6,6 +6,7 @@ import { track } from "../../api/events";
 import { openSignIn, refreshMe, useSession } from "../../api/session";
 import { usePageTitle } from "../../components/hooks";
 import { daysLeft, paymentLanded, PlanCards, StaySignedIn } from "../../components/plans";
+import { InviteCard, InvitedNote } from "../../components/Invite";
 import { fmtDate } from "../../engine/format";
 
 type Cell = boolean | string;
@@ -57,8 +58,10 @@ export default function Plans() {
         <p className="phead__note">Every paid plan is one payment for 30 days. It never renews by itself, so there's nothing to cancel.</p>
       </header>
       {billing && <PaymentStatus state={billing} onDone={() => setBilling(null)} />}
+      <InvitedNote />
       <Current />
       <PlanCards from="plans" picked={picked} />
+      <InviteCard from="plans" />
       <StaySignedIn />
       {!caps.payments && <p className="t2 plansp__note">Payments aren't open yet, so nobody can be charged. Ask to be told and you'll get a notification when they open.</p>}
 
@@ -91,7 +94,7 @@ export default function Plans() {
 
       <section className="faq" aria-label="Questions">
         <Q q="What happens when the free trial ends?">You go back to Basic. No card is taken, so nothing can be charged. Your watchlist, alerts and tracked list stay in your account, but only your 5 oldest alerts keep working, and you're no longer told when a call changes.</Q>
-        <Q q="Can I take the free trial again?">No. It's once per email inbox.</Q>
+        <Q q="Can I take the free trial again?">No. It's once per email inbox. You can still earn free Intermediate days by inviting friends.</Q>
         <Q q="What if I pay before my days run out?">On the same plan, the new 30 days are added to what's left. Moving from Intermediate to Pro, the unused value of the days you paid for is turned into extra Pro days.</Q>
         <Q q="My UPI app declined the payment. Why?">Each UPI app runs its own safety checks and can stop a payment another app allows. Nothing is charged when that happens. Try another UPI app or a card. If money left your account, <Link className="u-link" to="/app/support">tell support</Link>.</Q>
         <Q q="How good are the calls?">

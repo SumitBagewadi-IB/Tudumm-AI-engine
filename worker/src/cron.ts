@@ -8,6 +8,7 @@ import { readFlag, runCycle } from "./market/service";
 import { dispatchOutbox, dispatchPrices } from "./market/outbox";
 import { planNotices } from "./api/billing";
 import { wakePlanAlerts } from "./api/hooks";
+import { grantRewards } from "./api/referrals";
 import { sendNightly } from "./api/nightly";
 import { runWatchdog } from "./market/watchdog";
 
@@ -81,6 +82,7 @@ export async function runScheduled(event: ScheduledController, env: Env, _ctx: E
         msg = (await runMarketCycle(env, now)).summary;
         // on its own, so a problem here never stops the engine
         await wakePlanAlerts(env).catch((e) => console.error(`waking alerts failed: ${e instanceof Error ? e.message : "error"}`));
+        await grantRewards(env).catch((e) => console.error(`referral rewards failed: ${e instanceof Error ? e.message : "error"}`));
         await planNotices(env).catch((e) => console.error(`plan notices failed: ${e instanceof Error ? e.message : "error"}`));
         await sendNightly(env, now).catch((e) => console.error(`nightly email failed: ${e instanceof Error ? e.message : "error"}`));
     }

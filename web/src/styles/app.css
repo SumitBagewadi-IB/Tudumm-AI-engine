@@ -258,13 +258,6 @@ a.idx__item:hover .idx__name {
   color: var(--text-2);
   white-space: nowrap;
 }
-.schip__lab {
-  font-family: var(--font-mono);
-  font-weight: 600;
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  color: var(--text);
-}
 .schip__time {
   color: var(--text-2);
   font-size: 11px;

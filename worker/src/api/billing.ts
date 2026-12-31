@@ -15,10 +15,11 @@ import { HttpError, readJsonObject, readTextBounded } from "../lib/http";
 import { button, escapeHtml, shell, type EmailMessage } from "../lib/email";
 import { logError } from "../lib/log";
 import { enforce } from "../lib/ratelimit";
-import { effectivePlan, PLAN_BY_ID, PLAN_PERIOD_MS, planRank, PLANS, TRIAL_DAYS, type PlanId } from "../lib/plans";
+import { effectivePlan, PLAN_BY_ID, PLAN_PERIOD_MS, planRank, PLANS, REFERRAL, TRIAL_DAYS, type PlanId } from "../lib/plans";
 import type { UserRow } from "../lib/session";
 import * as v from "../lib/validate";
 import { dodoConfigured, paymentProviders, razorpayConfigured, stripeConfigured, type PaymentProvider } from "./config";
+import { grantRewards, referralTrialStmt } from "./referrals";
 import { tellOwner } from "../market/watchdog";
 import type { Ctx, RouteDef } from "./context";
 import { requireUser } from "./context";
@@ -65,11 +66,12 @@ export const trialHash = (env: Env, email: string) => hashSecret(env, "trial", t
 
 /** What this person can still do about plans; shown everywhere the app offers an upgrade. */
 export async function planOffer(env: Env, user: UserRow): Promise<{ trial: { available: boolean; active: boolean; days: number }; ended: { name: string; at: string; trial: boolean } | null; interest: string[] }> {
-  const r = await first<{ ends: string | null; interest: string | null; flag: number | null; used: number }>(
+  const r = await first<{ ends: string | null; interest: string | null; flag: number | null; used: number; friend: number }>(
     env,
     `SELECT (SELECT ends_at FROM plan_trials WHERE user_id = ?1) AS ends,
             (SELECT group_concat(plan) FROM plan_interest WHERE user_id = ?1) AS interest,
             (SELECT enabled FROM feature_flags WHERE key = 'pro_trial') AS flag,
+            EXISTS (SELECT 1 FROM referrals WHERE friend_id = ?1) AS friend,
             EXISTS (SELECT 1 FROM trials_used WHERE email_hash = ?2) AS used`,
     user.id,
     await trialHash(env, user.email),
@@ -77,7 +79,7 @@ export async function planOffer(env: Env, user: UserRow): Promise<{ trial: { ava
   const on = r?.flag === null || r?.flag === undefined ? FLAG_DEFAULTS.pro_trial === true : r.flag === 1;
   const plan = effectivePlan(user.plan, user.plan_expires_at);
   return {
-    trial: { available: on && !r?.ends && !r?.used && plan === "free", active: plan === "pro" && !!r?.ends && r.ends === user.plan_expires_at, days: TRIAL_DAYS },
+    trial: { available: on && !r?.ends && !r?.used && plan === "free", active: plan === "pro" && !!r?.ends && r.ends === user.plan_expires_at, days: r?.friend ? REFERRAL.friendTrialDays : TRIAL_DAYS },
     ended: plan === "free" && user.plan !== "free" && user.plan_expires_at ? { name: PLAN_BY_ID[user.plan as PlanId]?.name ?? "paid", at: user.plan_expires_at, trial: r?.ends === user.plan_expires_at } : null,
     interest: r?.interest ? r.interest.split(",") : [],
   };
@@ -86,14 +88,16 @@ export async function planOffer(env: Env, user: UserRow): Promise<{ trial: { ava
 async function startTrial(c: Ctx): Promise<Response> {
   const user = requireUser(c);
   await readJsonObject(c.req, 1024);
-  if (!(await planOffer(c.env, user)).trial.available) throw new HttpError(409, "trial_unavailable", { message: "The free trial isn't available on this account." });
+  const { trial } = await planOffer(c.env, user);
+  if (!trial.available) throw new HttpError(409, "trial_unavailable", { message: "The free trial isn't available on this account." });
   const now = nowIso();
-  const ends = new Date(Date.parse(now) + TRIAL_DAYS * 86_400_000).toISOString();
+  const ends = new Date(Date.parse(now) + trial.days * 86_400_000).toISOString();
   try {
     // One transaction: the primary key lets one trial through, and a trial is never used up without its plan.
     await c.env.DB.batch([
       c.env.DB.prepare("INSERT INTO plan_trials (user_id, plan, started_at, ends_at) VALUES (?, 'pro', ?, ?)").bind(user.id, now, ends),
       c.env.DB.prepare("INSERT INTO trials_used (email_hash, used_at) VALUES (?, ?)").bind(await trialHash(c.env, user.email), now),
+      referralTrialStmt(c.env, user.id, now),
       planChange(c.env, user, "pro", "default", ends), // fails if a payment landed meanwhile
       auditStmt(c.env, `user:${user.id}`, "billing.trial_start", "user", user.id, { plan: "pro", expiresAt: ends }),
     ]);
@@ -101,6 +105,7 @@ async function startTrial(c: Ctx): Promise<Response> {
     if (/UNIQUE constraint failed: (plan_trials|trials_used)|NOT NULL constraint failed: users\.plan/i.test(e instanceof Error ? e.message : "")) throw new HttpError(409, "trial_unavailable", { message: "The free trial has already been used." });
     throw e;
   }
+  c.exec.waitUntil(grantRewards(c.env, user.id).catch(() => 0)); // whoever invited them; the 15-minute job retries
   return json({ ok: true, plan: "pro", expiresAt: ends }, {}, 201);
 }
 
@@ -169,7 +174,7 @@ export async function planNotices(env: Env): Promise<number> {
               EXISTS (SELECT 1 FROM plan_trials t WHERE t.user_id = u.id AND t.ends_at = u.plan_expires_at) AS trial,
               CASE WHEN u.plan_expires_at <= ?1 THEN 'plan-ended:' WHEN u.plan_expires_at <= ?3 THEN 'plan-ending-1:' WHEN u.plan_expires_at <= ?4 THEN 'plan-ending-3:' ELSE 'plan-ending-7:' END || u.plan_expires_at AS key
        FROM users u WHERE u.plan IN ('pro', 'elite') AND u.status = 'active' AND u.plan_expires_at > ?2 AND u.plan_expires_at <= ?5) x
-     WHERE NOT (trial AND key LIKE 'plan-ending-7:%')
+     WHERE NOT (key LIKE 'plan-ending-7:%' AND (trial OR EXISTS (SELECT 1 FROM referrals r WHERE r.referrer_id = x.id AND r.rewarded_at > ?6)))
        AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = x.id AND n.dedupe_key = x.key)
      ORDER BY ends LIMIT 8`,
     new Date(now).toISOString(),
@@ -177,6 +182,7 @@ export async function planNotices(env: Env): Promise<number> {
     inDays(86_400_000),
     inDays(3 * 86_400_000),
     inDays(7 * 86_400_000),
+    inDays(-86_400_000), // somebody who just earned a week was told when it ends
   );
   const kept = "Your watchlist, alerts and tracked list stay in your account.";
   const next = (p: PlanId) => (open ? `Continue for ${rupees(p)} for 30 days.` : "Payments aren't open yet; ask to be told when they are.");
@@ -346,7 +352,7 @@ export function carriedOver(u: { plan: string; plan_source: string; plan_expires
 type Holder = { plan: string; plan_source: string; plan_expires_at: string | null };
 
 /** Changes a plan only if it is still what we read: otherwise the whole batch fails and is worked out again. */
-function planChange(env: Env, was: Holder & { id: string }, plan: string, source: string, expires: string | null): D1PreparedStatement {
+export function planChange(env: Env, was: Holder & { id: string }, plan: string, source: string, expires: string | null): D1PreparedStatement {
   return env.DB.prepare("UPDATE users SET plan = CASE WHEN plan = ?1 AND plan_source = ?2 AND plan_expires_at IS ?3 THEN ?4 ELSE NULL END, plan_source = ?5, plan_expires_at = ?6 WHERE id = ?7").bind(
     was.plan, was.plan_source, was.plan_expires_at, plan, source, expires, was.id,
   );

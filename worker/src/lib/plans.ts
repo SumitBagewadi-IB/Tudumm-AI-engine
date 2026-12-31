@@ -43,6 +43,8 @@ export const PLAN_BY_ID: Record<PlanId, Plan> = Object.fromEntries(PLANS.map((p)
 export const PLAN_PERIOD_MS = 30 * 86_400_000;
 /** One free Intermediate trial per account; it ends by itself and never charges. */
 export const TRIAL_DAYS = 7;
+/** Refer a friend: the friend's longer trial, and the free Intermediate days it earns, at most this many times a year. */
+export const REFERRAL = { friendTrialDays: 14, rewardDays: 7, perYear: 10 } as const;
 export const planRank = (p: PlanId): number => PLAN_IDS.indexOf(p);
 
 export const LEGAL = {

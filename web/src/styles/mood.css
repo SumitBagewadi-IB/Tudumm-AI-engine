@@ -35,7 +35,8 @@
 /* cards */
 .mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 /* cards below the screen are laid out only when they come near */
-.mgrid > li { content-visibility: auto; contain-intrinsic-size: auto 240px; overflow-clip-margin: 8px; }
+.mgrid > li { content-visibility: auto; contain-intrinsic-size: auto 262px; overflow-clip-margin: 8px; }
+.mgrid--options > li { contain-intrinsic-size: auto 640px; }
 .mcard { position: relative; display: grid; gap: 14px; align-content: start; height: 100%; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); transition: border-color .15s, background .15s; }
 .mcard:hover { border-color: var(--line-strong); background: var(--surface-2); }
 .mcard:has(.mcard__link:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
@@ -53,7 +54,19 @@
 .mcard__bell { position: relative; z-index: 1; align-self: start; margin: -6px -6px 0 0; }
 .mcard__px { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14px; }
 .mcard__px .livepx, .mcard__px > :first-child { white-space: nowrap; }
-.mcard__why { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
+/* two lines for everyone: the reasons, or a call's prices */
+.mcard__why { margin: 0; height: 3em; font-size: 13.5px; line-height: 1.5; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mcard__levels { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 0 12px; margin: 0; height: 40.5px; font-size: 12px; line-height: 20.25px; white-space: nowrap; }
+.mcard__levels div { display: flex; gap: 6px; }
+.mcard__levels dt { color: var(--text-3); }
+.mcard__levels dd { margin: 0; }
+.mcard .mchecks, .mcard__status { height: 20px; overflow: hidden; }
+.mcard__status { display: flex; justify-content: space-between; align-items: center; margin: 0; font-size: 12.5px; color: var(--text-2); }
+.mcard__status b { font-weight: 500; color: var(--text); }
+.mcard__verdict { display: flex; align-items: center; gap: 10px; height: 23px; white-space: nowrap; }
+.mcard--call { border-color: var(--line-strong); }
+.mcard--call::before { content: ""; position: absolute; left: -1px; top: 14px; bottom: 14px; width: 3px; border-radius: 3px; background: var(--short); }
+.mcard--call.is-long::before { background: var(--long); }
 .mcard__fno { font-size: 12px; color: var(--text-3); }
 
 /* the whole market at a glance; each part filters */
@@ -100,4 +113,3 @@
 .feed .filters:not(.is-open) { display: none; }
 .feed__main > section + section { margin-top: 12px; }
 @media (max-width: 760px) { .mfilters__seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; } .mfilters__seg .filters__chips { flex-wrap: nowrap; } .mfilters__seg .fchip { white-space: nowrap; } }
-.feed__grid > :only-child { grid-column: 1 / -1; }

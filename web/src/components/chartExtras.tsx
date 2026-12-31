@@ -1,4 +1,5 @@
 // What sits around the chart: drawing tools, tap-to-alert, rewind and "test yourself".
+import { offerNotifications } from "../api/phone";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BellPlus, ChevronLeft, ChevronRight, History, Lock, Minus, Pause, Play, Ruler, Shapes, Trash2, TrendingUp, X } from "lucide-react";
 import type { Bar } from "../api/market";
@@ -102,6 +103,7 @@ export function AlertAsk({ inst, price, now, close }: { inst: Instrument; price:
       if (session.me) patchMe({ counts: { ...session.me.counts, alerts: session.me.counts.alerts + 1 } });
       track("alert_create", { symbol: inst.symbol, kind, from: "chart" });
       toast(`Alert set: ${inst.symbol} ${words}`);
+      offerNotifications();
       close();
     } catch (e) {
       if (!offerForLimit(e, "chart-alert")) toast(e instanceof ApiError ? errorText(e) : "The alert didn't save. Please try again.");

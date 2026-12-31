@@ -1,4 +1,5 @@
 // Admin support desk: list, view, reply (notifies the user), status changes. All audited.
+import { pushNotes } from "../api/push";
 import { auditStmt } from "../lib/audit";
 import { json } from "../lib/edge";
 import { all, first, newId, nowIso } from "../lib/db";
@@ -67,6 +68,7 @@ async function reply(c: Ctx): Promise<Response> {
     );
   }
   await c.env.DB.batch(stmts);
+  if (t.user_id) c.exec.waitUntil(pushNotes(c.env, [{ u: t.user_id, k: "support_reply", t: "Support replied", b: `About: ${t.subject.slice(0, 80)}`, l: "/app/profile#support", d: `ticket:${t.id}` }]));
   // Email copy when a provider exists (ticket email is what the requester gave us / their account email).
   const emailed = await sendEmail(c.env, {
     to: t.email,

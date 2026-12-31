@@ -12,6 +12,7 @@ import { emailConfigured, sendEmailBatch, type EmailMessage } from "../lib/email
 import { logError } from "../lib/log";
 import { PLAN_BY_ID } from "../lib/plans";
 import { hit } from "../lib/ratelimit";
+import { pushNotes } from "./push";
 import { SYMBOL_RE } from "../lib/validate";
 
 const MAX_TRIGGERS_PER_RUN = 500;
@@ -105,6 +106,15 @@ async function emailNotes(env: Env, notes: Note[], siteUrl: string): Promise<num
   return sendEmailBatch(env, msgs);
 }
 
+/** Email and phone, side by side. The phone never holds up or breaks the rest. */
+async function deliver(env: Env, notes: Note[]): Promise<void> {
+  try {
+    await emailNotes(env, notes, siteUrl(env)); // first: notifications use the most processing time
+  } finally {
+    await pushNotes(env, notes);
+  }
+}
+
 function siteUrl(env: Env): string {
   try {
     return env.SITE_URL ? new URL(env.SITE_URL).origin : "";
@@ -117,7 +127,7 @@ function siteUrl(env: Env): string {
 export async function systemNotes(env: Env, items: { user: string; title: string; body: string; link: string; dedupe: string; email?: Omit<EmailMessage, "to"> }[]): Promise<number> {
   const notes: Note[] = items.map((i) => ({ id: newId(), u: i.user, k: "system", t: i.title, b: i.body, l: i.link, d: i.dedupe, m: i.email }));
   const n = await insertNotes(env, notes);
-  if (n > 0) await emailNotes(env, notes, siteUrl(env));
+  if (n > 0) await deliver(env, notes);
   return n;
 }
 
@@ -195,7 +205,7 @@ export async function onPricesUpdated(env: Env, prices: Record<string, number>):
         };
       });
     await insertNotes(env, notes);
-    await emailNotes(env, notes, siteUrl(env));
+    await deliver(env, notes);
   } catch (err) {
     logError("hooks.onPricesUpdated", err);
   }
@@ -279,7 +289,7 @@ export async function onSignalEvent(env: Env, event: SignalEvent): Promise<void>
       .bind(nowIso(), desc.kind, event.symbol, JSON.stringify(users))
       .run();
     // Only email when this event produced new rows (a replayed event is deduped above).
-    if (inserted > 0) await emailNotes(env, notes, siteUrl(env));
+    if (inserted > 0) await deliver(env, notes);
   } catch (err) {
     logError("hooks.onSignalEvent", err);
     throw err; // the outbox keeps the event and retries

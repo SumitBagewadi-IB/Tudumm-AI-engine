@@ -4,6 +4,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "./env";
 import { ipHash } from "./lib/http";
+import { sendPushes, type PushJob, type PushResult } from "./lib/push";
 import { lateCopy, PUSHED_CHAINS, type HubMessage } from "./market/push";
 
 /** Below Cloudflare's 32,768 per object. Anyone over it gets prices the ordinary way. */
@@ -40,6 +41,11 @@ export class PriceHub extends DurableObject<Env> {
       if (m.t !== "calls") this.last.set(m.t === "s" ? `s:${m.kind}` : chain ? `d:${chain}` : "p", { ms: Date.now(), text });
       for (const ws of sockets) if (!chain || ws.deserializeAttachment() === chain) this.send(ws, text);
     }
+  }
+
+  /** A few notifications. Each call has its own processing time, which the run that asked for them does not. */
+  sendPushes(jobs: PushJob[]): Promise<PushResult[]> {
+    return sendPushes(this.env, jobs);
   }
 
   /** The only thing a visitor can say: which index's option prices are on screen ("" for none). */

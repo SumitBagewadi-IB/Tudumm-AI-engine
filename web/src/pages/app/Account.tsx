@@ -1,6 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { InviteCard } from "../../components/Invite";
+import { InstallRow, PushRow } from "../../components/Phone";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Bell, Download, LogIn, LogOut, Puzzle, ShieldCheck, Trash2, X } from "lucide-react";
+import { Bell, Download, LogIn, LogOut, Puzzle, ShieldCheck, Smartphone, Trash2, X } from "lucide-react";
 import { useDocumentTitle } from "../../components/hooks";
 import { EmptyState, Switch, toast } from "../../components/ui";
 import { fmtAsOf } from "../../components/badges";
@@ -244,9 +246,17 @@ function SignedIn({ me }: { me: Me }) {
         }
       />
       <div className="acct__grid">
+        <InviteCard from="account" />
         <PlanSection me={me} />
         <ProfileSection me={me} />
         <AlertsSection me={me} />
+        <DeviceAnchor />
+        <Section title="On this device" icon={<Smartphone size={13} aria-hidden="true" />}>
+          <div className="phone">
+            <InstallRow from="account" />
+            <PushRow from="account" />
+          </div>
+        </Section>
         <NotificationsSection me={me} />
         <SessionsSection me={me} />
         <ConsentsSection me={me} />
@@ -255,6 +265,15 @@ function SignedIn({ me }: { me: Me }) {
       </div>
     </div>
   );
+}
+
+/** /app/account#device, from the first steps. */
+function DeviceAnchor() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (window.location.hash === "#device") ref.current?.nextElementSibling?.scrollIntoView({ block: "center" });
+  }, []);
+  return <span ref={ref} hidden />;
 }
 
 /* ---------------- plan ---------------- */
@@ -273,7 +292,7 @@ function PlanSection({ me }: { me: Me }) {
         <p className="acct__plan-name serif">{p.name}</p>
       </div>
       <p className="acct__meta mono">
-        {p.trial?.active ? "Free trial" : (PLAN_SOURCE[p.source] ?? p.source)}
+        {p.trial?.active ? "Free trial" : p.source === "default" && p.id !== "free" ? "Free days" : (PLAN_SOURCE[p.source] ?? p.source)}
         {p.expiresAt ? ` · until ${fmtDay(p.expiresAt)}` : p.id === "free" ? "" : " · no end date"} · up to {p.limits.alerts} alerts
       </p>
       {p.ended && (
@@ -549,7 +568,7 @@ function NotificationsSection({ me }: { me: Me }) {
           ? me.user.emailVerified
             ? "Alerts appear in the bell and are also emailed to you."
             : "Alerts appear in the bell. Email copies start once you sign in with a code sent to your email."
-          : "Alerts show up in the bell at the top of Tudumm and nowhere else for now: emails aren't on yet."}
+          : "Alerts show up in the bell at the top of Tudumm, and on any device with notifications on. Emails aren't on yet."}
       </p>
     </Section>
   );
