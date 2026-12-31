@@ -237,7 +237,8 @@ export function parseFo(text: string, want: ReadonlySet<string>): Map<string, Fo
         doi: o.doi,
         volume: o.vol,
         iv: spot > 0 && t > 0 ? impliedVol(px, spot, o.strike, t, RISK_FREE_IN, o.type === "C") : null,
-        ltp: o.close > 0 ? o.close : px > 0 ? px : null,
+        // NSE repeats an old close for options nobody traded that day, sometimes months old
+        ltp: o.vol > 0 && o.close > 0 ? o.close : null,
       };
     });
     out.set(u, { underlying: u, tradeDate, spot, expiry: expiry ?? "", dte, legs, futures, lotSize: legsRaw[0]?.lot && legsRaw[0].lot > 0 ? legsRaw[0].lot : (futures?.lotSize ?? null) });

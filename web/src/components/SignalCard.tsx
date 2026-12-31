@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Bookmark, BookmarkCheck } from "lucide-react";
+import { Bookmark, BookmarkCheck, Copy } from "lucide-react";
+import { track } from "../api/events";
+import { orderText } from "../engine/order";
+import { copyText } from "./Strikes";
 import type { Instrument, LiveStatus, Signal, TradeSignal } from "../engine/types";
 import { isTrade } from "../engine/types";
 import { rAt } from "../engine/universe";
@@ -39,6 +42,8 @@ export interface SignalCardProps {
   /** Override the shown status. */
   statusOverride?: LiveStatus;
   className?: string;
+  /** Shown above the buttons of a trade call. */
+  extra?: ReactNode;
 }
 
 export function SignalCard({
@@ -49,6 +54,7 @@ export function SignalCard({
   variant = "default",
   statusOverride,
   className = "",
+  extra,
 }: SignalCardProps) {
   const s = inst.signal;
   const liveStatus = useLiveStatus(inst.symbol);
@@ -91,7 +97,7 @@ export function SignalCard({
       {status === "sit_out" || !isTrade(s) ? (
         <SitOutBody inst={inst} />
       ) : (
-        <TradeBody inst={inst} s={s} status={status} revealKey={revealKey} delay={delay} trackable={trackable} />
+        <TradeBody inst={inst} s={s} status={status} revealKey={revealKey} delay={delay} trackable={trackable} extra={extra} />
       )}
     </article>
   );
@@ -138,6 +144,7 @@ function TradeBody({
   revealKey,
   delay,
   trackable,
+  extra,
 }: {
   inst: Instrument;
   s: TradeSignal;
@@ -145,6 +152,7 @@ function TradeBody({
   revealKey: string | null;
   delay: number;
   trackable: boolean;
+  extra?: ReactNode;
 }) {
   const conf = useCountUp(Math.round(s.confidence * 100), revealKey, 950, delay + 260);
   const t = useTick(inst.symbol);
@@ -184,6 +192,7 @@ function TradeBody({
           <span>Invalidated if:</span> {s.invalidation}
         </p>
       )}
+      {extra}
       {trackable && (
         <footer className="sc__foot">
           <button
@@ -196,10 +205,28 @@ function TradeBody({
             {tracked ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
             {tracked ? "Tracking" : "Track"}
           </button>
+          <CopyOrder inst={inst} s={s} className="sc__track" from="momentum" />
           <ShareButton className="sc__track sc__share" item={() => instrumentItem(inst, t, status, "signals")} />
         </footer>
       )}
     </>
+  );
+}
+
+/** The call's prices, ready to paste, in steps the exchange accepts. */
+export function CopyOrder({ inst, s, className, from }: { inst: Instrument; s: TradeSignal; className: string; from: string }) {
+  return (
+    <button
+      type="button"
+      className={className}
+      title="Copy the entry, stop and targets, rounded to prices your broker accepts"
+      onClick={() => {
+        void copyText(orderText(inst.symbol, s, inst.assetClass === "index"), "Order prices copied");
+        track("order_copy", { symbol: inst.symbol, from });
+      }}
+    >
+      <Copy size={14} aria-hidden="true" /> Copy prices
+    </button>
   );
 }
 

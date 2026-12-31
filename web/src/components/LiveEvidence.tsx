@@ -1,12 +1,12 @@
 // Live (engine v0) evidence per layer. Every number on this screen comes from the market API;
 // when a source has nothing for an instrument we show the API's own reason — never a generated value.
-import { useEffect, type ReactNode } from "react";
-import { chainFlows, usePushed, watchChain } from "../api/live";
+import type { ReactNode } from "react";
+import { useChain } from "../api/chain";
 import type { Instrument, LayerId } from "../engine/types";
 import { isTrade } from "../engine/types";
 import { marketApi, type ContextRes, type DepthRes, type DerivativesRes, type FundamentalsRes } from "../api/market";
 import { useAged, useApi } from "../api/useApi";
-import { withoutChainPrices, withoutLevels } from "../engine/livePush";
+import { withoutLevels } from "../engine/livePush";
 import { errorText } from "../api/client";
 import { useTick } from "../engine/live";
 import { fmtCompact, fmtLevel, fmtNum, MINUS } from "../engine/format";
@@ -98,16 +98,8 @@ function FlowLive({ inst }: { inst: Instrument }) {
 }
 
 /* ---------------- derivatives ---------------- */
-/** Option prices are up to 40 s old when sent and the edge keeps an answer 5 s: a minute in all. */
-const CHAIN_KEEP_MS = 15_000;
 function DerivLive({ inst }: { inst: Instrument }) {
-  const indexDerivatives = inst.symbol === "NIFTY" || inst.symbol === "BANKNIFTY";
-  const api = useApi<DerivativesRes>(`mkt:deriv:${inst.symbol}`, () => marketApi.derivatives(inst.symbol), { refreshMs: indexDerivatives ? 5_000 : 60_000, staleMs: 5_000, pushed: () => chainFlows(inst.symbol) });
-  useEffect(() => (indexDerivatives ? watchChain(inst.symbol) : undefined), [indexDerivatives, inst.symbol]);
-  const sent = usePushed().chain(inst.symbol);
-  const old = useAged(api.at, CHAIN_KEEP_MS);
-  const own = old && api.data ? withoutChainPrices(api.data) : api.data;
-  const q = { ...api, data: sent && (!own?.available || own.stale || Date.parse(sent.at) > Date.parse(own.asOf ?? "")) ? sent.view : own };
+  const q = useChain(inst.symbol);
   const t = useTick(inst.symbol);
   if (q.error && !q.data) return <Failed err={q.error} retry={() => void q.reload()} />;
   if (!q.data) return <Loading what="derivatives" />;

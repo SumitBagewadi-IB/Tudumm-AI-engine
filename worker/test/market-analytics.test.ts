@@ -74,6 +74,9 @@ test("adapters: NSE CM, index close and F&O fixtures (BS IV from settlement)", (
   assert.equal(fo.dte, 8);
   assert.ok(fo.legs.length > 10);
   assert.ok(fo.futures && ["long_buildup", "short_buildup", "short_covering", "long_unwinding", "flat"].includes(fo.futures.class));
+  const quiet = N.parseFo(fx("nse-fo.csv").replace(/,446935,/, ",0,"), new Set(["NIFTY"])).get("NIFTY")!;
+  const leg = (x: typeof fo) => x.legs.find((l) => l.strike === 25000 && l.type === "P")!.ltp;
+  assert.deepEqual([leg(fo), leg(quiet)], [239.65, null], "an option nobody traded that day has no price");
   const atm = fo.legs.filter((l) => Math.abs(l.strike - fo.spot) <= 100 && l.iv !== null);
   assert.ok(atm.length > 0 && atm.every((l) => (l.iv as number) > 3 && (l.iv as number) < 80), "ATM IVs are sane");
   assert.deepEqual(N.parseCsv('a,"b,c",d\n1,"x""y",2\n'), [["a", "b,c", "d"], ["1", 'x"y', "2"]]);

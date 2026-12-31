@@ -9,7 +9,7 @@ import { nseSessionOpen, resolveSymbol, SOURCES } from "./instruments";
 import { d1Db, ledgerHeadStmt, stmt } from "./store";
 import type { MarketDb } from "./store";
 import { buildUniverse, ledgerOut, publicSignal } from "./universe";
-import { candlesView, storedHours, contextView, depthView, derivativesView, fundamentalsView } from "./views";
+import { candlesView, storedHours, contextView, depthView, derivativesView, fundamentalsView, strikesView } from "./views";
 import { engineHealth } from "./admin";
 import { handleIngest } from "./ingest";
 import { marketUnavailable } from "./http";
@@ -80,7 +80,7 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
   if (path === "/api/internal/ingest") return handleIngest(request, env, ctx);
   if (!path.startsWith("/api/v1/market/")) return null;
   const route = path.slice("/api/v1/market/".length);
-  const known = ["universe", "segments", "shares", "candles", "depth", "derivatives", "fundamentals", "context", "ledger", "ledger/head", "sources", "health", "signal"];
+  const known = ["universe", "segments", "strikes", "shares", "candles", "depth", "derivatives", "fundamentals", "context", "ledger", "ledger/head", "sources", "health", "signal"];
   if (!known.includes(route)) return null;
   if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, { Allow: "GET" }, 405);
   const db: MarketDb = d1Db(env.DB);
@@ -103,6 +103,8 @@ export async function handleMarket(request: Request, env: Env, ctx: ExecutionCon
         return cached(at, 3, "universe", () => buildUniverse(db, Date.now(), true));
       case "segments":
         return cached(at, 4, "segments", () => segmentsView(db));
+      case "strikes":
+        return cached(at, 60, "strikes", () => strikesView(db)); // changes once an evening
       case "shares":
         return cached(at, 300, "shares", () => sharesView(db)); // changes once a day
       case "sources":

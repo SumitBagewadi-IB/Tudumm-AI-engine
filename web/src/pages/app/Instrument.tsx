@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Bookmark, BookmarkCheck, ChevronRight, Star } from "lucide-react";
 import { LayerEvidence } from "../../components/Evidence";
-import { SignalCard, regimeLabel } from "../../components/SignalCard";
+import { Strikes, useLot } from "../../components/Strikes";
+import { CopyOrder, SignalCard, regimeLabel } from "../../components/SignalCard";
 import { ConfluenceMeter, DirectionPill, LevelsRow, LivePrice, StatusPill, TradeMap } from "../../components/signal";
 import { SessionChip, toast } from "../../components/ui";
 import { useCountUp, useDocumentTitle } from "../../components/hooks";
@@ -141,6 +142,9 @@ function InstrumentView({ inst }: { inst: Inst }) {
       <div className="inst__cols">
         <div className="inst__left">
         <ChartPanel inst={inst} status={status} />
+        <div className="panel o-3">
+          <Strikes inst={inst} each={3} from="instrument" />
+        </div>
         <section className="panel evidence o-3" aria-label="Evidence by layer">
           <div className="etabs" role="tablist" aria-label="Five layers">
             {LAYER_ORDER.map((l) => {
@@ -223,6 +227,9 @@ function SignalPanel({ inst, s }: { inst: Inst; s: TradeSignal }) {
           <span>Invalidated if:</span> {s.invalidation}
         </p>
       )}
+      <div className="spanel__copy">
+        <CopyOrder inst={inst} s={s} className="btn btn--sm" from="instrument" />
+      </div>
       <PositionSizer inst={inst} s={s} />
     </section>
   );
@@ -271,6 +278,7 @@ function PositionSizer({ inst, s }: { inst: Inst; s: TradeSignal }) {
   const r1 = qty * Math.abs(s.target1 - mid);
   const r2 = qty * Math.abs(s.target2 - mid);
   const lev = cap > 0 ? notional / cap : 0;
+  const lot = useLot(inst.symbol);
   const unit = inst.assetClass === "index" ? "index units" : "shares";
 
   return (
@@ -329,7 +337,12 @@ function PositionSizer({ inst, s }: { inst: Inst; s: TradeSignal }) {
         Risk budget {fmtMoney(budget)}. Sized from entry mid {fmtPrice(inst, mid, { currency: false })} to stop.
         {lev > 1 && valid && qty > 0 && ` Notional is ${lev.toFixed(1)}× capital, so this needs margin or leverage.`}
       </p>
-      {inst.assetClass === "index" && <p className="sizer__fine sizer__fine--note">Trade via futures/options; lot sizes vary.</p>}
+      {lot !== null && (
+        <p className="sizer__fine sizer__fine--note">
+          One futures lot is {lot.toLocaleString("en-IN")} {unit} and risks {fmtMoney(lot * perUnit)} at the stop.
+          {valid && (lot * perUnit > budget ? " That is more than your risk budget." : ` Your budget covers ${Math.floor(budget / (lot * perUnit))}.`)}
+        </p>
+      )}
     </div>
   );
 }

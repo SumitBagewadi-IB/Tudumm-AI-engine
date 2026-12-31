@@ -2,7 +2,7 @@
 import type { Candle } from "../engine/types";
 import { percentileRank, roundTo } from "../engine/util";
 import type { InstrumentDef } from "./types";
-import { naReasons, nseSessionOpen } from "./instruments";
+import { INSTRUMENTS, naReasons, nseSessionOpen } from "./instruments";
 import type { MarketDb } from "./store";
 import { newestCandlesStmt, parseJson, readCandlesStmt, readSnapshotsStmt, stmt } from "./store";
 import { toHours } from "./bars";
@@ -36,6 +36,28 @@ export async function derivativesView(db: MarketDb, i: InstrumentDef) {
 const CHAIN_KEEP_SEC = 300;
 /** The India VIX answer is kept 5 s at the edge and 25 s on the page. */
 const VIX_MAX_MS = 30_000;
+
+/** One strike: strike, call price, put price, open calls, open puts. Prices are null when nobody traded it that day. */
+export type StrikeRow = [number, number | null, number | null, number, number];
+const NEAR_STRIKES = 5;
+
+/** The strikes near the price for every name with options, from the last evening's files. Names with a live chain
+ *  (NIFTY, BANKNIFTY) are left out: their prices move, so the page asks for those on their own. */
+export async function strikesView(db: MarketDb, now = Date.now()) {
+  const fo = INSTRUMENTS.filter((i) => i.derivKind === "option_chain");
+  const by = await snaps(db, fo.map((i) => `deriv:${i.symbol}`));
+  return {
+    items: fo.flatMap((i) => {
+      const c = by.get(`deriv:${i.symbol}`)?.json as ChainSnapshot | null | undefined;
+      if (!c?.rows?.length || c.source === "5paisa" || expiredAt(c.expiry, now)) return [];
+      const mid = Math.max(0, c.rows.findIndex((r) => r.strike === c.atm));
+      const near = c.rows.slice(Math.max(0, mid - NEAR_STRIKES), mid + NEAR_STRIKES + 1);
+      return [{ symbol: i.symbol, expiry: c.expiry, lotSize: c.lotSize, tradeDate: c.tradeDate, more: c.rows.length > near.length, rows: near.map((r): StrikeRow => [r.strike, r.callLTP, r.putLTP, r.callOI, r.putOI]) }];
+    }),
+  };
+}
+/** NSE options stop trading at 15:30 IST on their expiry day. */
+export const expiredAt = (expiry: string, now: number) => Date.parse(`${expiry}T10:00:00Z`) < now;
 
 export function chainView(i: InstrumentDef, c: ChainSnapshot, now: number) {
   const ageSec = Math.max(0, Math.round((now - Date.parse(c.asOf)) / 1000));

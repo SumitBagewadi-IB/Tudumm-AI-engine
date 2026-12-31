@@ -2,6 +2,7 @@ import { useSegments } from "../../api/segments";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { Check, RotateCcw, SlidersHorizontal, X } from "lucide-react";
+import { Strikes } from "../../components/Strikes";
 import { SignalCard } from "../../components/SignalCard";
 import { EmptyState, Switch } from "../../components/ui";
 import { usePageTitle } from "../../components/hooks";
@@ -21,7 +22,7 @@ import { mood, moodForce, type Side } from "../../engine/mood";
 import { CallAlertBell, useCallAlert } from "../../components/callAlerts";
 import { HowItDecides } from "../../components/Readiness";
 import { MoodChecks, MoodIcon, MoodRing, MoodScale, MoodTag } from "../../components/Mood";
-import { day, Futures } from "../../components/Futures";
+import { Futures } from "../../components/Futures";
 import { SetupCard } from "../../components/SetupCard";
 import { fmtMoney, fmtPrice, fmtR, fmtSignedPct, arrow, upDown } from "../../engine/format";
 
@@ -226,7 +227,7 @@ export function Momentum() {
             Try another reading or a wider filter.
           </EmptyState>
         ) : (
-          <FeedSections list={shownList} statuses={statuses} filtered={live_ > 0 && !isDefault} onReset={resetFilters} fno={seg === "fno" ? more.data?.fno : undefined} />
+          <FeedSections list={shownList} statuses={statuses} filtered={live_ > 0 && !isDefault} onReset={resetFilters} options={seg === "fno"} fno={seg === "fno" ? more.data?.fno : undefined} />
         )}
       </div>
 
@@ -248,7 +249,7 @@ function isSitOut(inst: Instrument, statuses: Record<string, LiveStatus>): boole
   return statuses[inst.symbol] === "sit_out" || !isTrade(inst.signal);
 }
 
-function FeedSections({ list, statuses, filtered, onReset, fno }: { list: Instrument[]; statuses: Record<string, LiveStatus>; filtered: boolean; onReset: () => void; fno?: FnoRow[] }) {
+function FeedSections({ list, statuses, filtered, onReset, fno, options }: { list: Instrument[]; statuses: Record<string, LiveStatus>; filtered: boolean; onReset: () => void; fno?: FnoRow[]; options: boolean }) {
   const calls = list.filter((i) => !isSitOut(i, statuses));
   const sits = list.filter((i) => isSitOut(i, statuses));
   return (
@@ -257,7 +258,7 @@ function FeedSections({ list, statuses, filtered, onReset, fno }: { list: Instru
         <section aria-label="Live calls">
           <div className="feed__grid">
             {calls.map((inst, i) => (
-              <SignalCard key={inst.symbol} inst={inst} revealDelay={i < 9 ? 120 + i * 110 : 0} trackable />
+              <SignalCard key={inst.symbol} inst={inst} revealDelay={i < 9 ? 120 + i * 110 : 0} trackable extra={options && <Strikes inst={inst} future={fno?.find((r) => r.symbol === inst.symbol)?.future} from="momentum" />} />
             ))}
           </div>
         </section>
@@ -271,15 +272,15 @@ function FeedSections({ list, statuses, filtered, onReset, fno }: { list: Instru
           </p>
         )
       )}
-      {sits.length > 0 && <Readings list={sits} fno={fno} />}
+      {sits.length > 0 && <Readings list={sits} fno={fno} options={options} />}
     </>
   );
 }
 
 /** With Futures & Options picked, each row also says what futures and options traders are doing. */
-function FnoLine({ inst, row }: { inst: Instrument; row: FnoRow | undefined }) {
+function FnoLine({ row }: { row: FnoRow | undefined }) {
   if (!row || row.expired) return null;
-  const parts = [row.future && `${day(row.future.expiry)} future ${fmtPrice(inst, row.future.price)}`, row.buildUp, row.pcr !== null && `put/call ${row.pcr.toFixed(2)}`, row.lotSize && `lot ${row.lotSize}`].filter(Boolean);
+  const parts = [row.buildUp, row.pcr !== null && `put/call ${row.pcr.toFixed(2)}`].filter(Boolean);
   return parts.length ? <span className="mcard__fno">{parts.join(" · ")}</span> : null;
 }
 
@@ -316,7 +317,7 @@ function SideBar({ list, side, pick }: { list: Instrument[]; side: Side | null; 
 }
 
 /** Every reading without an open call, strongest first. */
-function Readings({ list, fno }: { list: Instrument[]; fno?: FnoRow[] }) {
+function Readings({ list, fno, options }: { list: Instrument[]; fno?: FnoRow[]; options: boolean }) {
   const [all, setAll] = useState(false);
   const rows = list.map((inst) => ({ inst, m: mood(inst.signal) }));
   const shown = all ? rows : rows.slice(0, FIRST);
@@ -346,7 +347,8 @@ function Readings({ list, fno }: { list: Instrument[]; fno?: FnoRow[] }) {
               <MoodScale m={m} />
               <p className="mcard__why">{m.why}</p>
               <MoodChecks m={m} />
-              <FnoLine inst={inst} row={fno?.find((r) => r.symbol === inst.symbol)} />
+              <FnoLine row={fno?.find((r) => r.symbol === inst.symbol)} />
+              {options && <Strikes inst={inst} future={fno?.find((r) => r.symbol === inst.symbol)?.future} from="momentum" />}
             </article>
           </li>
         ))}

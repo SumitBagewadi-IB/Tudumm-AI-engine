@@ -254,6 +254,8 @@ export interface DerivativesRes {
   futuresMarket?: { expiry: string; price: number; bid: number | null; ask: number | null; volume: number | null; openInterest: number | null; asOf: string } | null;
   stale?: boolean;
   ageSec?: number;
+  lotSize?: number | null;
+  tradeDate?: string | null;
   lotNote?: string;
   notes?: string[];
   asOf?: string;
@@ -374,7 +376,12 @@ export interface SegmentsRes {
  *  1 up, 0 not up, null not judged. */
 export interface SharesRes { date: string | null; rows: [string, string, number, number, 0 | 1 | null][] }
 
+/** One strike: strike, call price, put price, open calls, open puts (units, not lots). */
+export type StrikeRow = [number, number | null, number | null, number, number];
+export interface StrikesItem { symbol: string; expiry: string; lotSize: number | null; tradeDate: string; more: boolean; rows: StrikeRow[] }
+
 export const marketApi = {
+  strikes: () => api<{ items: StrikesItem[] }>("/api/v1/market/strikes"),
   segments: () => api<SegmentsRes>("/api/v1/market/segments"),
   shares: () => api<SharesRes>("/api/v1/market/shares"),
   universe: (signal?: AbortSignal) => api<unknown>("/api/v1/market/universe", { signal }),

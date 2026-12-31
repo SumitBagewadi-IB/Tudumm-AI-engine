@@ -129,7 +129,7 @@ export function buildChainSnapshot(a: {
     buildUp: fut ? buildUpOf(fut.priceChangePct, fut.oiChangePct, "futures OI, all expiries (NSE F&O bhavcopy)") : null,
     futures: fut ? { nearExpiry: fut.nearExpiry, close: fut.close, prevClose: fut.prevClose, oi: fut.oi, oiChange: fut.oiChange } : null,
     lotSize: a.lotSize,
-    lotNote: `OI in contracts${a.lotSize ? `; current lot size ${a.lotSize}` : ""}. Lot sizes are revised periodically by NSE.`,
+    lotNote: `Open interest counts units, not lots${a.lotSize ? `; one lot is ${a.lotSize}` : ""}. NSE changes lot sizes from time to time.`,
     convention: a.convention,
     notes,
     source: a.source,
