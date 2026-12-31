@@ -1,3 +1,4 @@
+import { SinceThen } from "../../components/SinceThen";
 import { MEANING, sideFull, sideWord } from "../../engine/words";
 import { useSegments } from "../../api/segments";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -143,6 +144,7 @@ export function Momentum() {
         <h1 className="sr-only">Momentum</h1>
         <SideBar list={bySegment} side={side} pick={setSide} sector={sector} pickSector={setSector} />
         <WatchStrip />
+        <SinceThen />
 
         <div className="mfilters">
           <div className="mfilters__seg" role="group" aria-label="Segment">

@@ -380,7 +380,13 @@ export interface SharesRes { date: string | null; rows: [string, string, number,
 export type StrikeRow = [number, number | null, number | null, number, number];
 export interface StrikesItem { symbol: string; expiry: string; lotSize: number | null; tradeDate: string; more: boolean; rows: StrikeRow[] }
 
+type MoodSide = "bull" | "neutral" | "bear";
+/** One day: date, reading, strong (1) or not (0), score from -100 to 100. */
+export type MoodDay = [day: string, side: MoodSide, strong: number, score: number];
+export interface MoodChange { symbol: string; day: string; from: MoodSide; to: MoodSide; strong: boolean }
 export const marketApi = {
+  moodDays: (symbol: string) => api<{ symbol: string; days: MoodDay[] }>(`/api/v1/market/moods?symbol=${enc(symbol)}`),
+  moodChanges: () => api<{ changes: MoodChange[] }>("/api/v1/market/moods"),
   strikes: () => api<{ items: StrikesItem[] }>("/api/v1/market/strikes"),
   segments: () => api<SegmentsRes>("/api/v1/market/segments"),
   shares: () => api<SharesRes>("/api/v1/market/shares"),

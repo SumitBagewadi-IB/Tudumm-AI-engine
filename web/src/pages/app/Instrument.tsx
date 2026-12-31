@@ -21,6 +21,7 @@ import { closeness, verdict } from "../../engine/readiness";
 import { mood } from "../../engine/mood";
 import { MoodRing, MoodTag } from "../../components/Mood";
 import { WhatItNeeds } from "../../components/Readiness";
+import { BothSides, MoodHistory } from "../../components/MoodStory";
 import { AlertsPanel } from "../../components/AlertsPanel";
 import { ChartPanel } from "../../components/ChartPanel";
 import { ShareButton } from "../../components/share";
@@ -149,6 +150,10 @@ function InstrumentView({ inst }: { inst: Inst }) {
         <ChartPanel inst={inst} status={status} />
         <div className="panel o-3">
           <Strikes inst={inst} each={3} from="instrument" />
+        </div>
+        <div className="stories o-3">
+          <BothSides inst={inst} />
+          <MoodHistory symbol={inst.symbol} />
         </div>
         <section className="panel evidence o-3" aria-label="Evidence by layer">
           <div className="etabs" role="tablist" aria-label="Five layers">

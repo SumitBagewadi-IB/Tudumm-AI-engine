@@ -67,7 +67,7 @@ export function stats(list: Trade[]): Stats {
 }
 
 /** A spreadsheet cell. Text that a spreadsheet would run as a formula is made plain. */
-const cell = (x: string | number | null) => {
+export const cell = (x: string | number | null) => {
   if (x === null) return "";
   if (typeof x === "number") return String(x);
   const s = /^[=+\-@\t\r]/.test(x) ? `'${x}` : x;

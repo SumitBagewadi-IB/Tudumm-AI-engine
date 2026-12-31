@@ -1,3 +1,4 @@
+import { EveningAlerts } from "../../components/EveningAlerts";
 import { InviteCard } from "../../components/Invite";
 import { InstallRow, PushRow } from "../../components/Phone";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -595,6 +596,7 @@ function NotificationsSection({ me }: { me: Me }) {
           Tells you when there's a new consideration on anything you've starred.{me.plan.id === "free" && " Part of Intermediate; on Basic, use the bell next to each instrument."}
         </p>
       </div>
+      <EveningAlerts userId={me.user.id} />
       <div className="acct__row acct__row--switch">
         <Switch checked={me.user.marketingOptIn} onChange={(v) => !busy && void setMarketing(v)}>
           Email me about product news

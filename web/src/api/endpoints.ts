@@ -51,6 +51,13 @@ export const meApi = {
   deleteAccount: () => api<{ ok: boolean; deleted: boolean }>("/api/v1/me", { method: "DELETE", body: { confirm: "DELETE" } }),
 };
 
+export interface AlertPrefs { mood: boolean; quiet: { from: number; to: number } | null }
+export const alertPrefsApi = {
+  get: () => api<AlertPrefs>("/api/v1/alert-prefs"),
+  /** Send only what changes. Times are minutes after midnight, India time. */
+  put: (p: Partial<AlertPrefs>) => api<AlertPrefs>("/api/v1/alert-prefs", { method: "PUT", body: p }),
+};
+
 export const profileApi = {
   get: () => api<{ profile: ServerProfile | null }>("/api/v1/profile"),
   put: (p: Partial<Omit<ServerProfile, "updatedAt">>) => api<{ profile: ServerProfile }>("/api/v1/profile", { method: "PUT", body: p }),
