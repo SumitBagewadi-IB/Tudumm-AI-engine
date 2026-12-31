@@ -22,6 +22,7 @@ import "./styles/strikes.css";
 import "./styles/phone.css";
 import "./styles/ticker.css";
 import "./styles/portfolio.css";
+import "./styles/trading.css";
 import { App } from "./App";
 import { onConfig } from "./api/config";
 import { startPhone } from "./api/phone";

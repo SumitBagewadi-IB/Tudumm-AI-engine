@@ -874,7 +874,7 @@ function DangerSection() {
   return (
     <Section title="Delete account" icon={<Trash2 size={13} aria-hidden="true" />} className="acct__sec--danger">
       <p className="acct__hint">
-        Erases your email, profile, watchlist, tracked list, alerts, notifications and every session, immediately. Any days left on a plan are lost and broker connections are removed. Activity events and support tickets
+        Erases your email, profile, watchlist, tracked list, trade journal, alerts, notifications and every session, immediately. Any days left on a plan are lost and broker connections are removed. Activity events and support tickets
         are kept for statistics and grievance records but de-linked from you. This can't be undone.
       </p>
       {!open ? (

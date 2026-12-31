@@ -24,6 +24,8 @@ import { WhatItNeeds } from "../../components/Readiness";
 import { AlertsPanel } from "../../components/AlertsPanel";
 import { ChartPanel } from "../../components/ChartPanel";
 import { ShareButton } from "../../components/share";
+import { withValues } from "../../components/trading";
+import { sizeOf } from "../../engine/size";
 import { instrumentItem } from "../../components/shareItems";
 import { track } from "../../api/events";
 import { toggleTracking } from "../../components/callAlerts";
@@ -274,7 +276,10 @@ function PositionSizer({ inst, s }: { inst: Inst; s: TradeSignal }) {
   const budget = valid ? (cap * rp) / 100 : 0;
   const perUnit = riskPerUnit(s);
   const mid = entryMid(s);
-  const qty = Math.floor(budget / perUnit);
+  // shares bought outright are held to the capital, as in the calculator
+  const sized = sizeOf({ kind: inst.assetClass === "index" ? "future" : "share", capital: cap, riskPct: rp, entry: mid, stop: s.stop, lot: 1 });
+  const capped = sized.ok && sized.size.capped;
+  const qty = sized.ok ? sized.size.qty : 0;
   const notional = qty * mid;
   const maxLoss = qty * perUnit;
   const r1 = qty * Math.abs(s.target1 - mid);
@@ -303,7 +308,9 @@ function PositionSizer({ inst, s }: { inst: Inst; s: TradeSignal }) {
         <p className="sizer__warn">Enter capital above zero and a risk between 0 and 10%.</p>
       ) : qty <= 0 ? (
         <p className="sizer__warn">
-          Your risk budget ({fmtMoney(budget)}) is smaller than the risk on one {unit === "shares" ? "share" : "unit"} ({fmtMoney(perUnit)}). Raise capital or risk %, or skip this trade.
+          {capped
+            ? `One share costs more than your capital (${fmtMoney(cap)}).`
+            : `Your risk budget (${fmtMoney(budget)}) is smaller than the risk on one ${unit === "shares" ? "share" : "unit"} (${fmtMoney(perUnit)}). Raise capital or risk %, or skip this trade.`}
         </p>
       ) : (
         <dl className="sizer__out mono">
@@ -337,6 +344,7 @@ function PositionSizer({ inst, s }: { inst: Inst; s: TradeSignal }) {
       )}
       <p className="sizer__fine">
         Risk budget {fmtMoney(budget)}. Sized from entry mid {fmtPrice(inst, mid, { currency: false })} to stop.
+        {capped && qty > 0 && " Your capital sets the limit; your risk alone would allow more."}
         {lev > 1 && valid && qty > 0 && ` Notional is ${lev.toFixed(1)}× capital, so this needs margin or leverage.`}
       </p>
       {lot !== null && (
@@ -345,6 +353,14 @@ function PositionSizer({ inst, s }: { inst: Inst; s: TradeSignal }) {
           {valid && (lot * perUnit > budget ? " That is more than your risk budget." : ` Your budget covers ${Math.floor(budget / (lot * perUnit))}.`)}
         </p>
       )}
+      <p className="sizer__links">
+        <Link className="u-link" to={withValues("/app/size", { symbol: inst.symbol, kind: inst.assetClass === "index" ? "future" : "share", entry: mid.toFixed(2), stop: s.stop, target: s.target1 })}>
+          Change the numbers
+        </Link>
+        <Link className="u-link" to={withValues("/app/journal", { new: 1, symbol: inst.symbol, kind: inst.assetClass === "index" ? "future" : "share", side: s.direction === "LONG" ? "buy" : "sell", qty: inst.assetClass === "index" ? null : qty || null, entry: mid.toFixed(2), stop: s.stop, target: s.target1 })}>
+          Write it in my journal
+        </Link>
+      </p>
     </div>
   );
 }

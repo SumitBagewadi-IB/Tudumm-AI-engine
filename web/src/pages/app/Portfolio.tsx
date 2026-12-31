@@ -9,6 +9,7 @@ import { openSignIn, useSession } from "../../api/session";
 import { useApi } from "../../api/useApi";
 import { usePageTitle } from "../../components/hooks";
 import { MoodIcon, MoodTag } from "../../components/Mood";
+import { TradeTabs } from "../../components/trading";
 import { toast } from "../../components/ui";
 import { arrow, fmtMoney, fmtNum, fmtSignedPct, UPDATING, upDown } from "../../engine/format";
 import { useAllTicks, useNow } from "../../engine/live";
@@ -97,6 +98,7 @@ export default function Portfolio() {
   return (
     <div className="pf">
       <h1 className="sr-only">Portfolio</h1>
+      <TradeTabs />
       {notice && (
         <p className="panel pf__wait" role="alert">
           {notice}{" "}

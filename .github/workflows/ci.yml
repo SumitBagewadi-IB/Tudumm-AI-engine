@@ -39,7 +39,7 @@ jobs:
       - name: Extension
         run: npm run test:ext
       - name: Worker integration (wrangler dev, local D1)
-        run: node --test worker/test/core.test.mjs worker/test/core.hooks.test.mjs worker/test/phone.test.mjs
+        run: node --test worker/test/core.test.mjs worker/test/core.hooks.test.mjs worker/test/phone.test.mjs worker/test/journal.test.mjs
       - name: Web unit tests
         run: node --experimental-strip-types --test web/test/*.test.ts
       - name: Web typecheck + build

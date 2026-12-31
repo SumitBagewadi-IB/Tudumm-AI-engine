@@ -1,0 +1,82 @@
+/* position size calculator and trade journal */
+.ttabs { display: flex; gap: 22px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.ttabs a { flex: none; display: grid; align-items: center; min-height: 44px; font-size: 14px; color: var(--text-2); border-bottom: 2px solid transparent; }
+.ttabs a:hover { color: var(--text); }
+.ttabs a.active { color: var(--text); border-color: var(--brand); }
+.tr { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.tr .serif { margin: 0; font-weight: 400; line-height: 1.15; }
+.tr h1.serif { font-size: 32px; }
+.tr h2.serif { font-size: 24px; }
+.tr p { margin: 0; }
+.tr__head { display: grid; gap: 6px; }
+.tr__head--row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 14px; }
+.tr__head--row > div:first-child { display: grid; gap: 6px; flex: 1 1 320px; }
+.tr__acts { display: flex; flex-wrap: wrap; gap: 10px; }
+.tr__cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.tr__form { display: grid; gap: 16px; padding: 20px; }
+.tr__two, .tr__three { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 14px; align-items: start; }
+.tr .field small { font-size: 12px; line-height: 1.45; }
+.tr .input { height: 42px; }
+.tr textarea.input { height: auto; padding: 10px; line-height: 1.5; resize: vertical; font-family: inherit; }
+.tr__keep { justify-self: start; margin-top: -6px; font-size: 13px; }
+.tr__check { display: flex; align-items: center; gap: 9px; min-height: 28px; font-size: 13.5px; color: var(--text-2); cursor: pointer; }
+.tr__check input { width: 17px; height: 17px; flex: none; }
+.tr__picks { display: flex; flex-wrap: wrap; gap: 10px; }
+.tkinds { display: flex; justify-self: start; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); overflow: hidden; }
+.tkinds button { min-height: 38px; padding: 0 16px; font-size: 13.5px; color: var(--text-2); }
+.tkinds button + button { border-left: 1px solid var(--line-strong); }
+.tkinds button:hover { color: var(--text); }
+.tkinds button[aria-pressed="true"] { background: var(--brand-dim); color: var(--brand); }
+.tr__out { display: grid; gap: 16px; padding: 20px; position: sticky; top: 84px; font-size: 13.5px; line-height: 1.5; }
+.tr__wait { padding: 26px 0; font-size: 15px; }
+.tr__zero { display: grid; gap: 8px; }
+.tr__big { display: grid; gap: 4px; }
+.tr__big b { font-size: 44px; font-weight: 500; line-height: 1.1; overflow-wrap: anywhere; }
+.tr__big small { font: 400 18px var(--font-ui); color: var(--text-2); }
+.tr__nums { display: grid; margin: 0; }
+.tr__nums div { display: flex; justify-content: space-between; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+.tr__nums dt, .tr__sum dt { font-family: var(--font-ui); color: var(--text-2); }
+.tr__nums dd, .tr__sum dd { margin: 0; }
+.tr__nums dd { font-size: 15px; }
+.tr__fine { font-size: 12.5px; line-height: 1.5; }
+.tr__msg { padding: 18px 20px; }
+.tr__empty { display: grid; justify-items: center; gap: 12px; padding: 44px 20px; text-align: center; }
+.tr__empty svg:first-child { color: var(--brand); }
+.tr__empty p { max-width: 52ch; }
+.tr__sum { display: grid; gap: 16px; padding: 20px; }
+.tr__sum dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin: 0; }
+.tr__sum dl div { display: grid; gap: 4px; align-content: start; }
+.tr__sum dt { font-size: 12.5px; }
+.tr__sum dd { font-size: 21px; white-space: nowrap; }
+.tr__sum dd small { font-size: 13px; color: var(--text-2); }
+.tr__tells { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; }
+.tr__tells:empty { display: none; }
+.tr__seg { justify-self: start; }
+.tr__seg button { height: 36px; padding: 0 16px; font-size: 13px; }
+.tr__list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; grid-template-columns: minmax(0, 1fr); }
+.tr__row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px 18px; align-items: center; padding: 14px 16px; font-size: 13.5px; }
+.tr__what { display: grid; gap: 3px; min-width: 0; }
+.tr__what b { font-size: 15px; overflow-wrap: anywhere; }
+.tr__what .t3 { font-size: 12.5px; }
+.tr__res { display: grid; justify-items: end; gap: 2px; text-align: right; }
+.tr__res b { font-size: 16px; font-weight: 500; white-space: nowrap; }
+.tr__res small { font-size: 12px; }
+.tr__rowacts { display: flex; align-items: center; gap: 4px; }
+.tr__notes { grid-column: 1 / -1; grid-row: 2; display: grid; gap: 5px; padding-top: 10px; border-top: 1px solid var(--line); line-height: 1.5; }
+.tr__notes p { overflow-wrap: anywhere; white-space: pre-line; }
+.tr__notes .t3 { margin-right: 6px; }
+.tr__prev b { margin-left: 6px; font-size: 18px; font-weight: 500; }
+.sizer__links { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; }
+@media (max-width: 860px) {
+  .tr__cols { grid-template-columns: minmax(0, 1fr); }
+  .tr__out { position: static; }
+}
+@media (max-width: 720px) {
+  .tr h1.serif { font-size: 27px; }
+  .tr .input { font-size: 16px; } /* smaller makes an iPhone zoom in */
+  .tkinds button, .tr__seg button { min-height: 44px; }
+  .tr__row { grid-template-columns: minmax(0, 1fr) auto; }
+  .tr__rowacts { grid-column: 1 / -1; }
+  .tr__notes { grid-row: auto; }
+  .tr__rowacts .btn { min-height: 44px; min-width: 44px; }
+}
