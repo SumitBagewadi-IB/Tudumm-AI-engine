@@ -29,3 +29,6 @@
 @media (max-width: 720px) { .strikes__px { min-height: 44px; } }
 .panel > .strikes { border-top: 0; padding: 16px; }
 .spanel__copy { display: flex; margin: 4px 0 12px; }
+.mcard .strikes { align-content: start; }
+.mcard .strikes__note:last-of-type { min-height: 4.5em; }
+.mcard .strikes__head { flex-wrap: nowrap; white-space: nowrap; }

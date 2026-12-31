@@ -11,6 +11,7 @@ import { getSession, openSignIn, refreshMe, useSession } from "../api/session";
 import type { PlanDef } from "../api/types";
 import { useProfile } from "../engine/profile";
 import { useFocusTrap } from "./hooks";
+import { wasInvited } from "./Invite";
 import { toast } from "./ui";
 
 export type PaidPlan = "pro" | "elite";
@@ -33,6 +34,9 @@ function actionFor(plan: PaidPlan): Action {
   if (cfg.caps.payments) return "pay";
   return me?.plan.interest?.includes(plan) ? "asked" : "ask";
 }
+
+/** Longer for someone a friend invited. */
+const trialDays = () => getSession().me?.plan.trial?.days ?? (wasInvited() && getConfigState().config?.flags?.referrals ? 14 : 7);
 
 const INTENT = "tudumm.plan-intent";
 const PAID_FROM = "tudumm.plan-before";
@@ -59,10 +63,11 @@ const notOpen = () => new ApiError(503, "billing_unavailable", "Payments aren't 
 async function act(plan: PaidPlan, from: string): Promise<void> {
   const what = actionFor(plan);
   if (what === "trial") {
+    const days = trialDays();
     await billingApi.trial();
     track("trial_start", { plan, from });
     await refreshMe();
-    toast("Intermediate is on for 7 days. It ends by itself; nothing is charged.");
+    toast(`Intermediate is on for ${days} days. It ends by itself; nothing is charged.`);
   } else if (what === "pay") {
     const b = await billingApi.get();
     const provider = b.providers[0];
@@ -131,7 +136,7 @@ export function PlanButton({ plan, from, className = "", onDone }: { plan: PaidP
   const renew = s.me?.plan.id === plan;
   const what = actionFor(plan);
   const label = {
-    trial: "Try Intermediate free for 7 days",
+    trial: `Try Intermediate free for ${trialDays()} days`,
     pay: `${renew ? "Add 30 days" : `Get ${NAME[plan]}`} for ${price}`,
     ask: renew ? "Tell me when I can renew" : `Tell me when ${NAME[plan]} opens`,
     asked: "We'll tell you when it opens",
@@ -306,7 +311,7 @@ function Features({ items }: { items: string[] }) {
 
 /* ---------------- cards (landing page and /app/plans) ---------------- */
 const LEAD: Record<PlanDef["id"], string> = {
-  free: "See every call and check the record.",
+  free: "See every call and the evidence behind it.",
   pro: "Know the moment a call changes.",
   elite: "Every stock we find, with the deepest chart tools.",
 };

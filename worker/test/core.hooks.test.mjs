@@ -3,77 +3,9 @@
 //   node --test worker/test/core.hooks.test.mjs
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
-import { registerHooks } from "node:module";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-
-// Worker sources use extensionless relative imports (bundler style); teach Node to try ".ts".
-registerHooks({
-  resolve(specifier, context, next) {
-    try {
-      return next(specifier, context);
-    } catch (err) {
-      if ((specifier.startsWith("./") || specifier.startsWith("../")) && !/\.[cm]?[jt]s$/.test(specifier)) return next(`${specifier}.ts`, context);
-      throw err;
-    }
-  },
-});
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const MIGRATIONS = join(HERE, "..", "migrations");
-
-/* ---------- minimal D1 shim (prepare/bind/first/all/run/batch) ---------- */
-function makeD1() {
-  const db = new DatabaseSync(":memory:");
-  db.exec("PRAGMA foreign_keys = ON;");
-  for (const f of readdirSync(MIGRATIONS).sort()) db.exec(readFileSync(join(MIGRATIONS, f), "utf8"));
-  const returnsRows = (sql) => /^\s*(SELECT|WITH)\b/i.test(sql) || /\bRETURNING\b/i.test(sql);
-  const norm = (v) => (typeof v === "boolean" ? (v ? 1 : 0) : v);
-  class Stmt {
-    constructor(sql, binds = []) {
-      this.sql = sql;
-      this.binds = binds;
-    }
-    bind(...b) {
-      return new Stmt(this.sql, b.map(norm));
-    }
-    exec() {
-      const s = db.prepare(this.sql);
-      if (returnsRows(this.sql)) {
-        const rows = s.all(...this.binds).map((r) => ({ ...r }));
-        return { results: rows, success: true, meta: { changes: /\bRETURNING\b/i.test(this.sql) ? rows.length : 0 } };
-      }
-      const r = s.run(...this.binds);
-      return { results: [], success: true, meta: { changes: Number(r.changes) } };
-    }
-    async first() {
-      return this.exec().results[0] ?? null;
-    }
-    async all() {
-      return this.exec();
-    }
-    async run() {
-      return this.exec();
-    }
-  }
-  return {
-    raw: db,
-    prepare: (sql) => new Stmt(sql),
-    async batch(stmts) {
-      db.exec("BEGIN");
-      try {
-        const out = stmts.map((s) => s.exec());
-        db.exec("COMMIT");
-        return out;
-      } catch (e) {
-        db.exec("ROLLBACK");
-        throw e;
-      }
-    },
-  };
-}
+import { makeD1, MIGRATIONS } from "./d1.mjs";
 
 let hooks, billing;
 before(async () => {
@@ -327,7 +259,7 @@ function planSetup(vars = { RAZORPAY_KEY_ID: "rzp_test", RAZORPAY_KEY_SECRET: "s
     const url = `https://tudumm.in${path}`;
     const req = new Request(url, { method, headers: { "content-type": "application/json", ...headers }, body: method === "GET" ? undefined : JSON.stringify(body ?? {}) });
     try {
-      const res = await route.handler({ req, env, url: new URL(url), params: {}, user: route.auth === "none" ? null : user(), cookies: [] });
+      const res = await route.handler({ req, env, url: new URL(url), params: {}, user: route.auth === "none" ? null : user(), cookies: [], exec: { waitUntil() {} } });
       return { status: res.status, text: await res.clone().text(), json: await res.json().catch(() => null) };
     } catch (e) {
       return { status: e.status, json: { error: e.code ?? e.message, ...e.extra } };

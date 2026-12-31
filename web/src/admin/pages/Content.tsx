@@ -11,6 +11,7 @@ const FLAG_INFO: Record<string, { what: string; risky?: string }> = {
   live_data: { what: "The web app and extension use real market data. Off = no market data is shown (an explicit “Live data unavailable” state).", risky: "Turning this off hides every price and signal for every user." },
   extension_linking: { what: "The Chrome extension can link to an account (device-code flow)." },
   pro_trial: { what: "New Basic accounts can try Intermediate for 7 days, once, without a card." },
+  referrals: { what: "Refer a friend: people can share an invite link. The friend's trial is 14 days and the inviter earns 7 days of Intermediate, up to 10 times a year. Off = the invite card is hidden and new links do nothing." },
   nightly_email: { what: "People can join the free nightly list, and it's emailed each trading evening. Off = the form is hidden and nothing is sent.", risky: "Emails go to real people from the next trading evening. At most 60 a day on the free email plan." },
   payments_open: { what: "People can pay for Intermediate and Pro. Needs a payment provider's keys.", risky: "Turn this on only after the provider has approved the business and tudumm.in. Until then the payment page fails for customers." },
   require_signal_approval: { what: "New engine signals are held until an admin releases them (Engine page)." },

@@ -36,6 +36,8 @@ import { meRoutes } from "./me";
 import { connectRoutes } from "../broker/connect";
 import { nightlyRoutes } from "./nightly";
 import { oppRoutes } from "./opps";
+import { pushRoutes } from "./push";
+import { referralRoutes } from "./referrals";
 import { supportRoutes } from "./support";
 
 interface Compiled extends RouteDef {
@@ -68,6 +70,8 @@ const ROUTES: Compiled[] = [
   ...billingRoutes,
   ...extRoutes,
   ...oppRoutes,
+  ...pushRoutes,
+  ...referralRoutes,
   ...nightlyRoutes,
   ...connectRoutes,
   ...analystPageRoutes,

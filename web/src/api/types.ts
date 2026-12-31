@@ -35,6 +35,8 @@ export interface AppConfig {
   appEnv: string;
   capabilities: Capabilities;
   turnstileSiteKey: string | null;
+  /** What a browser needs to get notifications; null while they are off. */
+  pushKey?: string | null;
   flags: Record<string, boolean>;
   announcements: Announcement[];
   plans: PlanDef[];

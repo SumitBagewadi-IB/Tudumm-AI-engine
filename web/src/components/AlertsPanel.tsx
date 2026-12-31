@@ -1,3 +1,4 @@
+import { offerNotifications } from "../api/phone";
 import { useState, type FormEvent } from "react";
 import { BellPlus, BellRing, Trash2 } from "lucide-react";
 import type { Instrument } from "../engine/types";
@@ -74,6 +75,7 @@ export function AlertsPanel({ inst }: { inst: Instrument }) {
       q.mutate((prev) => (prev ? { ...prev, items: [r.alert, ...prev.items] } : { items: [r.alert], limit: 50 }));
       bumpCount(1);
       track("alert_create", { symbol: inst.symbol, kind, oneShot });
+      offerNotifications();
       toast(`Alert set: ${inst.symbol} ${kind === "price_above" ? "rises above" : "falls below"} ${fmtLevel(inst, v)}`);
       setFormOpen(false);
     } catch (ex) {

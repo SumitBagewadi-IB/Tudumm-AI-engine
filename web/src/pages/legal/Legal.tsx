@@ -237,8 +237,9 @@ function termsSections(): Section[] {
       body: (
         <p>
           Paid plans are one payment for 30 days at the price shown before you pay. They don't renew by themselves. Where offered, the free Intermediate trial
-          lasts 7 days, can be used once per account, takes no card and ends by itself. When a plan or trial ends you go back to Basic and keep your
-          account and data. Dodo Payments takes the payment on its own page. Each plan's features and price are on the{" "}
+          lasts 7 days (14 if a friend invited you), can be used once per account, takes no card and ends by itself. When a plan or trial ends you go back to Basic and keep your
+          account and data. Inviting friends can earn you free Intermediate days, up to 10 times a year; they have no cash value, and we remove
+          them if accounts are made only to collect them. Dodo Payments takes the payment on its own page. Each plan's features and price are on the{" "}
           <Link className="u-link" to="/app/plans">
             plans page
           </Link>
@@ -403,6 +404,7 @@ function privacySections(): Section[] {
             Account, where you can revoke it.
           </li>
           <li>Signing in with Google, when enabled, uses a short-lived cookie for the sign-in handshake only.</li>
+          <li>Opening a friend's invite link sets a cookie that remembers the invite for 30 days, or until you sign in. We store who invited whom, so both of you get your free days. Neither of you is told the other's name or email by us.</li>
           <li>Your browser's localStorage holds your guest settings, your data-mode choice and the anonymous analytics id.</li>
         </ul>
       ),
@@ -419,6 +421,7 @@ function privacySections(): Section[] {
             Product events: during the beta there's no automatic deletion schedule yet. We'll publish one before launch. Deleting your account
             de-links your events from you.
           </li>
+          <li>Notifications on a device: the address your browser gives us is deleted when you turn them off, or when the browser says it no longer works. It stops being used when you sign out.</li>
           <li>Nightly list: your address is deleted when you stop the emails, or after 7 days if you never confirm it.</li>
           <li>Support tickets: kept as grievance-handling records, de-linked from you if you delete your account.</li>
         </ul>
@@ -433,7 +436,7 @@ function privacySections(): Section[] {
             <b>Download my data</b> in Account gives you a JSON file with every row we hold about your account (up to five downloads a day).
           </li>
           <li>
-            <b>Delete account</b> in Account erases your email, profile, watchlist, tracked list, alerts, notifications and sessions straight away.
+            <b>Delete account</b> in Account erases your email, profile, watchlist, tracked list, alerts, notifications, device addresses, invites and sessions straight away.
             Activity events and support tickets are kept for aggregate statistics and grievance records but are de-linked from you, and your email
             is removed from them.
           </li>
@@ -448,6 +451,10 @@ function privacySections(): Section[] {
           <li>
             <b>Cloudflare</b>: hosting, the D1 database that stores the data above, Turnstile human checks (when enabled) and Cloudflare Web
             Analytics (cookieless).
+          </li>
+          <li>
+            <b>Google, Apple, Mozilla or Microsoft</b> (whoever makes your browser): delivers notifications to your device, only if you turn them on. They are
+            encrypted, so the delivery company can't read them.
           </li>
           <li>
             <b>Resend</b>: sends sign-in codes, alert emails, plan reminders and the nightly list, only when email delivery is enabled. Until then, codes and notifications stay in the

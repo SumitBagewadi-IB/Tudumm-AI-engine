@@ -1,30 +1,29 @@
 import { useSegments } from "../../api/segments";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
-import { Check, RotateCcw, SlidersHorizontal, X } from "lucide-react";
+import { Bookmark, BookmarkCheck, Check, RotateCcw, SlidersHorizontal, X } from "lucide-react";
 import { Strikes } from "../../components/Strikes";
-import { SignalCard } from "../../components/SignalCard";
 import { EmptyState, Switch } from "../../components/ui";
 import { usePageTitle } from "../../components/hooks";
-import { instruments, STYLE_LABEL, getInstrument, riskPerUnit, useDataset } from "../../engine/universe";
+import { instruments, STYLE_LABEL, getInstrument, rAt, riskPerUnit, useDataset } from "../../engine/universe";
 import { useData } from "../../components/DataProvider";
 import { FreshnessBadge, LiveUnavailable, NAState, fmtAsOf } from "../../components/badges";
-import { LivePrice } from "../../components/signal";
+import { DirectionPill, distanceToZone, LivePrice } from "../../components/signal";
 import { isIndian, marketApi, type FnoRow } from "../../api/market";
 import { useApi } from "../../api/useApi";
 import { track } from "../../api/events";
-import type { Instrument, LiveStatus, Style } from "../../engine/types";
+import type { Instrument, LiveStatus, Style, TradeSignal } from "../../engine/types";
 import { isTrade } from "../../engine/types";
 import { issuedAtMs, useNow, useStatuses, useTick } from "../../engine/live";
 import { trackingStore, toggleIn, useProfile, useStore, watchlistStore } from "../../engine/profile";
 import { closeness } from "../../engine/readiness";
 import { mood, moodForce, type Side } from "../../engine/mood";
-import { CallAlertBell, useCallAlert } from "../../components/callAlerts";
+import { CallAlertBell, toggleTracking, useCallAlert } from "../../components/callAlerts";
 import { HowItDecides } from "../../components/Readiness";
 import { MoodChecks, MoodIcon, MoodRing, MoodScale, MoodTag } from "../../components/Mood";
 import { Futures } from "../../components/Futures";
 import { SetupCard } from "../../components/SetupCard";
-import { fmtMoney, fmtPrice, fmtR, fmtSignedPct, arrow, upDown } from "../../engine/format";
+import { fmtLevel, fmtMoney, fmtPrice, fmtR, fmtSignedPct, arrow, upDown } from "../../engine/format";
 
 type Sort = "confidence" | "newest" | "rr";
 type DirF = "all" | "LONG" | "SHORT";
@@ -244,44 +243,130 @@ export function Momentum() {
   );
 }
 
-/* ---------- feed: live calls as cards, sit-outs as uniform rows ---------- */
+/* ---------- feed: every instrument gets the same card, open calls first ---------- */
 function isSitOut(inst: Instrument, statuses: Record<string, LiveStatus>): boolean {
   return statuses[inst.symbol] === "sit_out" || !isTrade(inst.signal);
 }
 
 function FeedSections({ list, statuses, filtered, onReset, fno, options }: { list: Instrument[]; statuses: Record<string, LiveStatus>; filtered: boolean; onReset: () => void; fno?: FnoRow[]; options: boolean }) {
+  const [all, setAll] = useState(false);
   const calls = list.filter((i) => !isSitOut(i, statuses));
   const sits = list.filter((i) => isSitOut(i, statuses));
+  const shown = [...calls, ...(all ? sits : sits.slice(0, FIRST))];
   return (
     <>
-      {calls.length > 0 ? (
-        <section aria-label="Live calls">
-          <div className="feed__grid">
-            {calls.map((inst, i) => (
-              <SignalCard key={inst.symbol} inst={inst} revealDelay={i < 9 ? 120 + i * 110 : 0} trackable extra={options && <Strikes inst={inst} future={fno?.find((r) => r.symbol === inst.symbol)?.future} from="momentum" />} />
-            ))}
-          </div>
-        </section>
-      ) : (
-        filtered && (
-          <p className="feed__none t2">
-            Your filters are hiding open calls.{" "}
-            <button type="button" className="u-link" onClick={onReset}>
-              Show them
-            </button>
-          </p>
-        )
+      {!calls.length && filtered && (
+        <p className="feed__none t2">
+          Your filters are hiding open calls.{" "}
+          <button type="button" className="u-link" onClick={onReset}>
+            Show them
+          </button>
+        </p>
       )}
-      {sits.length > 0 && <Readings list={sits} fno={fno} options={options} />}
+      <section aria-label="Calls and readings">
+        <ul className={`mgrid ${options ? "mgrid--options" : ""}`}>
+          {shown.map((inst) => (
+            <li key={inst.symbol}>
+              <Card inst={inst} status={statuses[inst.symbol] ?? "sit_out"} options={options} row={fno?.find((r) => r.symbol === inst.symbol)} />
+            </li>
+          ))}
+        </ul>
+        {sits.length > FIRST && !all && (
+          <button type="button" className="btn opps__more" onClick={() => setAll(true)}>
+            Show all {list.length}
+          </button>
+        )}
+      </section>
     </>
+  );
+}
+
+/** The same parts in the same places for every instrument, so all cards are the same size. Where a stock without a call
+ *  gives its reasons, an open call gives its prices; the rest of a call is on the stock's own page. */
+function Card({ inst, status, options, row }: { inst: Instrument; status: LiveStatus; options: boolean; row: FnoRow | undefined }) {
+  const m = mood(inst.signal);
+  const s = isTrade(inst.signal) && status !== "sit_out" ? inst.signal : null;
+  return (
+    <article className={`mcard ${s ? `mcard--call is-${s.direction.toLowerCase()}` : ""}`} aria-label={`${inst.symbol}: ${s ? `${s.direction.toLowerCase()} call` : m.label}`}>
+      <div className="mcard__top">
+        <MoodRing m={m} />
+        <div className="mcard__id">
+          <Link to={`/app/i/${inst.symbol}`} className="mcard__link">
+            <b className="mono">{inst.symbol}</b>
+          </Link>
+          <span className="mcard__name">{inst.name}</span>
+          <span className="mcard__verdict">
+            <span className={`mcard__side is-${m.side ?? "none"}`}>{m.label}</span>
+            {s && <DirectionPill direction={s.direction} size="sm" />}
+          </span>
+        </div>
+        <span className="mcard__bell">{s ? <TrackIcon symbol={inst.symbol} /> : <CallAlertBell symbol={inst.symbol} from="momentum" />}</span>
+      </div>
+      <div className="mcard__px">
+        <LivePrice inst={inst} showChange />
+        <FreshnessBadge inst={inst} compact />
+      </div>
+      <MoodScale m={m} />
+      {s ? <CallPrices inst={inst} s={s} /> : <p className="mcard__why" title={m.why}>{m.why}</p>}
+      {s ? <CallStatus inst={inst} s={s} status={status} /> : <MoodChecks m={m} />}
+      {options && <FnoLine row={row} />}
+      {options && <Strikes inst={inst} future={row?.future} card from="momentum" />}
+    </article>
+  );
+}
+
+function CallPrices({ inst, s }: { inst: Instrument; s: TradeSignal }) {
+  return (
+    <dl className="mcard__levels mono">
+      <div>
+        <dt>Entry</dt>
+        <dd>
+          {fmtLevel(inst, s.entryLow)}–{fmtLevel(inst, s.entryHigh)}
+        </dd>
+      </div>
+      <div>
+        <dt>Stop</dt>
+        <dd className="c-short">{fmtLevel(inst, s.stop)}</dd>
+      </div>
+      <div>
+        <dt>Targets</dt>
+        <dd className="c-long">
+          {fmtLevel(inst, s.target1)}, {fmtLevel(inst, s.target2)}
+        </dd>
+      </div>
+      <div>
+        <dt>Score</dt>
+        <dd>{Math.round(s.confidence * 100)}%</dd>
+      </div>
+    </dl>
+  );
+}
+
+function CallStatus({ inst, s, status }: { inst: Instrument; s: TradeSignal; status: LiveStatus }) {
+  const { price } = useTick(inst.symbol);
+  const r = rAt(s, price);
+  const filled = status === "active" || status === "t1_hit";
+  return (
+    <p className="mcard__status">
+      <b>{status === "pending" ? "Waiting for entry" : status === "t1_hit" ? "Target 1 reached" : "Active"}</b>
+      {Number.isFinite(r) && <span className={`mono ${filled ? upDown(r) : ""}`}>{filled ? `${fmtR(r)} open` : `${fmtSignedPct(-distanceToZone(s, price))} to entry`}</span>}
+    </p>
+  );
+}
+
+function TrackIcon({ symbol }: { symbol: string }) {
+  const on = useStore(trackingStore).includes(symbol);
+  return (
+    <button type="button" className={`callbell ${on ? "is-on" : ""}`} aria-pressed={on} aria-label={on ? `Stop tracking ${symbol}` : `Track the ${symbol} call`} title={on ? "Stop tracking this call" : "Track this call"} onClick={() => toggleTracking(symbol)}>
+      {on ? <BookmarkCheck size={15} aria-hidden="true" /> : <Bookmark size={15} aria-hidden="true" />}
+    </button>
   );
 }
 
 /** With Futures & Options picked, each row also says what futures and options traders are doing. */
 function FnoLine({ row }: { row: FnoRow | undefined }) {
-  if (!row || row.expired) return null;
-  const parts = [row.buildUp, row.pcr !== null && `put/call ${row.pcr.toFixed(2)}`].filter(Boolean);
-  return parts.length ? <span className="mcard__fno">{parts.join(" · ")}</span> : null;
+  const parts = !row || row.expired ? [] : [row.buildUp, row.pcr !== null && `put/call ${row.pcr.toFixed(2)}`].filter(Boolean);
+  return <span className="mcard__fno">{parts.join(" · ") || "Futures and options figures arrive after the close"}</span>;
 }
 
 const SIDES: { side: Side; label: string }[] = [
@@ -312,52 +397,6 @@ function SideBar({ list, side, pick }: { list: Instrument[]; side: Side | null; 
         {SIDES.map((x) => (n(x.side) ? <i key={x.side} className={`is-${x.side}`} style={{ flexGrow: n(x.side) }} /> : null))}
       </div>
       <HowItDecides />
-    </section>
-  );
-}
-
-/** Every reading without an open call, strongest first. */
-function Readings({ list, fno, options }: { list: Instrument[]; fno?: FnoRow[]; options: boolean }) {
-  const [all, setAll] = useState(false);
-  const rows = list.map((inst) => ({ inst, m: mood(inst.signal) }));
-  const shown = all ? rows : rows.slice(0, FIRST);
-  return (
-    <section aria-label="Readings">
-      <ul className="mgrid">
-        {shown.map(({ inst, m }) => (
-          <li key={inst.symbol}>
-            <article className="mcard" aria-label={`${inst.symbol}: ${m.label}`}>
-              <div className="mcard__top">
-                <MoodRing m={m} />
-                <div className="mcard__id">
-                  <Link to={`/app/i/${inst.symbol}`} className="mcard__link">
-                    <b className="mono">{inst.symbol}</b>
-                  </Link>
-                  <span className="mcard__name">{inst.name}</span>
-                  <span className={`mcard__side is-${m.side ?? "none"}`}>{m.label}</span>
-                </div>
-                <span className="mcard__bell">
-                  <CallAlertBell symbol={inst.symbol} from="momentum" />
-                </span>
-              </div>
-              <div className="mcard__px">
-                <LivePrice inst={inst} showChange />
-                <FreshnessBadge inst={inst} compact />
-              </div>
-              <MoodScale m={m} />
-              <p className="mcard__why">{m.why}</p>
-              <MoodChecks m={m} />
-              <FnoLine row={fno?.find((r) => r.symbol === inst.symbol)} />
-              {options && <Strikes inst={inst} future={fno?.find((r) => r.symbol === inst.symbol)?.future} from="momentum" />}
-            </article>
-          </li>
-        ))}
-      </ul>
-      {rows.length > shown.length && (
-        <button type="button" className="btn opps__more" onClick={() => setAll(true)}>
-          Show all {rows.length}
-        </button>
-      )}
     </section>
   );
 }

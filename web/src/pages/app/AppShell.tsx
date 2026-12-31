@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { Ticker } from "../../components/Ticker";
+import { PushOffer } from "../../components/Phone";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Activity, ArrowUpRight, LayoutGrid, Radar, Search, Sparkles, Star, UserRound, UsersRound, Wallet } from "lucide-react";
 import { LogoMark, Wordmark } from "../../components/Logo";
@@ -115,6 +117,7 @@ export function AppShell() {
           <div className="top__clocks" aria-label="Market session">
             <SessionChip />
           </div>
+          <Ticker />
           <div className="top__right">
             <EngineTag className="top__engine" />
             <button type="button" className="persona-chip" onClick={() => navigate("/app/profile")} title="Edit your profile">
@@ -169,6 +172,7 @@ export function AppShell() {
       <UpgradeDialog />
       <SignOutDialog />
       <ShareSheet />
+      <PushOffer />
       <Toaster />
     </div>
   );

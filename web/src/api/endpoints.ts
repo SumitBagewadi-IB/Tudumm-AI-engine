@@ -115,6 +115,9 @@ export const billingApi = {
   interest: (plan: "pro" | "elite", source: string) => api<{ ok: boolean }>("/api/v1/billing/interest", { body: { plan, source } }),
 };
 
+export interface Referrals { link: string; joined: number; started: number; earnedDays: number; waitingDays: number; left: number; friendDays: number; rewardDays: number; perYear: number }
+export const referralApi = { get: () => api<Referrals>("/api/v1/referrals") };
+
 export const extLinkApi = {
   approve: (userCode: string) => api<{ ok: boolean; approved: boolean }>("/api/v1/ext/link/approve", { body: { userCode } }),
 };

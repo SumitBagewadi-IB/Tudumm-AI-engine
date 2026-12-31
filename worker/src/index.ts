@@ -9,6 +9,7 @@ import type { Env } from "./env";
 import { handleApi } from "./api/router";
 import { handleMarket } from "./market/routes";
 import { runScheduled } from "./cron";
+import { invite } from "./api/referrals";
 import { secure, uatGate, json } from "./lib/edge";
 import { isPreviewBot, pageOf, previewFor, robots, sitemap, withPreview } from "./lib/preview";
 import { d1Db } from "./market/store";
@@ -46,6 +47,7 @@ export default {
       return secure(await handleApi(request, env, ctx), pathname);
     }
 
+    if (pathname.startsWith("/r/")) return secure(invite(pathname), pathname);
     if (pathname === "/sitemap.xml") return secure(sitemap(url.origin), pathname);
     if (pathname === "/robots.txt") return secure(robots(url.origin), pathname);
 

@@ -79,6 +79,9 @@ export function getConfigState(): ConfigState {
   return state;
 }
 
+export function onConfig(f: () => void) {
+  listeners.add(f);
+}
 export function useConfig(): ConfigState {
   return useSyncExternalStore(
     (l) => {

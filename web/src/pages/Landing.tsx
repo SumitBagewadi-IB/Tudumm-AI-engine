@@ -1,3 +1,4 @@
+import { InvitedNote } from "../components/Invite";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, Copy, Menu, Puzzle, X } from "lucide-react";
@@ -191,6 +192,7 @@ function Hero() {
             Tudumm checks the trend, volume, futures and options, company value and the wider market, then shows you one clear reading with the
             reasons. You decide.
           </p>
+          <InvitedNote />
           <div className="hero__ctas">
             <Link to="/app" className="btn btn--primary btn--lg">
               Open Tudumm <ArrowRight size={16} aria-hidden="true" />

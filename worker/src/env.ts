@@ -57,6 +57,7 @@ export interface Env {
   KITE_API_BASE?: string;
   /** ntfy.sh topic for the owner's phone alerts (feed down/recovered, daily Kite login reminder). A long random name. */
   NTFY_TOPIC?: string;
+  VAPID_PRIVATE_KEY?: string; // phone notifications: an EC P-256 private key as JWK JSON (scripts/set-push-key.sh)
   EMAILS_PER_DAY?: string; // what the email service allows in a day (100 when unset)
   ALERT_EMAIL?: string; // the owner's address, for "live prices have stopped"
 }

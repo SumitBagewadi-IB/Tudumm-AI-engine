@@ -12,7 +12,7 @@ const visible = (src: string) =>
   src
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .split("\n")
-    .filter((l) => !/^\s*(\/\/|import )/.test(l) && !/===? "(nse-archives|Engine v0)"|replace\(\/|\?\? "v0"|crypto\.subtle|hasWebCrypto|engine: "Web Crypto" \||source: "nse-archives"|api<LedgerHead>/.test(l))
+    .filter((l) => !/^\s*(\/\/|import )/.test(l) && !/===? "(nse-archives|Engine v0)"|replace\(\/|\?\? "v0"|crypto\.subtle|hasWebCrypto|engine: "Web Crypto" \||source: "nse-archives"|api<LedgerHead>|sub\.endpoint/.test(l))
     .map((l) => l.replace(/\s\/\/ .*$/, ""));
 
 test("no page shows technical wording to users", () => {

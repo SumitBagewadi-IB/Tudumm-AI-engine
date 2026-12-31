@@ -27,6 +27,9 @@ function set(next: SessionState) {
 export function getSession(): SessionState {
   return state;
 }
+export function onSession(f: () => void) {
+  listeners.add(f);
+}
 export function useSession(): SessionState {
   return useSyncExternalStore(
     (l) => {

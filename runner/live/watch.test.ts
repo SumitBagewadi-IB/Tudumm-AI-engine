@@ -184,13 +184,13 @@ test("feed, server, edge and browser limits add up to a minute at most", () => {
   }
   // NSE futures and option chains, commodities and currencies, India VIX
   const route = (name: string) => 1000 * ms("../../worker/src/market/routes.ts", new RegExp(`at, (\\d+), ["\`]${name}`));
-  const [segs, evidence, live] = ["../../web/src/api/segments.ts", "../../web/src/components/LiveEvidence.tsx", "../../web/src/api/live.ts"];
+  const [segs, evidence, live] = ["../../web/src/api/segments.ts", "../../web/src/api/chain.ts", "../../web/src/api/live.ts"];
   const server = L.LIVE_MAX_SEC * 1000;
   assert.ok(2 * server + route("segments") + ms(segs!, /FNO_KEEP_MS = ([\d_]+)/) <= 60_000);
   assert.ok(D.CHAIN_MAX_MS + server + route("derivatives") + ms(evidence!, /CHAIN_KEEP_MS = ([\d_]+)/) <= 60_000);
   assert.ok(D.CHAIN_MAX_MS + server + ms(live!, /KEEP_MS = \{ s: [\d_]+, d: ([\d_]+)/) <= 60_000);
   assert.ok(S.SEG_MAX_SEC * 1000 + route("segments") + Math.max(ms(segs!, /REST_KEEP_MS = ([\d_]+)/), ms(live!, /KEEP_MS = \{ s: ([\d_]+)/)) <= 60_000);
-  assert.ok(ms("../../worker/src/market/views.ts", /VIX_MAX_MS = ([\d_]+)/) + route("context") + ms(evidence!, /LEVEL_KEEP_MS = ([\d_]+)/) <= 60_000);
+  assert.ok(ms("../../worker/src/market/views.ts", /VIX_MAX_MS = ([\d_]+)/) + route("context") + ms("../../web/src/components/LiveEvidence.tsx", /LEVEL_KEEP_MS = ([\d_]+)/) <= 60_000);
 });
 
 test("Sensex in the header: live in the session, the close after it, nothing old", async () => {

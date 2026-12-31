@@ -47,9 +47,9 @@ export function SessionChip({ showTime = true }: { showTime?: boolean }) {
   const now = useNow(15_000);
   const s = nseSession(now);
   return (
-    <span className={`schip schip--${s.state}`} title={`${s.label}: ${s.status} · ${s.hours}`}>
+    <span className={`schip schip--${s.state}`} title={`Market: ${s.status} · ${s.hours}`}>
       <SessionDot state={s.state} />
-      <span className="schip__lab">{s.label}</span>
+      <span className="visually-hidden">Market</span>
       {showTime && <span className="schip__time mono">{s.time}</span>}
       <span className="schip__st">{s.status}</span>
     </span>

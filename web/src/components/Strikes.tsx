@@ -36,7 +36,7 @@ export function useLot(symbol: string): number | null {
 }
 
 /** The strike prices near the current price, with what one lot costs and the name to look for in a broker's app. */
-export function Strikes({ inst, future, each = 2, from }: { inst: Instrument; future?: { price: number; expiry: string } | null; each?: number; from: string }) {
+export function Strikes({ inst, future, each = 2, card = false, from }: { inst: Instrument; future?: { price: number; expiry: string } | null; each?: number; /** In a list of cards: every card shows the same parts. */ card?: boolean; from: string }) {
   const live = liveOptions(inst.symbol);
   const [all, setAll] = useState(false);
   const [pick, setPick] = useState<{ strike: number; side: Side } | null>(null);
@@ -91,7 +91,7 @@ export function Strikes({ inst, future, each = 2, from }: { inst: Instrument; fu
           Expire {dayText(expiry)} ({days === 0 ? "today" : days === 1 ? "1 day" : `${days} days`}){lot ? ` · Lot ${lot.toLocaleString("en-IN")}` : ""}
         </span>
       </header>
-      {call && (
+      {call && !card && (
         <p className="strikes__note">
           {call.direction === "LONG" ? "Tudumm expects a rise. Calls (CE) gain when the price rises." : inst.assetClass === "index" ? "Tudumm expects a fall. Puts (PE) gain when the price falls." : "Tudumm expects a fall. Puts (PE) gain when the price falls. Shares can't be sold short overnight, so holding this needs a put or a future."}
         </p>
@@ -130,8 +130,8 @@ export function Strikes({ inst, future, each = 2, from }: { inst: Instrument; fu
           </button>
         )}
         {fut && (
-          <button type="button" className="btn btn--sm" title="Copy this name and search for it in your broker's app" onClick={() => void copyText(futureName(inst.symbol, fut.expiry), "Future's name copied")}>
-            <Copy size={13} aria-hidden="true" /> {futureName(inst.symbol, fut.expiry)} · {fmtPrice(inst, fut.price)}
+          <button type="button" className="btn btn--sm" title={`Copy ${futureName(inst.symbol, fut.expiry)}, the name to search for in your broker's app`} onClick={() => void copyText(futureName(inst.symbol, fut.expiry), `${futureName(inst.symbol, fut.expiry)} copied`)}>
+            <Copy size={13} aria-hidden="true" /> Future {fmtPrice(inst, fut.price)}
           </button>
         )}
       </div>
