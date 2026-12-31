@@ -222,7 +222,7 @@ function Row({ t, edit, remove }: { t: Trade; edit: (closing: boolean) => void; 
             <b className={upDown(v)}>
               {arrow(v)} {fmtMoney(Math.abs(v))}
             </b>
-            <small className="t3">{open ? `at ₹${fmtNum(now as number, 2)} now` : risk ? fmtR(v / risk) : ""}</small>
+            <small className="t3">{open ? `at ₹${fmtNum(now as number, 2)}` : risk ? fmtR(v / risk) : ""}</small>
           </>
         )}
       </div>

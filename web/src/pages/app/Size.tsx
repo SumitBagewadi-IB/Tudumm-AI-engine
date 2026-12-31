@@ -108,7 +108,7 @@ export default function Size() {
           </Field>
           {kind === "share" && inst && inst.assetClass !== "index" && Number.isFinite(live) && (
             <button type="button" className="u-link tr__keep" onClick={() => setEntry(live.toFixed(2))}>
-              Use the current price, ₹{fmtNum(live, 2)}
+              Use the latest price, ₹{fmtNum(live, 2)}
             </button>
           )}
           <div className="tr__two">
