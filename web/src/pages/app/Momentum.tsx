@@ -17,7 +17,7 @@ import { isTrade } from "../../engine/types";
 import { issuedAtMs, useNow, useStatuses, useTick } from "../../engine/live";
 import { trackingStore, toggleIn, useProfile, useStore, watchlistStore } from "../../engine/profile";
 import { closeness } from "../../engine/readiness";
-import { mood, moodForce, type Side } from "../../engine/mood";
+import { mood, moodForce, sectorMoods, type Side } from "../../engine/mood";
 import { CallAlertBell, toggleTracking, useCallAlert } from "../../components/callAlerts";
 import { HowItDecides } from "../../components/Readiness";
 import { MoodChecks, MoodIcon, MoodRing, MoodScale, MoodTag } from "../../components/Mood";
@@ -55,6 +55,7 @@ export function Momentum() {
   const [sort, setSort] = useState<Sort>("confidence");
   const [showSit, setShowSit] = useState(true);
   const [side, setSide] = useState<Side | null>(null);
+  const [sector, setSector] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   // filter_change (debounced; skip the initial render)
@@ -75,6 +76,7 @@ export function Momentum() {
   const resetFilters = () => {
     setSeg("all");
     setSide(null);
+    setSector(null);
     setStyles([]);
     setDir("all");
     setStatus("all");
@@ -83,6 +85,7 @@ export function Momentum() {
   };
   const isDefault =
     side === null &&
+    sector === null &&
     dir === "all" &&
     status === "all" &&
     sort === "confidence" &&
@@ -116,7 +119,7 @@ export function Momentum() {
     // ds: re-run when a live poll swaps the dataset
   }, [seg, styles, dir, status, sort, showSit, statuses, ds]);
   const bySegment = useMemo(() => instruments.filter((i) => seg !== "stocks" || i.assetClass !== "index"), [seg, ds]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shownList = side ? list.filter((i) => mood(i.signal).side === side) : list;
+  const shownList = list.filter((i) => (!side || mood(i.signal).side === side) && (!sector || i.sector === sector));
 
   const toggleStyle = (s: Style) => setStyles((l) => (l.includes(s) ? l.filter((x) => x !== s) : [...l, s]));
   const live_ = instruments.filter((i) => ["active", "pending", "t1_hit"].includes(statuses[i.symbol])).length;
@@ -137,7 +140,7 @@ export function Momentum() {
     <div className="feed">
       <div className="feed__main">
         <h1 className="sr-only">Momentum</h1>
-        <SideBar list={bySegment} side={side} pick={setSide} />
+        <SideBar list={bySegment} side={side} pick={setSide} sector={sector} pickSector={setSector} />
         <WatchStrip />
 
         <div className="mfilters">
@@ -377,7 +380,7 @@ const SIDES: { side: Side; label: string }[] = [
 const FIRST = 18;
 
 /** How much of the market reads each way. Each count filters the page. */
-function SideBar({ list, side, pick }: { list: Instrument[]; side: Side | null; pick: (s: Side | null) => void }) {
+function SideBar({ list, side, pick, sector, pickSector }: { list: Instrument[]; side: Side | null; pick: (s: Side | null) => void; sector: string | null; pickSector: (s: string | null) => void }) {
   const sides = list.map((i) => mood(i.signal).side);
   const n = (x: Side) => sides.filter((s) => s === x).length;
   return (
@@ -396,8 +399,40 @@ function SideBar({ list, side, pick }: { list: Instrument[]; side: Side | null; 
       <div className="mbar__line" aria-hidden="true">
         {SIDES.map((x) => (n(x.side) ? <i key={x.side} className={`is-${x.side}`} style={{ flexGrow: n(x.side) }} /> : null))}
       </div>
+      <Sectors list={list} sector={sector} pick={pickSector} />
       <HowItDecides />
     </section>
+  );
+}
+
+/** Which sectors lean up or down, strongest first. Closed until asked for, so the cards stay near the top. */
+function Sectors({ list, sector, pick }: { list: Instrument[]; sector: string | null; pick: (s: string | null) => void }) {
+  const { all, sectors } = sectorMoods(list);
+  if (!all) return null;
+  return (
+    <details className="howto sectors">
+      <summary>
+        Whole market: <b className={`is-${all.side}`}>{all.label}</b>
+        {sector ? ` · Showing ${sector}` : " · See each sector"}
+      </summary>
+      <ul>
+        {sectors.map((x) => (
+          <li key={x.name}>
+            <button type="button" aria-pressed={sector === x.name} onClick={() => pick(sector === x.name ? null : x.name)}>
+              <b>{x.name}</b>
+              <i className="sectors__bar" aria-hidden="true">
+                <i className={x.score < 0 ? "is-bear" : "is-bull"} style={{ [x.score < 0 ? "right" : "left"]: "50%", width: `${Math.min(50, Math.abs(x.score) / 2)}%` }} />
+              </i>
+              <span className={`is-${x.side}`}>{x.label}</span>
+              <small>
+                {x.bull} up · {x.bear} down
+              </small>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="t3">The average reading of the stocks Tudumm follows, not of every stock in the sector. Tap one to see its stocks.</p>
+    </details>
   );
 }
 

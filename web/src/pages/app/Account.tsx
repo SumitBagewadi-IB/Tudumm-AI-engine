@@ -7,7 +7,7 @@ import { useDocumentTitle } from "../../components/hooks";
 import { EmptyState, Switch, toast } from "../../components/ui";
 import { fmtAsOf } from "../../components/badges";
 import { useSession, openSignIn, requestSignOut, signedOutLocally, patchMe, refreshMe } from "../../api/session";
-import { alertsApi, consentApi, meApi } from "../../api/endpoints";
+import { alertsApi, billingApi, consentApi, meApi } from "../../api/endpoints";
 import { offerForLimit, sleeping, useCallAlert } from "../../components/callAlerts";
 import { ExportCalls } from "../../components/ExportCalls";
 import { PlanButton, StaySignedIn } from "../../components/plans";
@@ -18,6 +18,7 @@ import { setAnalyticsEnabled, useAnalyticsEnabled } from "../../api/events";
 import type { Alert, Consent, Me, SessionRow } from "../../api/types";
 import { PERSONA_BY_ID, useProfile } from "../../engine/profile";
 import { fmtMoney } from "../../engine/format";
+import { paidText, planName } from "../../components/pay";
 
 /* ---------------- helpers ---------------- */
 
@@ -248,6 +249,7 @@ function SignedIn({ me }: { me: Me }) {
       <div className="acct__grid">
         <InviteCard from="account" />
         <PlanSection me={me} />
+        <PaymentsSection />
         <ProfileSection me={me} />
         <AlertsSection me={me} />
         <DeviceAnchor />
@@ -311,6 +313,42 @@ function PlanSection({ me }: { me: Me }) {
       {p.id === "elite" && p.expiresAt && <PlanButton plan="elite" from="account" />}
       {p.id === "elite" && <ExportCalls />}
       <StaySignedIn />
+    </Section>
+  );
+}
+
+/* ---------------- payments ---------------- */
+function PaymentsSection() {
+  const p = useApi("me:payments", billingApi.payments, { staleMs: 30_000 });
+  if (p.error && !p.data)
+    return (
+      <Section title="Payments">
+        <p className="acct__hint">
+          Your payments didn't load.{" "}
+          <button type="button" className="u-link" onClick={() => void p.reload()}>
+            Try again
+          </button>
+        </p>
+      </Section>
+    );
+  if (!p.data?.items.length) return null; // most people have none: nothing to show
+  return (
+    <Section title="Payments">
+      <ul className="pays">
+        {p.data.items.map((x) => (
+          <li key={x.id}>
+            <span>
+              <b>{planName(x.plan)}</b>
+              <small className="t3">
+                {fmtDay(x.at)}
+                {x.status === "refunded" ? " · Refunded" : x.status === "orphaned" ? " · Not added to a plan" : ""}
+              </small>
+            </span>
+            <span className="mono">{paidText(x)}</span>
+            {x.status === "orphaned" ? <Link className="u-link" to="/app/support">Tell support</Link> : <Link className="u-link" to={`/app/receipt/${x.id}`}>Receipt</Link>}
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }

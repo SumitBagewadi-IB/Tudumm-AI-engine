@@ -5,7 +5,6 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 import { Activity, ArrowUpRight, Calculator, LayoutGrid, NotebookPen, Radar, Search, Sparkles, Star, UserRound, UsersRound, Wallet } from "lucide-react";
 import { LogoMark, Wordmark } from "../../components/Logo";
 import { SessionChip, Toaster } from "../../components/ui";
-import { IndexStrip } from "../../components/IndexStrip";
 import { DataBanner, Disclaimer, EngineTag, LegalLinks, OfflineBanner } from "../../components/badges";
 import { AnnouncementBar, AuthControl, SignOutDialog } from "../../components/AccountChrome";
 import { SharedBanner, ShareSheet } from "../../components/share";
@@ -129,7 +128,6 @@ export function AppShell() {
             <PlanChip />
             <AuthControl />
           </div>
-          <IndexStrip />
         </header>
         <div className="banners">
           <AnnouncementBar />

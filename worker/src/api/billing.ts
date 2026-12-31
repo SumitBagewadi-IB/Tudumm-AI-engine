@@ -53,6 +53,12 @@ async function getBilling(c: Ctx): Promise<Response> {
   });
 }
 
+/** What this person has paid. Payments that never reached their plan are shown too, so nothing they paid is hidden. */
+async function listPayments(c: Ctx): Promise<Response> {
+  const user = requireUser(c);
+  return json({ items: await all(c.env, "SELECT id, provider, provider_ref AS ref, amount_minor AS amountMinor, currency, plan, status, created_at AS at FROM payments WHERE user_id = ? ORDER BY created_at DESC LIMIT 100", user.id) });
+}
+
 /* ---------------- free Intermediate trial, and "tell me when it opens" ---------------- */
 
 /** One trial per mailbox: name+anything@ is the same person, and Gmail ignores dots. */
@@ -595,6 +601,7 @@ async function stripeWebhook(c: Ctx): Promise<Response> {
 
 export const billingRoutes: RouteDef[] = [
   { method: "GET", path: "/api/v1/billing", auth: "optional", handler: getBilling },
+  { method: "GET", path: "/api/v1/billing/payments", auth: "user", cookieOnly: true, handler: listPayments },
   { method: "POST", path: "/api/v1/billing/checkout", auth: "user", cookieOnly: true, handler: checkout },
   { method: "POST", path: "/api/v1/billing/trial", auth: "user", cookieOnly: true, handler: startTrial },
   { method: "POST", path: "/api/v1/billing/interest", auth: "user", cookieOnly: true, handler: addInterest },

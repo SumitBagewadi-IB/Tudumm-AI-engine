@@ -10,6 +10,7 @@ import { fmtMoney, fmtNum, fmtPrice } from "../engine/format";
 import { around, dayName, futureName, levelMarks, nearestStrike, oneLot, optionName, rowsOf } from "../engine/order";
 import { isTrade, type Instrument } from "../engine/types";
 import { fmtAsOf } from "./badges";
+import { Payoff } from "./Payoff";
 import { withValues } from "./trading";
 import { toast } from "./ui";
 
@@ -185,6 +186,7 @@ function Contract({ moving, oi, priced, inst, side, row, expiry, lot, from }: { 
       ) : (
         <p>{moving ? "No confirmed price at this moment. It may be back in a few seconds." : "Nobody traded this one, so there is no fair price to show."} Your broker's app has the current offers.</p>
       )}
+      {sum && lot && price !== null && <Payoff side={side} strike={row[0]} price={price} lot={lot} symbol={inst.symbol} />}
       {sum && (
         <Link className="u-link" to={withValues("/app/size", { kind: "option", symbol: inst.symbol, contract: name, entry: price, lot })}>
           How many lots can I afford?

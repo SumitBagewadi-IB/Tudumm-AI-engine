@@ -84,6 +84,24 @@ export function mood(s: Signal): Mood {
   else if (!noTrend) parts.push("No check points clearly either way.");
   return { ...base, side, strong, score, label: side === "neutral" ? "Neutral" : `${strong ? "Strong " : ""}${side}`.replace(/^./, (x) => x.toUpperCase()), why: parts.join(" ") };
 }
+export interface GroupMood { name: string; score: number; side: Side; label: string; bull: number; bear: number; known: number }
+function group(name: string, list: Mood[]): GroupMood | null {
+  const seen = list.filter((m) => m.side !== null);
+  if (!seen.length) return null;
+  const score = Math.round(seen.reduce((n, m) => n + m.score, 0) / seen.length);
+  const side: Side = Math.abs(score) < LINE ? "neutral" : score > 0 ? "bull" : "bear";
+  const label = side === "neutral" ? "Mixed" : `${Math.abs(score) >= STRONG ? "Strong " : ""}${side}`.replace(/^./, (x) => x.toUpperCase());
+  return { name, score, side, label, bull: seen.filter((m) => m.side === "bull").length, bear: seen.filter((m) => m.side === "bear").length, known: seen.length };
+}
+/** The stocks' readings averaged, together and by sector, most bullish first. Indices would count their stocks twice, so they're left out. */
+export function sectorMoods(list: { sector?: string; assetClass: string; signal: Signal }[]): { all: GroupMood | null; sectors: GroupMood[] } {
+  const stocks = list.filter((i) => i.assetClass !== "index").map((i) => ({ sector: i.sector ?? "Other", m: mood(i.signal) }));
+  const names = [...new Set(stocks.map((x) => x.sector))];
+  return {
+    all: group("All", stocks.map((x) => x.m)),
+    sectors: names.map((n) => group(n, stocks.filter((x) => x.sector === n).map((x) => x.m))).filter((g): g is GroupMood => !!g).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)),
+  };
+}
 /** Most bullish first when positive is wanted; how far from zero otherwise. */
 export const moodForce = (s: Signal): number => {
   const m = mood(s);

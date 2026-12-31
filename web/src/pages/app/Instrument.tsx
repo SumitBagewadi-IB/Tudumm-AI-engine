@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Bookmark, BookmarkCheck, ChevronRight, Star } from "lucide-react";
+import { Bookmark, BookmarkCheck, ChevronRight, Columns3, Star } from "lucide-react";
 import { LayerEvidence } from "../../components/Evidence";
 import { Strikes, useLot } from "../../components/Strikes";
 import { CopyOrder, SignalCard, regimeLabel } from "../../components/SignalCard";
@@ -131,6 +131,9 @@ function InstrumentView({ inst }: { inst: Inst }) {
             <Star size={15} aria-hidden="true" fill={starred ? "currentColor" : "none"} />
             {starred ? "Watching" : "Watchlist"}
           </button>
+          <Link className="btn" to={`/app/compare?s=${encodeURIComponent(inst.symbol)}`}>
+            <Columns3 size={15} aria-hidden="true" /> Compare
+          </Link>
           <ShareButton className="btn btn--wa" item={() => instrumentItem(inst, t, status, "instrument")} />
           {trade && (
             <button type="button" className={`btn ${tracked ? "btn--on" : ""}`} aria-pressed={tracked} onClick={() => toggleTracking(inst.symbol)}>

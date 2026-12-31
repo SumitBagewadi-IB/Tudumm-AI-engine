@@ -13,6 +13,7 @@ import { toast } from "../../components/ui";
 import { arrow, fmtDate, fmtMoney, fmtNum, fmtR, upDown } from "../../engine/format";
 import { ENOUGH, pastStop, planned, result, stats, toCsv, type Trade } from "../../engine/journal";
 import { useAllTicks } from "../../engine/live";
+import { chargesOf, usualBrokerage, wayOf } from "../../engine/charges";
 import { amount } from "../../engine/size";
 import { getInstrument, useDataset } from "../../engine/universe";
 
@@ -284,6 +285,15 @@ function TradeForm({ start, signedIn, close, saved }: { start: Editing; signedIn
     return { id: t.id, symbol: f.symbol.trim(), kind, contract: (kind !== "share" && f.contract.trim()) || null, side, qty: v.qty as number, entry: v.entry as number, stop: v.stop, target: v.target, openedOn: f.openedOn, exit: done ? v.exit : null, closedOn: done ? f.closedOn : null, charges: v.charges, reason: f.reason.trim() || null, lesson: (done && f.lesson.trim()) || null };
   };
   const now = read();
+  const estimate = () => {
+    if (typeof now === "string" || now.exit === null) return setErr(typeof now === "string" ? now : null);
+    const way = wayOf(now.kind, now.openedOn === now.closedOn);
+    const [buy, sell] = side === "buy" ? [now.entry, now.exit] : [now.exit, now.entry];
+    const c = chargesOf({ way, qty: now.qty, buy, sell, ...usualBrokerage(way) });
+    setErr(null);
+    setF((x) => ({ ...x, charges: c.total.toFixed(2) }));
+    toast("Filled in with an estimate. Your contract note has the exact amount.");
+  };
   const preview = typeof now === "string" || now.exit === null ? null : result(now);
 
   const submit = async () => {
@@ -371,6 +381,9 @@ function TradeForm({ start, signedIn, close, saved }: { start: Editing; signedIn
               <input className="input mono" inputMode="decimal" value={f.charges} onChange={put("charges")} />
             </Field>
           </div>
+          <button type="button" className="u-link tr__keep" onClick={estimate}>
+            Estimate the charges for me
+          </button>
           <Field label="What did you learn?" hint="Optional">
             <textarea className="input" rows={2} maxLength={500} value={f.lesson} onChange={put("lesson")} />
           </Field>

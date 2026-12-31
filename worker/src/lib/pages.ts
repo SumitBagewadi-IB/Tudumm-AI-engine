@@ -13,6 +13,8 @@ export const PAGES: Record<string, PageText> = {
   "/app/portfolio": { title: "Your portfolio, read: bull, neutral or bear · Tudumm", description: `Add the shares you own from any broker and see how much of your money reads bull, neutral or bear today. ${NOTE}`, image: "portfolio" },
   "/app/size": { title: "Position size calculator: how many shares or lots · Tudumm", description: `Enter your price, your stop and what you can afford to lose. See how many NSE shares, futures or option lots fit. ${NOTE}`, image: "home" },
   "/app/journal": { title: "Trade journal: what you made, lost and learned · Tudumm", description: `Write down each trade and why you took it. See your results after charges. ${NOTE}`, image: "home" },
+  "/app/charges": { title: "Brokerage and tax calculator for NSE trades · Tudumm", description: `STT, exchange charges, GST and stamp duty on shares, futures and options, and the price where you break even. ${NOTE}`, image: "home" },
+  "/app/compare": { title: "Compare NSE stocks side by side · Tudumm", description: `Put up to four stocks next to each other: price, reading and what each check shows. ${NOTE}`, image: "momentum" },
   "/app/opportunities": { title: "Stocks from the nightly NSE scan · Tudumm", description: `Every NSE share, tested after each close. A list to research, not calls to buy. ${NOTE}`, image: "opportunities" },
   "/app/analysts": { title: "AI Analysts and research analysts · Tudumm", description: `Three AI Analysts list the NSE shares that pass their tests each evening. People publish the calls. ${NOTE}`, image: "analysts" },
   "/app/segments": { title: "NSE stocks: live prices and trends · Tudumm", description: `Latest prices and trends on one page. ${NOTE}`, image: "segments" },

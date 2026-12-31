@@ -157,3 +157,38 @@ export function summary(list: Read[]): Summary {
   }
   return s;
 }
+
+export interface HealthLine { id: "one" | "sector" | "count" | "mood" | "loss"; ok: boolean; title: string; text: string }
+const pctOf = (a: number, all: number) => Math.round((a / all) * 100);
+/** How spread out the money is and where it leans. Only holdings with a current price count. */
+export function health(list: (Read & { sector: string | null })[]): HealthLine[] {
+  const rows = list.filter((r): r is Read & { sector: string | null; price: number } => r.price !== null && r.price * r.qty > 0).map((r) => ({ ...r, v: r.price * r.qty }));
+  const all = rows.reduce((n, r) => n + r.v, 0);
+  if (!(all > 0)) return [];
+  const out: HealthLine[] = [];
+  const big = rows.reduce((a, b) => (b.v > a.v ? b : a));
+  const p = pctOf(big.v, all);
+  out.push(p >= 25 ? { id: "one", ok: false, title: `${big.symbol} is ${p}% of your money.`, text: `If it fell 20%, you'd lose about ${Math.round(p / 5)}% of everything here.` } : { id: "one", ok: true, title: "No single stock dominates.", text: `The biggest, ${big.symbol}, is ${p}%.` });
+  const by = new Map<string, number>();
+  for (const r of rows) if (r.sector) by.set(r.sector, (by.get(r.sector) ?? 0) + r.v);
+  const known = [...by.values()].reduce((a, b) => a + b, 0);
+  const top = [...by].sort((a, b) => b[1] - a[1])[0];
+  // a sector can only be called big or small when most of the money has one
+  if (top && rows.length > 1) {
+    const s = pctOf(top[1], all);
+    if (s >= 40) out.push({ id: "sector", ok: false, title: `${s}% is in one sector: ${top[0]}.`, text: "Stocks in a sector often fall together." });
+    else if (known / all >= 0.8) out.push({ id: "sector", ok: true, title: "Spread over sectors.", text: `The biggest, ${top[0]}, is ${s}%.` });
+  }
+  if (rows.length < 5) out.push({ id: "count", ok: false, title: rows.length === 1 ? "You own one stock." : `You own ${rows.length} stocks.`, text: "With so few, one bad result matters a lot." });
+  else if (rows.length > 30) out.push({ id: "count", ok: false, title: `You own ${rows.length} stocks.`, text: "That's a lot to keep an eye on." });
+  else out.push({ id: "count", ok: true, title: `You own ${rows.length} stocks.`, text: "Enough to spread the risk, few enough to follow." });
+  const read = rows.filter((r) => r.side !== null);
+  const readV = read.reduce((n, r) => n + r.v, 0);
+  if (readV / all >= 0.5) {
+    const bear = pctOf(read.filter((r) => r.side === "bear").reduce((n, r) => n + r.v, 0), readV);
+    out.push(bear >= 50 ? { id: "mood", ok: false, title: `${bear}% reads bear today.`, text: "That's of the stocks Tudumm has a reading for." } : { id: "mood", ok: true, title: `${bear}% reads bear today.`, text: "That's of the stocks Tudumm has a reading for." });
+  }
+  const deep = rows.filter((r) => r.avg > 0 && r.price / r.avg <= 0.75);
+  if (deep.length) out.push({ id: "loss", ok: false, title: deep.length === 1 ? `${deep[0]!.symbol} is down ${Math.round((1 - deep[0]!.price / deep[0]!.avg) * 100)}% since you bought.` : `${deep.length} stocks are down 25% or more since you bought.`, text: `Check that your reason for owning ${deep.length === 1 ? "it" : "them"} still holds.` });
+  return out;
+}
