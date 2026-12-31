@@ -100,8 +100,11 @@ export async function encryptPush(text: string, p256dh: string, auth: string, ow
 
 export interface PushTarget { endpoint: string; p256dh: string; auth: string }
 export interface PushText { title: string; body: string; link: string; tag: string }
+export type PushResult = "sent" | "gone" | "failed";
+export interface PushJob { to: PushTarget; text: PushText; ttl: number }
+export const sendPushes = (env: Env, jobs: PushJob[]): Promise<PushResult[]> => Promise.all(jobs.map((j) => sendPush(env, j.to, j.text, j.ttl)));
 /** "gone" = the browser no longer wants them; forget the address. */
-export async function sendPush(env: Env, to: PushTarget, m: PushText, ttlSec: number, now = Date.now()): Promise<"sent" | "gone" | "failed"> {
+export async function sendPush(env: Env, to: PushTarget, m: PushText, ttlSec: number, now = Date.now()): Promise<PushResult> {
   try {
     const body = await encryptPush(JSON.stringify({ t: m.title.slice(0, 120), b: m.body.slice(0, 300), l: m.link, g: m.tag.slice(0, 120) }), to.p256dh, to.auth);
     const res = await fetch(to.endpoint, {

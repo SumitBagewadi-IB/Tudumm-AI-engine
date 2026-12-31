@@ -4,14 +4,16 @@ import { json } from "../lib/edge";
 import { newId, nowIso } from "../lib/db";
 import { HttpError, readJsonObject } from "../lib/http";
 import { logError } from "../lib/log";
-import { pushEndpointOk, pushKey, pushKeysOk, sendPush, type PushTarget, type PushText } from "../lib/push";
+import { pushEndpointOk, pushKey, pushKeysOk, sendPush, sendPushes, type PushJob, type PushResult, type PushTarget } from "../lib/push";
 import { enforce } from "../lib/ratelimit";
 import type { Ctx, RouteDef } from "./context";
 import { requireUser } from "./context";
 
 const PER_PERSON = 10;
-/** Encrypting one takes about 1 ms, and the free Workers plan allows 10 ms a run (and 50 requests). Raise it on the paid plan. */
-const PER_RUN = 10;
+/** Encrypting one takes about 1 ms, and the free Workers plan allows 10 ms and 50 requests a run. So they go out in
+ *  small groups, each a run of its own (PriceHub.sendPushes). */
+const PER_GROUP = 8;
+const PER_EVENT = 200;
 /** A price alert that arrives hours late is wrong; news about a plan or a reply isn't. */
 const TTL_SEC: Record<string, number> = { price_alert: 1_800, new_signal: 4 * 3_600, signal_update: 4 * 3_600 };
 
@@ -29,11 +31,23 @@ export async function pushNotes(env: Env, notes: PushNote[]): Promise<number> {
     const of = new Map<string, (PushTarget & { id: string })[]>();
     for (const r of res.results ?? []) of.set(r.user_id, [...(of.get(r.user_id) ?? []), r]);
     const jobs = notes.flatMap((n) => (of.get(n.u) ?? []).map((to) => ({ n, to })));
-    if (jobs.length > PER_RUN) logError("push.limit", new Error(`${jobs.length - PER_RUN} of ${jobs.length} notifications were left to the bell and email`));
-    const out = await Promise.all(jobs.slice(0, PER_RUN).map(async ({ n, to }) => ({ to, r: await sendPush(env, to, { title: n.t, body: n.b, link: n.l, tag: n.d } satisfies PushText, TTL_SEC[n.k] ?? 86_400) })));
-    const gone = out.filter((x) => x.r === "gone").map((x) => x.to.id);
+    const most = env.HUB ? PER_EVENT : PER_GROUP;
+    if (jobs.length > most) logError("push.limit", new Error(`${jobs.length - most} of ${jobs.length} notifications were left to the bell and email`));
+    const list = jobs.slice(0, most).map(({ n, to }): PushJob => ({ to: { endpoint: to.endpoint, p256dh: to.p256dh, auth: to.auth }, text: { title: n.t, body: n.b, link: n.l, tag: n.d }, ttl: TTL_SEC[n.k] ?? 86_400 }));
+    const groups = Array.from({ length: Math.ceil(list.length / PER_GROUP) }, (_, i) => list.slice(i * PER_GROUP, (i + 1) * PER_GROUP));
+    const hub = env.HUB?.get(env.HUB.idFromName("push")); // not the object that sends live prices
+    const out = (await Promise.all(groups.map(async (g): Promise<PushResult[]> => {
+      if (!hub) return sendPushes(env, g);
+      try {
+        return await hub.sendPushes(g);
+      } catch (e) {
+        logError("push.group", e); // the other groups still go out
+        return g.map(() => "failed");
+      }
+    }))).flat();
+    const gone = out.flatMap((r, i) => (r === "gone" ? [jobs[i]!.to.id] : []));
     if (gone.length) await env.DB.prepare("DELETE FROM push_subs WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(gone)).run();
-    return out.filter((x) => x.r === "sent").length;
+    return out.filter((r) => r === "sent").length;
   } catch (e) {
     logError("push.notes", e);
     return 0;

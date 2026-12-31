@@ -205,7 +205,7 @@ function TradeBody({
             {tracked ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
             {tracked ? "Tracking" : "Track"}
           </button>
-          <CopyOrder inst={inst} s={s} className="sc__track" from="momentum" />
+          {status !== "t1_hit" && <CopyOrder inst={inst} s={s} className="sc__track" from="momentum" />}
           <ShareButton className="sc__track sc__share" item={() => instrumentItem(inst, t, status, "signals")} />
         </footer>
       )}

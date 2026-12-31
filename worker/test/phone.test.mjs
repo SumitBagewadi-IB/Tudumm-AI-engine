@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { makeD1 } from "./d1.mjs";
 const push = await import("../src/lib/push.ts");
 const { handleApi } = await import("../src/api/router.ts");
+const { planNotices } = await import("../src/api/billing.ts");
 const { grantRewards, invite, attachReferral } = await import("../src/api/referrals.ts");
 const { systemNotes } = await import("../src/api/hooks.ts");
 const { createSession } = await import("../src/lib/session.ts");
@@ -119,14 +120,23 @@ test("signing out, a dead address or another account stops the notifications", a
   assert.equal((await withFetch(() => 201, () => note()))[1].length, 0);
 });
 
-test("limits: ten browsers a person, ten sends a run, a bad address refused, nothing without a key", async () => {
+test("limits: ten browsers a person, small groups, a bad address refused, nothing without a key", async () => {
   const s = await setup();
   const u = await s.add("u1");
   for (let i = 0; i < 12; i++) assert.equal((await u.call("POST", "/api/v1/push", sub(i))).status, 201);
   assert.equal(s.all("SELECT * FROM push_subs").length, 10);
   assert.equal((await u.call("POST", "/api/v1/push", sub(1, "evil.example"))).status, 400);
   const [, sent] = await withFetch(() => 201, () => systemNotes(s.env, Array.from({ length: 5 }, (_, i) => ({ user: "u1", title: "t", body: "b", link: "/app", dedupe: `n${i}` }))));
-  assert.equal(sent.length, 10);
+  assert.equal(sent.length, 8, "without the hub, one group");
+  const groups = [];
+  s.env.HUB = { idFromName: (n) => n, get: (n) => ({ sendPushes: async (g) => (groups.push([n, g.length]), g.map((_, i) => (i ? "sent" : "gone"))) }) };
+  const again = (n) => systemNotes(s.env, Array.from({ length: 3 }, (_, i) => ({ user: "u1", title: "t", body: "b", link: "/app", dedupe: `${n}${i}` })));
+  await again("h");
+  assert.deepEqual(groups, [["push", 8], ["push", 8], ["push", 8], ["push", 6]]);
+  assert.ok(s.all("SELECT * FROM push_subs").length < 10, "addresses that are gone are forgotten");
+  s.env.HUB.get = () => ({ sendPushes: async () => { throw new Error("down"); } });
+  assert.equal(await again("x"), 3, "a fault there never breaks the rest");
+  delete s.env.HUB;
   const off = await setup({ VAPID_PRIVATE_KEY: undefined });
   const w = await off.add("u1");
   assert.equal((await w.call("POST", "/api/v1/push", sub())).status, 503);
@@ -146,14 +156,20 @@ async function invited(s, by, id, email, isNew = true) {
 }
 const near = (a, b, w) => assert.ok(Math.abs(a - b) < 0.01, `${w}: ${a} vs ${b}`);
 
-test("the link remembers the invite and nothing else gets through it", () => {
-  const ok = invite("/r/abcdefgh");
+test("the link remembers the invite and nothing else gets through it", async () => {
+  const s = await setup();
+  const a = await s.add("ann");
+  const code = (await a.call("GET", "/api/v1/referrals")).json.link.split("/r/")[1];
+  const ok = await invite(s.env, `/r/${code.toLowerCase()}`);
   assert.equal(ok.headers.get("location"), "/?utm_source=friend");
-  assert.match(ok.headers.get("set-cookie"), /^__Host-tdm_ref=ABCDEFGH; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000$/);
-  for (const p of ["/r/", "/r/short", "/r//evil.com", "/r/ABCDEFG%0d%0aX", "/r/ABCDEFGHJ", "/r/ABCDEFG0"]) {
-    const r = invite(p);
-    assert.deepEqual([r.headers.get("location"), r.headers.get("set-cookie")], ["/", null], p);
-  }
+  assert.equal(ok.headers.get("set-cookie"), `__Host-tdm_ref=${code}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000`);
+  const plain = async (p) => {
+    const r = await invite(s.env, p);
+    assert.deepEqual([r.status, r.headers.get("location"), r.headers.get("set-cookie")], [302, "/", null], p);
+  };
+  for (const p of ["/r/", "/r/short", "/r//evil.com", "/r/ABCDEFG%0d%0aX", "/r/ABCDEFGHJ", "/r/ABCDEFG0", "/r/ABCDEFGH"]) await plain(p);
+  s.d1.raw.prepare("UPDATE users SET status = 'deleted' WHERE id = 'ann'").run();
+  await plain(`/r/${code}`); // nobody's link promises nothing
 });
 
 test("a friend's trial lasts 14 days and earns 7, once", async () => {
@@ -169,6 +185,7 @@ test("a friend's trial lasts 14 days and earns 7, once", async () => {
   assert.deepEqual([me.joined, me.started, me.earnedDays, me.waitingDays, me.left], [1, 1, 7, 0, 9]);
   const n = s.all("SELECT title, body FROM notifications WHERE user_id = 'ann'");
   assert.equal(n.length, 1);
+  assert.equal(await planNotices(s.env), 0, "a week just earned isn't followed by 'your plan ends in 7 days'");
   assert.ok(!/fay/i.test(JSON.stringify(n)), "the friend isn't named");
   const g = await invited(s, a, "gus");
   await g.call("POST", "/api/v1/billing/trial", {});
@@ -203,7 +220,8 @@ test("ten a year; Pro keeps the days for later; a running trial or paid plan jus
   assert.deepEqual([me.joined, me.waitingDays, me.earnedDays, me.left], [11, 70, 0, 0]);
   near(a.left(), 20, "Pro untouched");
   s.d1.raw.prepare("UPDATE users SET plan_expires_at = ? WHERE id = 'ann'").run(new Date(Date.now() - 1000).toISOString());
-  assert.equal(await grantRewards(s.env), 10);
+  // a few at a time, and two runs at once never add one twice
+  for (let i = 0; i < 12; i++) await Promise.all([grantRewards(s.env), grantRewards(s.env)]);
   near(a.left(), 70, "all of them once Pro ended");
   assert.equal(a.row().plan, "pro");
 

@@ -41,12 +41,14 @@ export function Strikes({ inst, future, each = 2, card = false, from }: { inst: 
   const [all, setAll] = useState(false);
   const [pick, setPick] = useState<{ strike: number; side: Side } | null>(null);
   const near = useApi(live ? null : "mkt:strikes", marketApi.strikes, { staleMs: 60_000, refreshMs: 10 * 60_000 });
-  const chain = useChain(inst.symbol, live || all);
   const t = useTick(inst.symbol);
+  const item = near.data?.items.find((x) => x.symbol === inst.symbol);
+  // the price has left the few strikes everybody is sent: this one name needs its whole list
+  const beyond = !!item?.more && Number.isFinite(t.price) && item.rows.length > 0 && (t.price < item.rows[0]![0] || t.price > item.rows[item.rows.length - 1]![0]);
+  const chain = useChain(inst.symbol, live || all || beyond);
   const status = useStatuses()[inst.symbol];
   const call = isTrade(inst.signal) && status !== "sit_out" ? inst.signal : null;
 
-  const item = near.data?.items.find((x) => x.symbol === inst.symbol);
   const d = chain.data?.available && chain.data.rows?.length ? chain.data : undefined;
   const rows: StrikeRow[] = useMemo(() => (d ? rowsOf(d) : (item?.rows ?? [])), [d, item]);
   const expiry = d?.expiry ?? item?.expiry ?? null;
@@ -56,13 +58,16 @@ export function Strikes({ inst, future, each = 2, card = false, from }: { inst: 
 
   if (!rows.length || !expiry || Date.parse(`${expiry}T10:00:00Z`) < Date.now()) {
     if ((live ? chain.loading : near.loading) && !rows.length) return <p className="strikes__note">Loading strike prices…</p>;
-    return <p className="strikes__note">Strike prices for the next expiry arrive this evening.</p>;
+    return <p className="strikes__note">{live ? "Strike prices are updating. They return in a moment." : near.error && !near.data ? "Strike prices couldn't load. Trying again." : "Strike prices for the next expiry arrive this evening."}</p>;
   }
   const fut = future ?? d?.futuresMarket ?? null;
   const at = nearestStrike(rows, price) ?? d?.atm ?? null;
+  const inside = !Number.isFinite(price) || (price >= rows[0]![0] && price <= rows[rows.length - 1]![0]);
   const shown = all ? rows : around(rows, at ?? rows[rows.length >> 1]![0], each);
   const when = d?.source === "5paisa" ? (d.stale ? "Prices are updating" : `Prices at ${fmtAsOf(d.asOf ?? "", { date: true })}`) : `Prices at the ${dayText(d?.tradeDate ?? item?.tradeDate ?? "")} close`;
-  const priced = d?.source === "5paisa" ? "now" : `at the ${dayText(d?.tradeDate ?? item?.tradeDate ?? "")} close`;
+  const moving = d?.source === "5paisa"; // a missing price is then one that isn't confirmed, not one without trades
+  const none = moving ? "Updating" : "No trades";
+  const priced = moving ? `at ${fmtAsOf(d?.asOf ?? "")}` : `at the ${dayText(d?.tradeDate ?? item?.tradeDate ?? "")} close`;
   const days = Math.max(0, Math.round((Date.parse(expiry) - Date.parse(new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10))) / 86_400_000));
   const hit = pick && rows.find((r) => r[0] === pick.strike);
   const cell = (r: StrikeRow, side: Side) => {
@@ -73,13 +78,13 @@ export function Strikes({ inst, future, each = 2, card = false, from }: { inst: 
         type="button"
         className={`strikes__px ${on ? "is-on" : ""}`}
         aria-pressed={on}
-        aria-label={`${r[0]} ${side}, ${v === null ? "no trades" : `₹${v}`}`}
+        aria-label={`${r[0]} ${side}, ${v === null ? none.toLowerCase() : `₹${v}`}`}
         onClick={() => {
           setPick(on ? null : { strike: r[0], side });
           if (!on) track("strike_view", { symbol: inst.symbol, side, from });
         }}
       >
-        {v === null ? <span className="t3">No trades</span> : fmtNum(v, 2)}
+        {v === null ? <span className="t3">{none}</span> : fmtNum(v, 2)}
       </button>
     );
   };
@@ -106,11 +111,11 @@ export function Strikes({ inst, future, each = 2, card = false, from }: { inst: 
         </thead>
         <tbody>
           {shown.map((r) => (
-            <tr key={r[0]} className={r[0] === at ? "is-near" : ""}>
+            <tr key={r[0]} className={r[0] === at && inside ? "is-near" : ""}>
               <td>{cell(r, "call")}</td>
               <th scope="row">
                 {r[0].toLocaleString("en-IN")}
-                {r[0] === at && <small>Nearest</small>}
+                {r[0] === at && inside && <small>Nearest</small>}
                 {marks.get(r[0])?.map((m) => <small key={m} className={m === "Stop" ? "c-short" : m === "Entry" ? "c-brand" : "c-long"}>{m}</small>)}
               </th>
               <td>{cell(r, "put")}</td>
@@ -118,7 +123,7 @@ export function Strikes({ inst, future, each = 2, card = false, from }: { inst: 
           ))}
         </tbody>
       </table>
-      {pick && hit && <Contract priced={priced} inst={inst} side={pick.side} row={hit} expiry={expiry} lot={lot} from={from} />}
+      {pick && hit && <Contract moving={moving} oi={d?.oiAvailable !== false} priced={priced} inst={inst} side={pick.side} row={hit} expiry={expiry} lot={lot} from={from} />}
       <p className="strikes__note">
         {when}. {pick ? "" : "Tap a price for its cost and name. "}
         {inst.assetClass === "index" ? "" : "Stock options held to expiry settle in shares, not cash."}
@@ -139,11 +144,11 @@ export function Strikes({ inst, future, each = 2, card = false, from }: { inst: 
   );
 }
 
-function Contract({ priced, inst, side, row, expiry, lot, from }: { priced: string; inst: Instrument; side: Side; row: StrikeRow; expiry: string; lot: number | null; from: string }) {
+function Contract({ moving, oi, priced, inst, side, row, expiry, lot, from }: { moving: boolean; /** Open lots are known. */ oi: boolean; priced: string; inst: Instrument; side: Side; row: StrikeRow; expiry: string; lot: number | null; from: string }) {
   const name = optionName(inst.symbol, expiry, row[0], side);
   const price = side === "call" ? row[1] : row[2];
   const open = side === "call" ? row[3] : row[4];
-  const lots = lot ? Math.floor(open / lot) : null;
+  const lots = lot && oi ? Math.floor(open / lot) : null;
   const sum = lot && price !== null ? oneLot(side, row[0], price, lot) : null;
   return (
     <div className="strikes__pick" aria-live="polite">
@@ -176,7 +181,7 @@ function Contract({ priced, inst, side, row, expiry, lot, from }: { priced: stri
           </div>
         </dl>
       ) : (
-        <p>Nobody traded this one, so there is no fair price to show. Your broker's app has the current offers.</p>
+        <p>{moving ? "No confirmed price at this moment. It may be back in a few seconds." : "Nobody traded this one, so there is no fair price to show."} Your broker's app has the current offers.</p>
       )}
       {lots !== null && lots < FEW_LOTS && <p className="c-short">Only {lots.toLocaleString("en-IN")} {lots === 1 ? "lot is" : "lots are"} open. It may be hard to sell again at a fair price.</p>}
       <p className="t3">{sum ? "Before brokerage and taxes. " : ""}Selling an option can lose far more than its price.</p>

@@ -19,10 +19,17 @@ const CODE_RE = new RegExp(`^[${USER_CODE_ALPHABET}]{8}$`);
 const yearAgo = () => new Date(Date.now() - 365 * 86_400_000).toISOString();
 
 /** tudumm.in/r/CODE: remember who invited this visitor for 30 days, then show the home page. */
-export function invite(pathname: string): Response {
+export async function invite(env: Env, pathname: string): Promise<Response> {
   const code = pathname.slice(3).toUpperCase();
-  const h = new Headers({ location: CODE_RE.test(code) ? "/?utm_source=friend" : "/", "cache-control": "no-store", "x-robots-tag": "noindex" });
-  if (CODE_RE.test(code)) h.append("set-cookie", hostCookie(COOKIE, code, { maxAge: 30 * 86_400, sameSite: "Lax" }));
+  // the home page promises a longer trial, so the link must still belong to somebody
+  let good = false;
+  try {
+    good = CODE_RE.test(code) && (await isFlagOn(env, "referrals")) && !!(await first(env, "SELECT 1 AS ok FROM ref_codes r JOIN users u ON u.id = r.user_id AND u.status = 'active' WHERE r.code = ?", code));
+  } catch (e) {
+    logError("referrals.invite", e); // the home page still opens
+  }
+  const h = new Headers({ location: good ? "/?utm_source=friend" : "/", "cache-control": "no-store", "x-robots-tag": "noindex" });
+  if (good) h.append("set-cookie", hostCookie(COOKIE, code, { maxAge: 30 * 86_400, sameSite: "Lax" }));
   return new Response(null, { status: 302, headers: h });
 }
 
@@ -57,7 +64,7 @@ export async function grantRewards(env: Env, only?: string): Promise<number> {
     env,
     `SELECT r.friend_id, r.referrer_id, r.reward_days, r.trial_at FROM referrals r JOIN users u ON u.id = r.referrer_id AND u.status = 'active'
      WHERE r.reward_days > 0 AND r.rewarded_at IS NULL AND (?1 IS NULL OR r.friend_id = ?1)
-       AND (u.plan = 'free' OR u.plan_expires_at <= ?2 OR (u.plan = 'pro' AND u.plan_expires_at IS NOT NULL)) LIMIT 10`,
+       AND (u.plan = 'free' OR u.plan_expires_at <= ?2 OR (u.plan = 'pro' AND u.plan_expires_at IS NOT NULL)) LIMIT 3`,
     only ?? null,
     nowIso(),
   );
@@ -70,6 +77,8 @@ export async function grantRewards(env: Env, only?: string): Promise<number> {
       const running = effectivePlan(u.plan, u.plan_expires_at) === "pro" ? u.plan_expires_at : null;
       const ends = new Date(Date.parse(running ?? now) + r.reward_days * 86_400_000).toISOString();
       await env.DB.batch([
+        // two runs can read the same reward: the second one fails here, and nothing is added twice
+        env.DB.prepare("UPDATE users SET plan = CASE WHEN EXISTS (SELECT 1 FROM referrals WHERE friend_id = ?1 AND rewarded_at IS NULL) THEN plan ELSE NULL END WHERE id = ?2").bind(r.friend_id, u.id),
         planChange(env, u, "pro", running ? u.plan_source : "default", ends), // fails, and so does the rest, if the plan moved
         env.DB.prepare("UPDATE plan_trials SET ends_at = ?1 WHERE user_id = ?2 AND ends_at = ?3").bind(ends, u.id, running ?? ""), // a running trial just gets longer
         env.DB.prepare("UPDATE referrals SET rewarded_at = ? WHERE friend_id = ?").bind(now, r.friend_id),

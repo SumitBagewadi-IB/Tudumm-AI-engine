@@ -47,7 +47,7 @@ export default {
       return secure(await handleApi(request, env, ctx), pathname);
     }
 
-    if (pathname.startsWith("/r/")) return secure(invite(pathname), pathname);
+    if (pathname.startsWith("/r/")) return secure(await invite(env, pathname), pathname);
     if (pathname === "/sitemap.xml") return secure(sitemap(url.origin), pathname);
     if (pathname === "/robots.txt") return secure(robots(url.origin), pathname);
 

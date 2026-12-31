@@ -174,7 +174,7 @@ export async function planNotices(env: Env): Promise<number> {
               EXISTS (SELECT 1 FROM plan_trials t WHERE t.user_id = u.id AND t.ends_at = u.plan_expires_at) AS trial,
               CASE WHEN u.plan_expires_at <= ?1 THEN 'plan-ended:' WHEN u.plan_expires_at <= ?3 THEN 'plan-ending-1:' WHEN u.plan_expires_at <= ?4 THEN 'plan-ending-3:' ELSE 'plan-ending-7:' END || u.plan_expires_at AS key
        FROM users u WHERE u.plan IN ('pro', 'elite') AND u.status = 'active' AND u.plan_expires_at > ?2 AND u.plan_expires_at <= ?5) x
-     WHERE NOT (trial AND key LIKE 'plan-ending-7:%')
+     WHERE NOT (key LIKE 'plan-ending-7:%' AND (trial OR EXISTS (SELECT 1 FROM referrals r WHERE r.referrer_id = x.id AND r.rewarded_at > ?6)))
        AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = x.id AND n.dedupe_key = x.key)
      ORDER BY ends LIMIT 8`,
     new Date(now).toISOString(),
@@ -182,6 +182,7 @@ export async function planNotices(env: Env): Promise<number> {
     inDays(86_400_000),
     inDays(3 * 86_400_000),
     inDays(7 * 86_400_000),
+    inDays(-86_400_000), // somebody who just earned a week was told when it ends
   );
   const kept = "Your watchlist, alerts and tracked list stay in your account.";
   const next = (p: PlanId) => (open ? `Continue for ${rupees(p)} for 30 days.` : "Payments aren't open yet; ask to be told when they are.");

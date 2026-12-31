@@ -227,9 +227,11 @@ function SignalPanel({ inst, s }: { inst: Inst; s: TradeSignal }) {
           <span>Invalidated if:</span> {s.invalidation}
         </p>
       )}
-      <div className="spanel__copy">
-        <CopyOrder inst={inst} s={s} className="btn btn--sm" from="instrument" />
-      </div>
+      {status !== "t1_hit" && ( // the entry is over and the stop has moved: these prices would be wrong to order now
+        <div className="spanel__copy">
+          <CopyOrder inst={inst} s={s} className="btn btn--sm" from="instrument" />
+        </div>
+      )}
       <PositionSizer inst={inst} s={s} />
     </section>
   );

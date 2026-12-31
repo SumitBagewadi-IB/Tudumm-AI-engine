@@ -13,7 +13,7 @@ test("contracts carry the name broker apps use", () => {
 test("order prices sit on a step the exchange accepts", () => {
   const s = { entryLow: 1267.16, entryHigh: 1278.97, stop: 1308.52, target1: 1219.88, target2: 1184.43 };
   assert.deepEqual(o.orderPrices(s), { tick: 0.1, entryLow: 1267.2, entryHigh: 1279, stop: 1308.5, target1: 1219.9, target2: 1184.4 });
-  for (const [p, t] of [[100, 0.01], [240, 0.05], [900, 0.05], [990, 0.1], [4_900, 0.5], [12_000, 1], [30_000, 5]] as const) assert.equal(o.tickFor(p), t, String(p));
+  for (const [p, t] of [[100, 0.01], [160, 0.01], [240, 0.05], [600, 0.05], [900, 0.1], [3_000, 0.1], [4_900, 0.5], [12_000, 1], [30_000, 5]] as const) assert.equal(o.tickFor(p), t, String(p));
   for (const v of [0.07, 123.456, 999.99, 4321.05]) for (const t of [0.01, 0.05, 0.1, 0.5, 1, 5]) assert.ok(Math.abs(o.toTick(v, t) / t - Math.round(o.toTick(v, t) / t)) < 1e-6);
 });
 test("the strikes shown surround the price, also at the ends of the list", () => {

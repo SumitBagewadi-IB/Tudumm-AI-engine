@@ -11,9 +11,9 @@ export const optionName = (symbol: string, expiry: string, strike: number, side:
 export const futureName = (symbol: string, expiry: string) => `${symbol} ${dayName(expiry)} FUT`;
 
 /** NSE's smallest price step for shares, by price. Brokers reject orders in between. NSE sets the step from last month's
- *  close, so near a border the coarser step is used: it is valid on both sides. */
+ *  close, which can be well above today's price. A coarser step is always accepted too, so there is room for a big fall. */
 export function tickFor(price: number): number {
-  const p = price * 1.1;
+  const p = price * 1.5;
   return p <= 250 ? 0.01 : p <= 1_000 ? 0.05 : p <= 5_000 ? 0.1 : p <= 10_000 ? 0.5 : p <= 20_000 ? 1 : 5;
 }
 export const toTick = (v: number, tick: number) => Number((Math.round(v / tick + 1e-9) * tick).toFixed(2));

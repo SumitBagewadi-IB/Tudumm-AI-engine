@@ -6,7 +6,7 @@ import { getConfigState } from "./config";
 import { track } from "./events";
 import { getSession, onSession } from "./session";
 
-const ON = "tudumm.push-on.v1"; // this person asked for them in this browser
+const ON = "tudumm.push-on.v1"; // who asked for them in this browser
 const SENT = "tudumm.push-sent.v1"; // who the server has this browser down for, and when it was last told
 const listeners = new Set<() => void>();
 
@@ -106,7 +106,7 @@ export async function turnOn(from: string): Promise<void> {
     if (!sub) throw new ApiError(503, "push_unavailable", "Notifications aren't available in this browser.");
     await tell(sub);
     on = true;
-    storage.set(ON, "1");
+    storage.set(ON, getSession().me?.user.id ?? "");
     track("push_on", { from });
   } finally {
     busy = false;
@@ -123,7 +123,7 @@ export async function turnOff(): Promise<void> {
       await sub.unsubscribe();
     }
     on = false;
-    storage.set(ON, "0");
+    storage.set(ON, "");
     storage.set(SENT, "");
     track("push_off", {});
   } finally {
@@ -160,7 +160,10 @@ async function sync() {
     return changed();
   }
   if (s.status !== "signed_in" || !s.me || !getConfigState().config?.pushKey || !canPush() || syncing) return changed();
-  if (storage.get(ON) !== "1" || Notification.permission !== "granted") return changed();
+  if (storage.get(ON) !== s.me.user.id || Notification.permission !== "granted") {
+    on = false; // somebody else may have asked for them in this browser
+    return changed();
+  }
   syncing = true;
   try {
     const sub = await subscription(true);
