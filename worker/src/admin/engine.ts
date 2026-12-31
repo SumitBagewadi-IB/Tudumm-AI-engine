@@ -16,11 +16,11 @@ const KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/;
 
 /** Refusals with a reason the operator can act on; anything else is a fault. */
 const REFUSED: Record<string, string> = {
-  not_found: "This signal no longer exists.",
-  already_closed: "This signal has already closed.",
-  market_closed: "The market is closed. This call can only be released while NSE is open, at a live price.",
-  already_moved: "The price has left the entry zone since this call was held, so releasing it would show users an entry they couldn't have taken. Leave it held or invalidate it.",
-  stale_price: "Live prices aren't current, so this call can't be closed at a fair price. Try again once live prices are back.",
+  not_found: "This consideration no longer exists.",
+  already_closed: "This consideration has already closed.",
+  market_closed: "The market is closed. This consideration can only be released while NSE is open, at a live price.",
+  already_moved: "The price has left the entry zone since this consideration was held, so releasing it would show users an entry they couldn't have taken. Leave it held or invalidate it.",
+  stale_price: "Live prices aren't current, so this consideration can't be closed at a fair price. Try again once live prices are back.",
 };
 
 async function guarded<T>(env: Env, actor: string, action: string, targetId: string | null, fn: () => Promise<T>): Promise<T> {

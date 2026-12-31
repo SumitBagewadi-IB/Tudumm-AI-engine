@@ -217,7 +217,7 @@ export default function UserDetail() {
               title={`Suspend ${u.email}?`}
               tone="danger"
               confirmLabel="Suspend account"
-              reason={{ required: true, placeholder: "e.g. Abuse report #12 — sharing signals in a paid Telegram group" }}
+              reason={{ required: true, placeholder: "e.g. Abuse report #12 — sharing considerations in a paid Telegram group" }}
               onConfirm={confirm}
               onClose={() => setAction(null)}
               pending={mut.pending}
@@ -446,7 +446,7 @@ function Lists({ d }: { d: Detail }) {
             <thead>
               <tr>
                 <th>Symbol</th>
-                <th>Signal</th>
+                <th>Consideration</th>
                 <th>Added</th>
               </tr>
             </thead>

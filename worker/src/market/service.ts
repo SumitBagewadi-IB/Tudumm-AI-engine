@@ -461,13 +461,13 @@ async function cycleOnce(db: MarketDb, input: CycleInput): Promise<CycleResult> 
       if (stillOpen.has(i.symbol)) {
         view.blockedBy = "open_signal";
       } else if (closedBar !== null && barT !== null && barT <= closedBar) {
-        downgrade(view, "cooldown", "Cooling down: the last call on this instrument closed during the current bar. A new call needs at least one more completed bar.");
+        downgrade(view, "cooldown", "Cooling down: the last consideration on this instrument closed during the current bar. A new consideration needs at least one more completed bar.");
       } else if (!strategyEnabled) {
-        downgrade(view, "strategy_disabled", `The ${view.strategyLabel ?? "strategy"} is paused for ${i.market} by the risk desk, so no new call is published.`);
+        downgrade(view, "strategy_disabled", `The ${view.strategyLabel ?? "strategy"} is paused for ${i.market} by the risk desk, so no new consideration is published.`);
       } else if (!input.publishAll) {
         // The rules lost money in the two-year backtest, so a setup is only a
         // suggestion on the analyst desk. No call is stored: a parked one would block the analyst's own.
-        downgrade(view, "needs_analyst", `Enough checks agree with a move ${view.direction === "LONG" ? "up" : "down"}. An analyst decides whether it becomes a call.`);
+        downgrade(view, "needs_analyst", `Enough checks agree with a move ${view.direction === "LONG" ? "up" : "down"}. An analyst decides whether it becomes a consideration.`);
       } else {
         const id = sigId(i.symbol, now);
         const lv = view.levels;

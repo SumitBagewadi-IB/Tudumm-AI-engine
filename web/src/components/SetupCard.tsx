@@ -18,8 +18,8 @@ export function SetupCard({ onSetup, symbol }: { onSetup: () => void; symbol: st
   const alert = useCallAlert(symbol, "setup");
   const [hidden, setHidden] = useState(() => storage.get(HIDE) === "1");
   const steps = [
-    { done: profile.onboarded, title: "Set your capital and risk", sub: "Sizes every call for you", go: onSetup },
-    { done: (me?.counts.alerts ?? 0) > 0, title: `Get told about new calls on ${symbol}`, sub: "Free, needs a sign-in", go: () => void alert.toggle() },
+    { done: profile.onboarded, title: "Set your capital and risk", sub: "Sizes every consideration for you", go: onSetup },
+    { done: (me?.counts.alerts ?? 0) > 0, title: `Get told about new considerations on ${symbol}`, sub: "Free, needs a sign-in", go: () => void alert.toggle() },
   ];
   const phone = usePhone();
   if (isPhone() && phone.install !== "installed") steps.push({ done: false, title: "Add Tudumm to your home screen", sub: "Opens like an app", go: () => (phone.install === "ready" ? void install("setup") : navigate("/app/account#device")) });

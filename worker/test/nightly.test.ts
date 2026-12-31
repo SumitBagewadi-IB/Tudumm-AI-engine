@@ -90,7 +90,7 @@ test("the email carries five stocks, safe names, its own leave link and no promi
   assert.ok(!/TOKEN|undefined|NaN/.test(m.html + m.text + JSON.stringify(m.headers)));
   assert.match(m.text, /leave=tok1/);
   assert.match(m.headers["List-Unsubscribe"], /leave\?t=tok1/);
-  assert.match(m.text, /not calls to buy\. Not investment advice/);
+  assert.match(m.text, /not advice to buy\. Not investment advice/);
   assert.ok(listEmail("https://tudumm.in", { ...snap, rows: snap.rows.slice(0, 1), record: null } as any).subject.startsWith("1 stock from"));
 });
 

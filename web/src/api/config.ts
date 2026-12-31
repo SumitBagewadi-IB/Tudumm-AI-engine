@@ -23,9 +23,9 @@ export const NO_CAPS: Capabilities = {
 
 /** Static fallback mirroring worker/src/lib/plans.ts, used only until config loads. */
 export const FALLBACK_PLANS: PlanDef[] = [
-  { id: "free", name: "Basic", priceInrPaise: 0, features: ["Every call, with entry, stop and targets", "AI Analyst Basic: its full stock list every evening", "Basic chart tools: trend lines, key levels, 52-week range and more", "Opportunities: the 5 most traded stocks on today's list", "The evidence behind each call", "Position sizer for your capital", "5 price or new-call alerts"] },
-  { id: "pro", name: "Intermediate", priceInrPaise: 19900, features: ["Everything in Basic", "AI Analyst Intermediate: rising stocks that lead the market", "Intermediate chart tools: Supertrend, RSI, MACD, Bollinger Bands and more", "Rewind any chart and watch what followed", "Track a call and be told when it fills, hits a target or closes", "New-call alerts for your whole watchlist", "100 alerts"] },
-  { id: "elite", name: "Pro", priceInrPaise: 199900, features: ["Everything in Intermediate", "AI Analyst Pro: every stock that passes the full nightly scan", "Pro chart tools: volume by price, Ichimoku, strength against NIFTY, past behaviour", "Download every call with its layer scores", "500 alerts"] },
+  { id: "free", name: "Basic", priceInrPaise: 0, features: ["Every consideration, with entry, Safe price and targets", "AI Analyst Basic: its full stock list every evening", "Basic chart tools: trend lines, key levels, 52-week range and more", "Opportunities: the 5 most traded stocks on today's list", "The evidence behind each consideration", "Position sizer for your capital", "5 price or new-consideration alerts"] },
+  { id: "pro", name: "Intermediate", priceInrPaise: 19900, features: ["Everything in Basic", "AI Analyst Intermediate: rising stocks that lead the market", "Intermediate chart tools: Supertrend, RSI, MACD, Bollinger Bands and more", "Rewind any chart and watch what followed", "Track a consideration and be told when it fills, hits a target or closes", "New-consideration alerts for your whole watchlist", "100 alerts"] },
+  { id: "elite", name: "Pro", priceInrPaise: 199900, features: ["Everything in Intermediate", "AI Analyst Pro: every stock that passes the full nightly scan", "Pro chart tools: volume by price, Ichimoku, strength against NIFTY, past behaviour", "Download every consideration with its layer scores", "500 alerts"] },
 ];
 
 export interface ConfigState {

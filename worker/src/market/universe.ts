@@ -1,4 +1,5 @@
 // GET /api/v1/market/universe — every instrument, its current call and the ledger.
+import { sideWord } from "../lib/words";
 import type { EngineView } from "../engine/types";
 import { GENESIS_HASH } from "../engine/ledger";
 import { INSTRUMENTS, LAYERS, MARKETS, nseSessionOpen, servedFreshness } from "./instruments";
@@ -59,7 +60,7 @@ export function publicSignal(r: SignalRow, now: number) {
     layerNotes: parseJson(r.layer_notes, {}),
     layerDetail: parseJson(r.layer_detail, {}),
     thesis: r.thesis,
-    invalidation: r.invalidation,
+    invalidation: r.invalidation?.replace("(the stop)", "(Safe, the stop-loss)") ?? null, // saved before the words changed
     direction: r.direction,
     style: r.style,
     timeframe: r.timeframe,
@@ -117,7 +118,7 @@ function sitOutSignal(i: InstrumentDef, view: View | null, now: number, over?: {
   };
 }
 
-const OUTCOME_WORD: Record<string, string> = { target: "hit target 2", trailed: "was stopped at breakeven after T1", stopped: "was stopped out", expired: "expired", invalidated: "was withdrawn" };
+const OUTCOME_WORD: Record<string, string> = { target: "hit target 2", trailed: "closed at its entry price after T1", stopped: "hit its Safe price", expired: "expired", invalidated: "was withdrawn" };
 
 /** Last closed call per symbol + recent ledger. They only change when the ledger grows, so one copy per
  *  isolate is reused while the ledger head is the same (at most a minute): these are the bulk of the rows
@@ -190,7 +191,7 @@ export async function buildUniverse(db: MarketDb, now = Date.now(), reuse = fals
     else if (closed && (!s || Date.parse(String(closed.closed_at)) >= Date.parse(s.at))) {
       signal = sitOutSignal(i, s?.view ?? null, now, {
         reason: "closed",
-        thesis: `The last ${closed.direction} call ${OUTCOME_WORD[closed.outcome ?? ""] ?? "closed"} (${(closed.r ?? 0) >= 0 ? "+" : ""}${closed.r ?? 0}R). Waiting for the next completed ${i.tf} bar before a new call.`,
+        thesis: `The last ${sideWord(closed.direction)} ${OUTCOME_WORD[closed.outcome ?? ""] ?? "closed"} (${(closed.r ?? 0) >= 0 ? "+" : ""}${closed.r ?? 0}R). Waiting for the next completed ${i.tf} bar before a new consideration.`,
       }, closed);
     } else signal = sitOutSignal(i, s?.view ?? null, now, undefined, closed);
     return {
@@ -228,7 +229,7 @@ export async function buildUniverse(db: MarketDb, now = Date.now(), reuse = fals
       live: true,
       engine: "v0",
       calibrated: false,
-      note: "Indian market prices, live or from the last close as marked. Confidence is a score for comparing calls, not a chance of profit. Not investment advice.",
+      note: "Indian market prices, live or from the last close as marked. Confidence is a score for comparing considerations, not a chance of profit. Not investment advice.",
       generatedFor: iso.slice(0, 10),
       generatedAt: iso,
       ledgerVersion: 2,

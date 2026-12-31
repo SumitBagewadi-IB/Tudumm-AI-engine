@@ -11,16 +11,16 @@ import { fmtDate } from "../../engine/format";
 
 type Cell = boolean | string;
 const ROWS: [string, Cell, Cell, Cell][] = [
-  ["Every call, with entry, stop and targets", true, true, true],
-  ["Evidence for each call, and why others have none", true, true, true],
+  ["Every consideration, with entry, Safe price and targets", true, true, true],
+  ["Evidence for each consideration, and why others have none", true, true, true],
   ["AI Analysts", "Basic", "Basic and Intermediate", "All three"],
   ["Chart tools", "Basic", "Basic and Intermediate", "All of them"],
   ["Opportunities from the nightly scan", "5 stocks", "5 stocks", "Every stock"],
   ["Position sizer", true, true, true],
   ["Alerts", "5", "100", "500"],
-  ["New-call alerts", "Instruments you pick", "Whole watchlist", "Whole watchlist"],
-  ["Told when a call fills, hits a target or closes", false, true, true],
-  ["Download every call with layer scores", false, false, true],
+  ["New-consideration alerts", "Instruments you pick", "Whole watchlist", "Whole watchlist"],
+  ["Told when a consideration fills, hits a target or closes", false, true, true],
+  ["Download every consideration with layer scores", false, false, true],
 ];
 
 type Return = "success" | "failed" | "cancelled";
@@ -52,7 +52,7 @@ export default function Plans() {
         <div>
           <p className="eyebrow phead__eyebrow">Plans</p>
           <h1 className="phead__title serif">
-            The calls are free. <em>Pay to be told in time.</em>
+            The considerations are free. <em>Pay to be told in time.</em>
           </h1>
         </div>
         <p className="phead__note">Every paid plan is one payment for 30 days. It never renews by itself, so there's nothing to cancel.</p>
@@ -93,15 +93,15 @@ export default function Plans() {
       </section>
 
       <section className="faq" aria-label="Questions">
-        <Q q="What happens when the free trial ends?">You go back to Basic. No card is taken, so nothing can be charged. Your watchlist, alerts and tracked list stay in your account, but only your 5 oldest alerts keep working, and you're no longer told when a call changes.</Q>
+        <Q q="What happens when the free trial ends?">You go back to Basic. No card is taken, so nothing can be charged. Your watchlist, alerts and tracked list stay in your account, but only your 5 oldest alerts keep working, and you're no longer told when a consideration changes.</Q>
         <Q q="Can I take the free trial again?">No. It's once per email inbox. You can still earn free Intermediate days by inviting friends.</Q>
         <Q q="What if I pay before my days run out?">On the same plan, the new 30 days are added to what's left. Moving from Intermediate to Pro, the unused value of the days you paid for is turned into extra Pro days.</Q>
         <Q q="My UPI app declined the payment. Why?">Each UPI app runs its own safety checks and can stop a payment another app allows. Nothing is charged when that happens. Try another UPI app or a card. If money left your account, <Link className="u-link" to="/app/support">tell support</Link>.</Q>
-        <Q q="How good are the calls?">
-          There are still too few closed calls to judge. The latest results, wins and losses, are on <Link className="u-link" to="/app">Momentum</Link>, and each analyst's total is on <Link className="u-link" to="/app/analysts">Analysts</Link>. Look at them before you pay.
+        <Q q="How good are the considerations?">
+          There are still too few closed considerations to judge. The latest results, wins and losses, are on <Link className="u-link" to="/app">Momentum</Link>, and each analyst's total is on <Link className="u-link" to="/app/analysts">Analysts</Link>. Look at them before you pay.
         </Q>
-        <Q q="Will a paid plan make me money?">Nobody can promise that. A plan gets you told sooner and lets you see more of the reasoning. Any call can lose money.</Q>
-        <Q q="Which markets are covered?">Calls cover four NSE indices and 49 heavily traded NSE stocks. The AI Analysts read every NSE share each evening. Commodity and currency prices and trends are shown, without calls.</Q>
+        <Q q="Will a paid plan make me money?">Nobody can promise that. A plan gets you told sooner and lets you see more of the reasoning. Any consideration can lose money.</Q>
+        <Q q="Which markets are covered?">Considerations cover four NSE indices and 49 heavily traded NSE stocks. The AI Analysts read every NSE share each evening. Commodity and currency prices and trends are shown, without considerations.</Q>
       </section>
     </div>
   );

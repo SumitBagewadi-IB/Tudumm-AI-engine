@@ -1,4 +1,5 @@
 // What a person types into their broker's app: contract names, prices the exchange accepts, lots.
+import { SAFE, sideFull, sideWord } from "./words";
 import type { StrikeRow, DerivativesRes } from "../api/market";
 import type { TradeSignal } from "./types";
 
@@ -29,8 +30,8 @@ export function orderText(symbol: string, s: TradeSignal, index: boolean): strin
   const n = (v: number) => v.toFixed(2);
   return [
     `${symbol} (NSE${index ? " index, trade it with futures or options" : ""})`,
-    `${s.direction === "LONG" ? "Buy" : "Sell"} between ${n(p.entryLow)} and ${n(p.entryHigh)}`,
-    `Stop loss ${n(p.stop)}`,
+    `${sideFull(s.direction)} between ${n(p.entryLow)} and ${n(p.entryHigh)}`,
+    `${SAFE} ${n(p.stop)}`,
     `Target 1 ${n(p.target1)}, target 2 ${n(p.target2)}`,
   ].join("\n");
 }
@@ -50,12 +51,12 @@ export function around(rows: StrikeRow[], price: number, each: number): StrikeRo
 }
 
 /** Which of a call's levels sit at which strike, for levels inside the listed strikes. */
-export function levelMarks(rows: StrikeRow[], s: Pick<TradeSignal, "entryLow" | "entryHigh" | "stop" | "target1" | "target2">): Map<number, string[]> {
+export function levelMarks(rows: StrikeRow[], s: Pick<TradeSignal, "direction" | "entryLow" | "entryHigh" | "stop" | "target1" | "target2">): Map<number, string[]> {
   const out = new Map<number, string[]>();
   if (!rows.length) return out;
   const lo = rows[0]![0];
   const hi = rows[rows.length - 1]![0];
-  for (const [name, v] of [["Entry", (s.entryLow + s.entryHigh) / 2], ["Stop", s.stop], ["T1", s.target1], ["T2", s.target2]] as const) {
+  for (const [name, v] of [[sideWord(s.direction), (s.entryLow + s.entryHigh) / 2], ["Safe", s.stop], ["T1", s.target1], ["T2", s.target2]] as const) {
     if (v < lo || v > hi) continue;
     const k = nearestStrike(rows, v)!;
     out.set(k, [...(out.get(k) ?? []), name]);

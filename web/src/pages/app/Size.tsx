@@ -112,7 +112,7 @@ export default function Size() {
             </button>
           )}
           <div className="tr__two">
-            <Field label="Stop-loss (₹)" bad={bad("stop")} hint={kind === "option" ? "Leave empty if you'd hold it to zero" : "Below your price to buy, above it to sell first"}>
+            <Field label="Safe (stop-loss) (₹)" bad={bad("stop")} hint={kind === "option" ? "Leave empty if you'd hold it to zero" : "Below your price for a Pick (buy), above it for a Drop (sell)"}>
               <input className="input mono" inputMode="decimal" value={stop} onChange={(e) => setStop(e.target.value)} aria-invalid={!!bad("stop")} />
             </Field>
             <Field label="Target (₹)" bad={bad("target")} hint="Optional">
@@ -128,14 +128,14 @@ export default function Size() {
 
         <section className="panel tr__out" aria-live="polite" aria-label="Result">
           {!s ? (
-            <p className="tr__wait t2">{!r.ok && started ? r.why : kind === "option" ? "Enter the option's price to see how many lots fit." : "Enter your price and stop-loss to see how much fits."}</p>
+            <p className="tr__wait t2">{!r.ok && started ? r.why : kind === "option" ? "Enter the option's price to see how many lots fit." : "Enter your price and Safe (stop-loss) to see how much fits."}</p>
           ) : s.qty === 0 ? (
             <div className="tr__zero">
               <h2 className="serif">Skip this one, or change the plan</h2>
               <p className="t2">
                 {s.capped
                   ? `One ${kind === "share" ? "share" : "lot"} costs ${fmtMoney((amount(entry) ?? 0) * (kind === "share" ? 1 : (lot ?? 1)))}, which is more than your capital.`
-                  : `One ${kind === "share" ? "share" : "lot"} would lose ${fmtMoney(s.oneLoses)} ${kind === "option" && amount(stop) === null ? "if it ends at zero" : "at your stop"}. You chose to risk at most ${fmtMoney(s.budget)}.`}
+                  : `One ${kind === "share" ? "share" : "lot"} would lose ${fmtMoney(s.oneLoses)} ${kind === "option" && amount(stop) === null ? "if it ends at zero" : "at your Safe price"}. You chose to risk at most ${fmtMoney(s.budget)}.`}
               </p>
             </div>
           ) : (
@@ -149,7 +149,7 @@ export default function Size() {
               </p>
               <dl className="tr__nums mono">
                 <div>
-                  <dt>{kind === "option" && amount(stop) === null ? "Lost if it ends at zero" : "Lost if the stop is hit"}</dt>
+                  <dt>{kind === "option" && amount(stop) === null ? "Lost if it ends at zero" : "Lost if the Safe price is hit"}</dt>
                   <dd className="c-short">{fmtMoney(s.loss)}</dd>
                 </div>
                 <div>
@@ -179,7 +179,7 @@ export default function Size() {
               </Link>
             </>
           )}
-          <p className="t3 tr__fine">Before brokerage and taxes. A stop isn't a guarantee: when prices jump, you can lose more than planned.</p>
+          <p className="t3 tr__fine">Before brokerage and taxes. A Safe price isn't a guarantee: when prices jump, you can lose more than planned.</p>
         </section>
       </div>
     </div>

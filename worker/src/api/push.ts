@@ -87,7 +87,7 @@ async function test(c: Ctx): Promise<Response> {
   await enforce(c.env, `push_test:${user.id}`, 10, 3_600);
   const to = await c.env.DB.prepare(`SELECT p.endpoint, p.p256dh, p.auth ${CURRENT} WHERE p.endpoint = ?2 AND p.user_id = ?3`).bind(nowIso(), typeof b.endpoint === "string" ? b.endpoint : "", user.id).first<PushTarget>();
   if (!to || !pushKey(c.env)) throw new HttpError(404, "not_subscribed", { message: "Turn notifications on for this device first." });
-  const r = await sendPush(c.env, to, { title: "Notifications are working", body: "Your alerts and call updates will arrive like this.", link: "/app/account", tag: "test" }, 600);
+  const r = await sendPush(c.env, to, { title: "Notifications are working", body: "Your alerts and consideration updates will arrive like this.", link: "/app/account", tag: "test" }, 600);
   if (r !== "sent") throw new HttpError(502, "push_failed", { message: "The notification couldn't be sent. Turn notifications off and on again." });
   return json({ ok: true });
 }

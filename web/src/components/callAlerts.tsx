@@ -51,8 +51,8 @@ export function toggleTracking(symbol: string) {
       : !plan
         ? `${symbol} added to Your risk, saved in this browser`
         : plan === "free"
-          ? `${symbol} added to Your risk. Being told when the call changes is part of Intermediate.`
-          : `Tracking ${symbol}. We'll tell you when the call fills, hits a target or closes.`,
+          ? `${symbol} added to Your risk. Being told when the consideration changes is part of Intermediate.`
+          : `Tracking ${symbol}. We'll tell you when the consideration fills, hits a target or closes.`,
   );
 }
 
@@ -70,22 +70,22 @@ export function useCallAlert(symbol: string, from: string) {
   const count = (d: number) => session.me && patchMe({ counts: { ...session.me.counts, alerts: Math.max(0, session.me.counts.alerts + d) } });
 
   const toggle = async () => {
-    if (!signedIn) return openSignIn(`Sign in to be told when there's a new call on ${what}.`);
+    if (!signedIn) return openSignIn(`Sign in to be told when there's a new consideration on ${what}.`);
     if (busy || !q.data) return;
-    if (symbol === "*" && !on && session.me?.plan.id === "free") return openUpgrade({ plan: "pro", from, title: "Be told about every call on your watchlist" });
+    if (symbol === "*" && !on && session.me?.plan.id === "free") return openUpgrade({ plan: "pro", from, title: "Be told about every consideration on your watchlist" });
     setBusy(true);
     try {
       if (on && mine) {
         await alertsApi.remove(mine.id);
         q.mutate((p) => ({ limit: p?.limit ?? 0, items: (p?.items ?? []).filter((x) => x.id !== mine.id) }));
         count(-1);
-        toast(`New-call alerts off for ${what}`);
+        toast(`New-consideration alerts off for ${what}`);
       } else {
         const r = mine ? await alertsApi.patch(mine.id, { active: true }) : await alertsApi.create({ symbol, kind: "new_signal" });
         q.mutate((p) => ({ limit: p?.limit ?? 0, items: [r.alert, ...(p?.items ?? []).filter((x) => x.id !== r.alert.id)] }));
         count(1);
         track("alert_create", { symbol, kind: "new_signal", from });
-        toast(`We'll tell you when there's a new call on ${what}`);
+        toast(`We'll tell you when there's a new consideration on ${what}`);
         offerNotifications();
       }
     } catch (e) {
@@ -106,8 +106,8 @@ export function CallAlertBell({ symbol, from }: { symbol: string; from: string }
       type="button"
       className={`callbell ${a.on ? "is-on" : ""}`}
       aria-pressed={a.on}
-      aria-label={a.on ? `Stop new-call alerts for ${symbol}` : `Tell me about new calls on ${symbol}`}
-      title={a.on ? "You'll be told about new calls" : "Tell me about new calls"}
+      aria-label={a.on ? `Stop new-consideration alerts for ${symbol}` : `Tell me about new considerations on ${symbol}`}
+      title={a.on ? "You'll be told about new considerations" : "Tell me about new considerations"}
       disabled={a.busy}
       onClick={() => void a.toggle()}
     >

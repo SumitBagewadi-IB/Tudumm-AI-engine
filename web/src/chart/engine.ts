@@ -1,12 +1,13 @@
 // Tudumm's own chart. Two canvases: the chart itself, and the crosshair above it, so moving the pointer never
 // redraws the bars. Everything is drawn once per screen refresh at most, and nothing runs while the chart is still.
+import { SAFE, sideFull } from "../engine/words";
 import { FACE } from "../components/faces";
 import { fmtCompact } from "../engine/format";
 import { volumeProfile } from "../engine/intraday";
 import type { Model } from "./model";
-import { carryView, clampView, fullLabel, gapTo, indexOf, measure, niceTicks, openingView, panView, spread, tickLabel, timeAt, timeTicks, valueAt, yOf, zoomView, type Scale, type Shape, type Spot, type View } from "./scale";
+import { carryView, clampView, fullLabel, gapTo, indexOf, measure, niceTicks, openingView, panView, planOf, spread, tickLabel, timeAt, timeTicks, valueAt, yOf, zoomView, type Scale, type Shape, type Spot, type View } from "./scale";
 
-export type Tool = "none" | "line" | "level" | "measure";
+export type Tool = "none" | "line" | "level" | "measure" | "plan";
 export interface Hooks {
   format: (p: number) => string;
   /** The traded bar under the pointer, or null. */
@@ -364,6 +365,7 @@ export class ChartEngine {
         g.fillRect(0, this.snap(y1), B.plot, hair);
         g.fillRect(0, this.snap(y2), B.plot, hair);
       }
+      this.paintZones(m, sc, a, z, gap, B);
       for (const fl of m.fills) this.paintFill(fl, sc, a, z);
       this.paintVolume(m, a, zb, z, B);
       this.paintBars(m, sc, a, zb, gap, B);
@@ -555,6 +557,25 @@ export class ChartEngine {
       this.g.fillRect(0, y1 + 1, B.plot * 0.24 * (v / most), Math.max(1 / this.dpr, y2 - y1 - 1));
     });
   }
+  /** Red between the entry and Safe, green between the entry and the target, only for the days it was open. */
+  private paintZones(m: Model, sc: Scale, a: number, z: number, gap: number, B: Box) {
+    const g = this.g;
+    for (const k of m.zones) {
+      if (k.from > z || (k.to !== null && k.to < a)) continue;
+      const x0 = this.x(k.from) - gap / 2;
+      const w = Math.max(3, (k.to === null ? B.plot : this.x(k.to) + gap / 2) - x0);
+      const box = (p: number, q: number, color: string) => {
+        const [y1, y2] = [yOf(sc, p), yOf(sc, q)];
+        g.fillStyle = color;
+        g.fillRect(x0, Math.min(y1, y2), w, Math.max(1, Math.abs(y2 - y1)));
+      };
+      const pick = k.safe < k.low;
+      box(pick ? k.low : k.high, k.safe, "rgba(255, 92, 77, 0.09)");
+      box(pick ? k.high : k.low, k.goal, "rgba(61, 214, 140, 0.07)");
+      box(k.low, k.high, "rgba(245, 184, 65, 0.22)");
+      box(k.safe, k.safe, COL.down);
+    }
+  }
   private paintMarks(m: Model, sc: Scale, a: number, z: number, gap: number) {
     const g = this.g;
     g.textAlign = "center";
@@ -704,6 +725,10 @@ export class ChartEngine {
     g.clip();
     for (const s of m.shapes) {
       const on = s.id === this.picked;
+      if (s.kind === "plan") {
+        this.paintPlan(g, s, B, on);
+        continue;
+      }
       g.strokeStyle = g.fillStyle = COL.ink;
       g.lineWidth = on ? 2.25 : 1.5;
       const [x1, y1, x2, y2] = this.ends(s);
@@ -730,6 +755,33 @@ export class ChartEngine {
     g.restore();
   }
 
+  /** A person's own trade: where they'd trade, their Safe price, and twice the risk as a goal. */
+  private paintPlan(g: CanvasRenderingContext2D, s: { a: Spot; b: Spot }, B: Box, on: boolean) {
+    const p = planOf(s);
+    const x = Math.min(this.ends(s)[0], B.plot - 150);
+    const at = (v: number) => yOf(this.sc, v);
+    const box = (p1: number, p2: number, color: string) => {
+      g.fillStyle = color;
+      g.fillRect(x, Math.min(at(p1), at(p2)), B.plot - x, Math.abs(at(p2) - at(p1)));
+    };
+    box(p.entry, p.safe, `rgba(255, 92, 77, ${on ? 0.2 : 0.12})`);
+    box(p.entry, p.goal, `rgba(61, 214, 140, ${on ? 0.16 : 0.09})`);
+    g.textAlign = "left";
+    g.textBaseline = "middle";
+    const ys = spread([p.entry, p.safe, p.goal].map(at), LAB_H, 0, B.price);
+    const lab = Math.max(4, Math.min(x + 4, B.plot - g.measureText(`My ${SAFE} ${this.hooks.format(p.safe)}`).width - 14)); // names stay readable on a phone
+    ([[p.entry, `My ${sideFull(p.side)}`, COL.brand], [p.safe, `My ${SAFE}`, COL.down], [p.goal, "Twice the risk", COL.up]] as const).forEach(([v, name, color], i) => {
+      g.fillStyle = color;
+      g.fillRect(x, this.snap(at(v)), B.plot - x, on ? 2 : 1);
+      const text = `${name} ${this.hooks.format(v)}`;
+      g.fillStyle = "rgba(15, 18, 22, 0.86)";
+      round(g, lab, ys[i]! - LAB_H / 2, g.measureText(text).width + 10, LAB_H, 3);
+      g.fill();
+      g.fillStyle = color;
+      g.fillText(text, lab + 5, ys[i]!);
+    });
+  }
+
   /* ---------------- the layer above ---------------- */
   private paintTop() {
     const o = this.o;
@@ -740,7 +792,9 @@ export class ChartEngine {
     o.font = FONT;
     const B = this.box();
     const measuring = this.tool === "measure" || this.tool === "none";
-    if (this.pending && !measuring) {
+    if (this.pending && this.tool === "plan") {
+      if (this.pending.a.p !== this.pending.b.p) this.paintPlan(o, this.pending, B, true);
+    } else if (this.pending && !measuring) {
       const [x1, y1, x2, y2] = this.ends(this.pending);
       o.strokeStyle = COL.ink;
       o.lineWidth = 1.5;
@@ -845,7 +899,8 @@ export class ChartEngine {
   private hit(p: Finger): string | null {
     for (const s of [...(this.m?.shapes ?? [])].reverse()) {
       const [x1, y1, x2, y2] = this.ends(s);
-      if ((s.kind === "level" ? Math.abs(p.y - y1) : gapTo(p.x, p.y, x1, y1, x2, y2)) < 8) return s.id;
+      if (s.kind === "plan" && p.x >= Math.min(x1, this.box().plot - 150) - 4 && p.y > Math.min(y1, y2) - 6 && p.y < Math.max(y1, y2) + 6) return s.id;
+      if (s.kind !== "plan" && (s.kind === "level" ? Math.abs(p.y - y1) : gapTo(p.x, p.y, x1, y1, x2, y2)) < 8) return s.id;
     }
     return null;
   }
@@ -980,6 +1035,7 @@ export class ChartEngine {
         const { a, b } = this.pending;
         this.pending = null;
         if (this.tool === "level") this.hooks.onShape?.({ id: newId(), kind: "level", a: b, b });
+        else if (d.moved && this.tool === "plan") a.p !== b.p && a.p + 2 * (a.p - b.p) > 0 && this.hooks.onShape?.({ id: newId(), kind: "plan", a, b });
         else if (d.moved && this.tool === "line") this.hooks.onShape?.({ id: newId(), kind: "line", a, b });
         else if (d.moved) this.ruler = { a, b };
         this.ask(2);

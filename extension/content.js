@@ -174,7 +174,7 @@
     }
     var root = el("div", "root");
     root.setAttribute("role", "region");
-    root.setAttribute("aria-label", "Tudumm signal");
+    root.setAttribute("aria-label", "Tudumm consideration");
     shadow.appendChild(root);
     (env.container || document.documentElement).appendChild(host);
 
@@ -244,9 +244,9 @@
     function verdict() {
       var s = state.snap;
       if (!s) return el("span", "v nc", "Not covered yet");
-      if (s.status === "sit_out") return el("span", "v sit", "NO CALL YET");
+      if (s.status === "sit_out") return el("span", "v sit", "NO CONSIDERATION YET");
       var long = s.direction === "LONG";
-      var v = el("span", "v " + (long ? "long" : "short"), (long ? "▲ " : "▼ ") + str(s.direction, 5));
+      var v = el("span", "v " + (long ? "long" : "short"), long ? "▲ Pick" : "▼ Drop");
       add(v, el("span", "conf", String(Number(s.confidencePct) || 0) + "%"));
       return v;
     }
@@ -256,7 +256,7 @@
       b.type = "button";
       b.setAttribute("aria-expanded", state.expanded ? "true" : "false");
       var sym = state.snap ? state.snap.symbol : state.det.ticker;
-      b.setAttribute("aria-label", "Tudumm: " + str(sym, 24) + ". " + (state.expanded ? "Collapse" : "Show signal"));
+      b.setAttribute("aria-label", "Tudumm: " + str(sym, 24) + ". " + (state.expanded ? "Collapse" : "Show consideration"));
       add(b, mark(18), el("span", "sym", str(sym, 24)), el("span", "sep"), verdict());
       b.addEventListener("click", function () {
         state.expanded = !state.expanded;
@@ -273,7 +273,7 @@
       var stopPos = m.breakeven ? m.entry.pos : m.stop.pos;
       var top = el("div", "tm-row top");
       function lbl(row, p, t, c) { var l = el("span", "tm-l" + (c ? " " + c : ""), t); l.style.left = pos(p); row.appendChild(l); }
-      lbl(top, stopPos, m.breakeven ? "SL·BE" : "SL", "sl");
+      lbl(top, stopPos, m.breakeven ? "Safe→entry" : "Safe", "sl");
       lbl(top, (m.entry.pos0 + m.entry.pos1) / 2, "ENTRY");
       lbl(top, m.t1.pos, "T1", "t");
       lbl(top, m.t2.pos, "T2", "t");
@@ -343,8 +343,8 @@
 
       if (s.status === "sit_out") {
         var sh = el("div", "vd");
-        var st2 = el("span", "st sit_out"); add(st2, el("i"), document.createTextNode("NO CALL YET"));
-        add(sh, el("h3", "sit-t", "No call yet"), st2);
+        var st2 = el("span", "st sit_out"); add(st2, el("i"), document.createTextNode("NO CONSIDERATION YET"));
+        add(sh, el("h3", "sit-t", "No consideration yet"), st2);
         add(c, sh, el("p", "why", str(s.thesis, 300)), confluence(s.confluence, true), actions(s.symbol));
         return add(c, footer());
       }
@@ -356,14 +356,14 @@
       cf.appendChild(el("small", null, "%"));
       add(conf, cf, el("span", "cfl", "confidence"));
       var stp = el("span", "st " + str(s.status, 12)); add(stp, el("i"), document.createTextNode(str(s.statusText, 40)));
-      add(vd, el("span", "dir " + (long ? "long" : "short"), (long ? "▲ " : "▼ ") + str(s.direction, 5)), conf, stp);
+      add(vd, el("span", "dir " + (long ? "long" : "short"), long ? "▲ Pick" : "▼ Drop"), conf, stp);
       var lv = el("div", "lv");
       var chg = Number(s.changePct) || 0;
       add(lv, el("span", "p", str(s.priceText, 30)), el("span", chg > 0 ? "up" : chg < 0 ? "dn" : "", (chg > 0 ? "▲ " : chg < 0 ? "▼ " : "") + str(s.changeText, 12)));
       if (s.rText) lv.appendChild(el("span", "r " + (Number(s.r) >= 0 ? "up" : "dn"), str(s.rText, 12)));
       var lvls = el("div", "lvls");
       var L = s.levels || {};
-      [["ENTRY", L.entry], ["SL", L.stop], ["T1", L.t1], ["T2", L.t2]].forEach(function (p) {
+      [[long ? "PICK" : "DROP", L.entry], ["SAFE", L.stop], ["T1", L.t1], ["T2", L.t2]].forEach(function (p) {
         var d = el("div"); add(d, el("b", null, p[0]), el("span", null, str(p[1], 30))); lvls.appendChild(d);
       });
       add(c, vd, lv, s.map ? tradeMap(s.map) : null, lvls, confluence(s.confluence, false), el("p", "why", str(s.thesis, 300)), actions(s.symbol));

@@ -5,6 +5,7 @@
 // Cost model (Free plan safe): each call issues a CONSTANT number of D1 statements regardless of
 // how many users match (lists are passed as one JSON parameter and expanded with json_each), and at
 // most ONE email subrequest (Resend batch, <= 100 recipients). Hooks never throw into the engine.
+import { SAFE, sideFull } from "../lib/words";
 import type { Env } from "../env";
 import type { SignalEvent } from "../market/types";
 import { newId, nowIso } from "../lib/db";
@@ -19,7 +20,7 @@ const MAX_TRIGGERS_PER_RUN = 500;
 const MAX_RECIPIENTS_PER_EVENT = 1000;
 /** Repeating (oneShot=false) price alerts re-fire at most once per this window. */
 const REPEAT_COOLDOWN_MS = 24 * 3_600_000;
-const ENGINE_DISCLAIMER = "Engine v0 signals are rule-based and uncalibrated. Not investment advice.";
+const ENGINE_DISCLAIMER = "This came from Tudumm's fixed rules. Not investment advice.";
 const ANALYST_DISCLAIMER = "Published by a research analyst; open it in Tudumm for the author and disclosures. You can lose money.";
 
 const CURRENT_PAID = (now: string) => `(u.plan IN ('pro', 'elite') AND (u.plan_expires_at IS NULL OR u.plan_expires_at > ${now}))`;
@@ -94,7 +95,7 @@ async function emailNotes(env: Env, notes: Note[], siteUrl: string): Promise<num
     msgs.push(n.m ? { ...n.m, to } : {
       to,
       subject: `Tudumm: ${n.t}`,
-      text: `${n.t}\n\n${n.b}\n\nOpen: ${siteUrl}${n.l}\n\nYou get this because of your plan, an alert, or a call you track in Tudumm. Manage it in your Tudumm account.`,
+      text: `${n.t}\n\n${n.b}\n\nOpen: ${siteUrl}${n.l}\n\nYou get this because of your plan, an alert, or a consideration you track in Tudumm. Manage it in your Tudumm account.`,
     });
     if (msgs.length >= 100) break;
   }
@@ -211,9 +212,12 @@ export async function onPricesUpdated(env: Env, prices: Record<string, number>):
   }
 }
 
+/** How it ended, in words. */
+const OUTCOME: Record<string, string> = { target: "reached target 2", trailed: "closed at its entry price", stopped: "hit its Safe price", expired: "expired", invalidated: "was withdrawn" };
+
 function describe(event: SignalEvent): { kind: "new_signal" | "signal_update"; title: string; body: string } | null {
   const sym = event.symbol;
-  const dir = event.direction ?? "";
+  const dir = sideFull(event.direction);
   const d = (event.detail ?? {}) as Record<string, unknown>;
   const DISCLAIMER = d.engine === "analyst" ? ANALYST_DISCLAIMER : ENGINE_DISCLAIMER;
   switch (event.type) {
@@ -221,21 +225,21 @@ function describe(event: SignalEvent): { kind: "new_signal" | "signal_update"; t
     case "released": {
       const levels =
         typeof d.entryLow === "number" && typeof d.entryHigh === "number"
-          ? ` Entry ${fmt(d.entryLow)}–${fmt(d.entryHigh)}, stop ${fmt(d.stop)}, T1 ${fmt(d.target1)}.`
+          ? ` Price ${fmt(d.entryLow)}–${fmt(d.entryHigh)}, ${SAFE} ${fmt(d.stop)}, T1 ${fmt(d.target1)}.`
           : "";
-      return { kind: "new_signal", title: `New ${dir} setup on ${sym}`.replace("  ", " "), body: `A new ${dir} signal was issued for ${sym}.${levels} ${DISCLAIMER}` };
+      return { kind: "new_signal", title: `New consideration: ${dir} ${sym}`, body: `A new consideration on ${sym}: ${dir}.${levels} ${DISCLAIMER}` };
     }
     case "activated":
-      return { kind: "signal_update", title: `${sym} ${dir} signal is active`, body: `Price entered the entry zone.${typeof d.price === "number" ? ` Last ${fmt(d.price)}.` : ""} ${DISCLAIMER}` };
+      return { kind: "signal_update", title: `${sym}: the ${dir} consideration is active`, body: `Price entered the entry zone.${typeof d.price === "number" ? ` Last ${fmt(d.price)}.` : ""} ${DISCLAIMER}` };
     case "t1_hit":
-      return { kind: "signal_update", title: `${sym} hit target 1`, body: `Target 1 reached; the stop moves to breakeven. ${DISCLAIMER}` };
+      return { kind: "signal_update", title: `${sym} hit target 1`, body: `Target 1 reached; the Safe price moves to the entry price. ${DISCLAIMER}` };
     case "closed": {
-      const outcome = typeof d.outcome === "string" ? d.outcome.replace(/[^a-z_]/g, "") : "closed";
+      const outcome = OUTCOME[String(d.outcome)] ?? "closed";
       const r = typeof d.r === "number" && Number.isFinite(d.r) ? ` (${d.r >= 0 ? "+" : ""}${d.r.toFixed(2)}R)` : "";
-      return { kind: "signal_update", title: `${sym} signal closed: ${outcome}${r}`, body: `The ${dir} signal on ${sym} closed${typeof d.exit === "number" ? ` at ${fmt(d.exit)}` : ""}. ${DISCLAIMER}` };
+      return { kind: "signal_update", title: `${sym} consideration ${outcome}${r}`, body: `The ${dir} consideration on ${sym} closed${typeof d.exit === "number" ? ` at ${fmt(d.exit)}` : ""}. ${DISCLAIMER}` };
     }
     case "invalidated":
-      return { kind: "signal_update", title: `${sym} signal invalidated`, body: `The ${dir} signal on ${sym} was withdrawn before completion. ${DISCLAIMER}` };
+      return { kind: "signal_update", title: `${sym} consideration withdrawn`, body: `The ${dir} consideration on ${sym} was withdrawn before completion. ${DISCLAIMER}` };
     default:
       return null; // "held": hidden from users, never notify
   }

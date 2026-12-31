@@ -1,3 +1,4 @@
+import { sideFull } from "../engine/words";
 import { useState, type ReactNode } from "react";
 import { api } from "../admin/api";
 import { ago, signed } from "../admin/format";
@@ -8,7 +9,7 @@ import { agreeCount, emptyForm, fromDraft, LAYERS, problems, rr, toBody, type An
 const LEVEL_FIELDS = [
   ["entryLow", "Entry from"],
   ["entryHigh", "Entry to"],
-  ["stop", "Stop"],
+  ["stop", "Safe (stop-loss)"],
   ["target1", "Target 1"],
   ["target2", "Target 2"],
 ] as const;
@@ -66,7 +67,7 @@ export function Composer({ item, me, draft, onSaved, onPublished }: { item: Desk
           <div className="an-dir" role="group" aria-label="Direction">
             {(["LONG", "SHORT"] as const).map((d) => (
               <button key={d} type="button" className={`btn an-dir__b an-dir__b--${d.toLowerCase()}`} aria-pressed={f.direction === d} onClick={() => set("direction", d)}>
-                {d === "LONG" ? "▲ Long" : "▼ Short"}
+                {d === "LONG" ? "▲ Pick (buy)" : "▼ Drop (sell)"}
               </button>
             ))}
           </div>
@@ -74,7 +75,7 @@ export function Composer({ item, me, draft, onSaved, onPublished }: { item: Desk
       </Section>
 
       <Section title="Research layers" meta={`${agree} of ${me.rules.minAgree} needed at +${me.rules.agreeScore} or more`}>
-        <p className="t3 an-help">Score how strongly each layer supports going {f.direction.toLowerCase()}: +100 fully supports, −100 fully against. Your evidence is shown to users.</p>
+        <p className="t3 an-help">Score how strongly each layer supports a {sideFull(f.direction)}: +100 fully supports, −100 fully against. Your evidence is shown to users.</p>
         {LAYERS.map((l) => {
           const x = f.layers[l.id];
           const es = e?.layers[l.id];
@@ -127,7 +128,7 @@ export function Composer({ item, me, draft, onSaved, onPublished }: { item: Desk
             <input type="range" min={50} max={90} step={1} value={f.confidence} onChange={(ev) => set("confidence", Number(ev.target.value))} />
           </Field>
         </div>
-        <p className="t3 an-help">At target 1 the stop moves to breakeven. The call closes at target 2, the stop, or expiry.</p>
+        <p className="t3 an-help">At target 1 the Safe price moves to breakeven. The consideration closes at target 2, the Safe price, or expiry.</p>
       </Section>
 
       <Section title="Thesis and disclosure">
@@ -174,14 +175,14 @@ export function Composer({ item, me, draft, onSaved, onPublished }: { item: Desk
             {save.pending ? "Saving…" : "Save draft"}
           </button>
           <button type="button" className="btn btn--primary" disabled={todo.length > 0} onClick={() => (publish.reset(), setConfirm(true))}>
-            {me.approvalRequired ? "Send for approval" : "Publish call"}
+            {me.approvalRequired ? "Send for approval" : "Publish consideration"}
           </button>
         </div>
       </div>
 
       <ConfirmDialog
         open={confirm}
-        title={`${me.approvalRequired ? "Send" : "Publish"} ${f.direction.toLowerCase()} call on ${item.symbol}?`}
+        title={`${me.approvalRequired ? "Send" : "Publish"} ${sideFull(f.direction)} on ${item.symbol}?`}
         confirmLabel={me.approvalRequired ? "Send for approval" : "Publish to users"}
         onConfirm={async () => {
           const r = await publish.run();
@@ -195,7 +196,7 @@ export function Composer({ item, me, draft, onSaved, onPublished }: { item: Desk
         error={publish.error}
       >
         <p className="mono">
-          Entry {f.entryLow}–{f.entryHigh} · stop {f.stop} · targets {f.target1} / {f.target2} · last price {item.price}
+          Entry {f.entryLow}–{f.entryHigh} · Safe {f.stop} · targets {f.target1} / {f.target2} · last price {item.price}
         </p>
         <p>
           {me.approvalRequired ? "Once released, it" : "It"} appears under your name{me.regNo ? ` (${me.regNo})` : ""} and its result is recorded. You can't edit it afterwards, only close it early.

@@ -52,7 +52,7 @@ export default function Nightly() {
           </>
         )}
         {(!did || did === "bad") && (open ? <NightlyForm from="nightly" /> : ready && <p className="t2">Sign-ups for the email aren't open yet. The same list is on the site.</p>)}
-        <p className="t3 nlp__note">Stocks to research, not calls to buy. Not investment advice.</p>
+        <p className="t3 nlp__note">Stocks to research, not advice to buy. Not investment advice.</p>
         <Link to="/app/opportunities" className="btn">
           See the latest list
         </Link>

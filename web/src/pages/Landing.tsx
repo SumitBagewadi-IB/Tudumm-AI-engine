@@ -1,3 +1,4 @@
+import { sideWord } from "../engine/words";
 import { InvitedNote } from "../components/Invite";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -213,7 +214,7 @@ function Hero() {
           ) : (
             <>
               {picks.length > 1 && (
-                <div className="hero__tabs" role="tablist" aria-label="Live signal shown">
+                <div className="hero__tabs" role="tablist" aria-label="Live consideration shown">
                   {picks.map((p, i) => (
                     <button key={p.symbol} type="button" role="tab" aria-selected={p.symbol === inst.symbol} className="hero__tab mono" onClick={() => setIdx(i)}>
                       {p.symbol}
@@ -224,7 +225,7 @@ function Hero() {
               )}
               <SignalCard key={inst.symbol} inst={inst} revealDelay={60} variant="hero" />
               <p className="hero__caption mono">
-                {trades ? "Live call" : "No call is open right now"}
+                {trades ? "Live consideration" : "No consideration is open right now"}
                 {picks.length > 1 ? ` · ${paused ? "paused" : "cycling"} · hover to hold` : ""}
               </p>
             </>
@@ -327,7 +328,7 @@ function FiveLayers() {
               )}
               <span className="t2 verdict-row__why serif">{rel.signal.thesis}</span>
               <Link to={`/app/i/${rel.symbol}`} className="btn verdict-row__cta">
-                See the full call <ArrowRight size={14} aria-hidden="true" />
+                See the full consideration <ArrowRight size={14} aria-hidden="true" />
               </Link>
             </div>
           </>
@@ -339,14 +340,14 @@ function FiveLayers() {
 
 /* ---------------- anatomy ---------------- */
 const CALLOUTS: { key: string; anchor: string; side: "l" | "r"; title: string; text: string }[] = [
-  { key: "direction", anchor: "direction", side: "l", title: "Direction, in words", text: "▲ LONG or ▼ SHORT, never colour alone." },
+  { key: "direction", anchor: "direction", side: "l", title: "Direction, in words", text: "▲ Pick means buy, ▼ Drop means sell. Never colour alone." },
   { key: "confluence", anchor: "confluence", side: "l", title: "Confluence", text: "The ring shows how many of five layers agree. Dotted = not applicable." },
-  { key: "stop", anchor: "stop", side: "l", title: "Stop-loss · −1R", text: "Where the idea is wrong, stated before where it pays." },
+  { key: "stop", anchor: "stop", side: "l", title: "Safe (stop-loss) · −1R", text: "Where the idea is wrong, stated before where it pays." },
   { key: "entry", anchor: "lv-entry", side: "l", title: "Entry zone", text: "A band, not a tick. Pending until price trades inside it." },
-  { key: "confidence", anchor: "confidence", side: "r", title: "Confidence", text: "A 0–100 score for comparing calls. It isn't the chance of a profit." },
+  { key: "confidence", anchor: "confidence", side: "r", title: "Confidence", text: "A 0–100 score for comparing considerations. It isn't the chance of a profit." },
   { key: "why", anchor: "why", side: "r", title: "The why", text: "Bull, neutral or bear, with the reason in one plain line." },
-  { key: "targets", anchor: "t2", side: "r", title: "Targets · T1 / T2", text: "In R multiples. At T1 the stop moves to breakeven." },
-  { key: "invalidation", anchor: "invalidation", side: "r", title: "Invalidated if", text: "The condition that cancels the call, even before the stop." },
+  { key: "targets", anchor: "t2", side: "r", title: "Targets · T1 / T2", text: "In R multiples. At T1 the Safe price moves to breakeven." },
+  { key: "invalidation", anchor: "invalidation", side: "r", title: "Invalidated if", text: "The condition that cancels the consideration, even before the Safe price." },
 ];
 
 function Anatomy() {
@@ -426,11 +427,11 @@ function Anatomy() {
     <section className="lsec lsec--anatomy" id="anatomy">
       <div className="lsec__in">
         <header className="lsec__head lsec__head--center">
-          <p className="eyebrow">02 · Anatomy of a signal</p>
+          <p className="eyebrow">02 · Anatomy of a consideration</p>
           <h2 className="lsec__title serif">
             Everything you need to act. <em>Nothing you don’t.</em>
           </h2>
-          {inst && !trades && <p className="lsec__lede">No call is open right now, so the card below shows an instrument without one; the numbered parts appear on every open call.</p>}
+          {inst && !trades && <p className="lsec__lede">No consideration is open right now, so the card below shows an instrument without one; the numbered parts appear on every open consideration.</p>}
         </header>
         {inst && (
         <div className={`anat ${trades ? "" : "anat--list"}`} ref={wrap}>
@@ -525,7 +526,7 @@ function SitOuts() {
             </p>
             {instruments.length > 0 && (
               <p className="mono t3 lsec__count">
-                Right now: {n} of {instruments.length} instruments have no call.
+                Right now: {n} of {instruments.length} instruments have no consideration.
                 {sitOutInstruments.length > shown.length && (
                   <>
                     {" "}
@@ -563,7 +564,7 @@ function MarketsCovered() {
             </h2>
           </div>
           <div>
-            <p className="lsec__lede">Calls on a short list, read closely. NSE trades {NSE_HOURS}. MCX commodity and NSE currency futures show prices only.</p>
+            <p className="lsec__lede">Considerations on a short list, read closely. NSE trades {NSE_HOURS}. MCX commodity and NSE currency futures show prices only.</p>
             <SessionChip />
           </div>
         </header>
@@ -660,7 +661,7 @@ function ExtensionSection() {
             </h2>
           </div>
           <p className="lsec__lede">
-            TradingView, Yahoo Finance, Google Finance, Kite and NSE: Tudumm spots the symbol and pins the call to the corner of
+            TradingView, Yahoo Finance, Google Finance, Kite and NSE: Tudumm spots the symbol and pins the consideration to the corner of
             the page. One click opens the full card in a side panel.
           </p>
         </header>
@@ -778,15 +779,15 @@ function BrowserMock({ inst }: { inst: Instrument }) {
             </>
           )}
         </svg>
-        <div className="xchip" role="img" aria-label={`Tudumm chip: ${inst.symbol} ${trade ? `${trade.direction} ${Math.round(trade.confidence * 100)}%` : "no call yet"}`}>
+        <div className="xchip" role="img" aria-label={`Tudumm chip: ${inst.symbol} ${trade ? `${sideWord(trade.direction)} ${Math.round(trade.confidence * 100)}%` : "no consideration yet"}`}>
           <LogoMark size={16} />
           <b className="mono">{inst.symbol}</b>
           {trade ? (
             <span className={`mono ${trade.direction === "LONG" ? "c-long" : "c-short"}`}>
-              {trade.direction === "LONG" ? "▲" : "▼"} {trade.direction} {Math.round(trade.confidence * 100)}%
+              {trade.direction === "LONG" ? "▲" : "▼"} {sideWord(trade.direction)} {Math.round(trade.confidence * 100)}%
             </span>
           ) : (
-            <span className="mono c-neutral">NO CALL YET</span>
+            <span className="mono c-neutral">NO CONSIDERATION YET</span>
           )}
         </div>
       </div>
@@ -823,7 +824,7 @@ function Pricing() {
         <header className="lsec__head">
           <p className="eyebrow">07 · Pricing</p>
           <h2 className="lsec__title serif">
-            The calls are free. <em>Pay to be told in time.</em>
+            The considerations are free. <em>Pay to be told in time.</em>
           </h2>
           <p className="lsec__lede">Every paid plan is one payment for 30 days. It never renews by itself, so there's nothing to cancel.</p>
         </header>
@@ -857,7 +858,7 @@ function LandingFooter() {
       <div className="lfoot__in">
         <div className="lfoot__brand">
           <Wordmark height={34} />
-          <p className="serif lfoot__vision">Calls on Indian markets, with the reasons and the record.</p>
+          <p className="serif lfoot__vision">Considerations on Indian markets, with the reasons and the record.</p>
         </div>
         <nav className="lfoot__nav" aria-label="Footer">
           <div>

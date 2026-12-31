@@ -1,5 +1,6 @@
 // What search engines, WhatsApp and other apps read about a page: its title, description, picture and address.
 // Everyone gets the page's own words. Only their bots also get an instrument's latest price, which costs a read.
+import { SAFE, sideFull } from "./words";
 import { BY_SYMBOL, INSTRUMENTS } from "../market/instruments";
 import type { InstrumentDef } from "../market/types";
 import { stmt, type MarketDb } from "../market/store";
@@ -31,7 +32,7 @@ function instrumentOf(path: string): InstrumentDef | null {
 /** Null for pages that aren't public (an account, the admin portal) or don't exist: those are kept out of search. */
 export function pageOf(url: URL): Preview | null {
   const i = instrumentOf(url.pathname);
-  if (i) return { title: instrumentTitle(i.symbol, i.name), description: `${i.name} on one page: price, chart, trend, futures and options, and the reasons for or against a call. ${NOTE}`, image: `i/${i.symbol}`, canonical: `/app/i/${encodeURIComponent(i.symbol)}` };
+  if (i) return { title: instrumentTitle(i.symbol, i.name), description: `${i.name} on one page: price, chart, trend, futures and options, and the reasons for or against a consideration. ${NOTE}`, image: `i/${i.symbol}`, canonical: `/app/i/${encodeURIComponent(i.symbol)}` };
   const seg = url.searchParams.get("segment");
   const p = pageText(url.pathname, seg);
   // never names a stock from the link: anyone could put any name there
@@ -51,8 +52,8 @@ export async function previewFor(db: MarketDb, url: URL): Promise<Preview | null
   const price = quote ? `${inst.assetClass === "index" ? "" : "₹"}${num(Number(quote.price))} on ${new Date(String(quote.as_of)).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}. ` : "";
   return {
     ...page,
-    title: call ? `${inst.symbol}: ${call.direction === "LONG" ? "long" : "short"} call open · Tudumm` : page.title,
-    description: call ? `${inst.name}. ${price}Entry ${num(Number(call.entry_low))} to ${num(Number(call.entry_high))}, stop ${num(Number(call.stop))}. ${NOTE}` : `${price}${page.description}`,
+    title: call ? `${inst.symbol}: ${sideFull(String(call.direction))} consideration open · Tudumm` : page.title,
+    description: call ? `${inst.name}. ${price}Entry ${num(Number(call.entry_low))} to ${num(Number(call.entry_high))}, ${SAFE} ${num(Number(call.stop))}. ${NOTE}` : `${price}${page.description}`,
   };
 }
 

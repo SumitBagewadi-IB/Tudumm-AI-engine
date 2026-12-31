@@ -92,7 +92,7 @@ export function PushRow({ from }: { from: string }) {
         ? "They're blocked for tudumm.in. Allow them in your browser's settings for this site, then come back here."
         : push === "needs-install"
           ? "iPhone and iPad allow these only after Tudumm is on your home screen. Follow the steps above, then turn them on from there."
-          : "Your price alerts, new calls and plan reminders, even when Tudumm is closed."}
+          : "Your price alerts, new considerations and plan reminders, even when Tudumm is closed."}
     </Row>
   );
 }

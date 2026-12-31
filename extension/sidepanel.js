@@ -128,7 +128,7 @@ function detailBlock(symbol, list, { reveal = true } = {}) {
     "div",
     { class: "sizer-slot" },
     sit
-      ? UI.emptyState({ icon: false, title: "No position to size", body: "There is no call on this instrument, so there is no entry, stop or target to size against." })
+      ? UI.emptyState({ icon: false, title: "No position to size", body: "There is no consideration on this instrument, so there is no entry, Safe price or target to size against." })
       : UI.createSizer(engine, symbol, settings, { onEditDefaults: () => P.openOptions() }),
   );
   return [
@@ -203,7 +203,7 @@ function viewFeed(list, revealed = []) {
       ? h(
           "section",
           {},
-          h("div", { class: "section-head" }, h("span", { class: "eyebrow" }, `Open signals · ${liveSigs.length}`), UI.engineTag({ small: true })),
+          h("div", { class: "section-head" }, h("span", { class: "eyebrow" }, `Open considerations · ${liveSigs.length}`), UI.engineTag({ small: true })),
           h("div", { class: `rows${animate ? " stagger" : ""}` }, rowsFor(liveSigs)),
         )
       : null,
@@ -211,7 +211,7 @@ function viewFeed(list, revealed = []) {
       ? h(
           "section",
           {},
-          h("div", { class: "group-head" }, h("div", { class: "section-head", style: { marginBottom: "0" } }, h("span", { class: "eyebrow" }, "No call yet"), h("span", { class: "eyebrow-aux mono" }, `${sits.length}`)), h("p", {}, "Open one to see why there is no call.")),
+          h("div", { class: "group-head" }, h("div", { class: "section-head", style: { marginBottom: "0" } }, h("span", { class: "eyebrow" }, "No consideration yet"), h("span", { class: "eyebrow-aux mono" }, `${sits.length}`)), h("p", {}, "Open one to see why there is no consideration.")),
           h("div", { class: `rows${animate ? " stagger" : ""}` }, rowsFor(sits)),
         )
       : null,
@@ -226,7 +226,7 @@ function liveMeta() {
   return h(
     "p",
     { class: "feed-meta mono", id: "feed-meta" },
-    `Signals and prices refreshed ${at} · every 5 s`,
+    `Considerations and prices refreshed ${at} · every 5 s`,
     p && p.stale ? " · last refresh failed, showing the previous data" : "",
   );
 }
@@ -248,7 +248,7 @@ function viewWatch(list) {
     return [
       UI.emptyState({
         title: "Your watchlist is empty",
-        body: linked ? "Tap the star on any signal to keep it here. It syncs with your Tudumm account." : "Tap the star on any signal to keep it here. Without a linked account it's stored in this browser only.",
+        body: linked ? "Tap the star on any instrument to keep it here. It syncs with your Tudumm account." : "Tap the star on any instrument to keep it here. Without a linked account it's stored in this browser only.",
         actions: [UI.button("Browse the feed", { kind: "primary", small: true, onClick: () => setTab("feed") })],
       }),
       accountBlock(),
@@ -338,7 +338,7 @@ async function init() {
       render({ keepScroll: true, revealed: added });
       for (const s of added) {
         const snap = engine.snapshot(s);
-        if (snap && snap.direction) P.toast(`New signal: ${s} ${snap.direction === "LONG" ? "▲" : "▼"} ${snap.direction}`, { tone: "ok" });
+        if (snap && snap.direction) P.toast(`New consideration: ${s} ${snap.direction === "LONG" ? "▲ Pick (buy)" : "▼ Drop (sell)"}`, { tone: "ok" });
       }
     },
     onMode: (payload, { modeChanged }) => {

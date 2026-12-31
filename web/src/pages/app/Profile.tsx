@@ -105,7 +105,7 @@ export default function Profile() {
             <p className="prof__preview">
               {capOk ? (
                 <>
-                  Each call risks <b className="mono">{fmtMoney((profile.capital * profile.riskPct) / 100)}</b> at its stop.
+                  Each consideration risks <b className="mono">{fmtMoney((profile.capital * profile.riskPct) / 100)}</b> at its Safe price.
                 </>
               ) : (
                 <span className="c-short">Enter a capital amount above zero.</span>
@@ -141,7 +141,7 @@ export default function Profile() {
             <div>
               <p className="prof__sub">Tracking (Your risk)</p>
               {tracked.length === 0 ? (
-                <p className="t3 prof__hint">Nothing tracked. Press Track on a signal card.</p>
+                <p className="t3 prof__hint">Nothing tracked. Press Track on a consideration card.</p>
               ) : (
                 <ul className="prof__chips">
                   {tracked.filter((s) => getInstrument(s)).map((s) => (
@@ -165,7 +165,7 @@ export default function Profile() {
             <span className="eyebrow">Chrome extension</span>
           </header>
           <div className="panel__body prof__ext">
-            <p>See Tudumm’s call on the chart sites you already use. It needs Chrome on a computer.</p>
+            <p>See Tudumm’s consideration on the chart sites you already use. It needs Chrome on a computer.</p>
             <p className="t3">
               How to add it is on the <Link className="u-link" to="/#extension">home page</Link>.
             </p>
@@ -177,7 +177,7 @@ export default function Profile() {
             <span className="eyebrow">Reset this browser</span>
           </header>
           <div className="panel__body">
-            <p className="t2">{signedIn ? "Clears what Tudumm saved in this browser, including any holdings you added. Your account, watchlist and tracked calls aren't touched." : "Clears your profile, watchlist, tracked calls and any holdings you added from this browser. This can't be undone."}</p>
+            <p className="t2">{signedIn ? "Clears what Tudumm saved in this browser, including any holdings you added. Your account, watchlist and tracked considerations aren't touched." : "Clears your profile, watchlist, tracked considerations and any holdings you added from this browser. This can't be undone."}</p>
             {!confirm ? (
               <button type="button" className="btn btn--danger" onClick={() => setConfirm(true)}>
                 <RotateCcw size={14} aria-hidden="true" /> Reset this browser

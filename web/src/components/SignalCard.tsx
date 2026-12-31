@@ -90,7 +90,7 @@ export function SignalCard({
       key={revealKey ?? "static"}
       className={`sc sc--${tone} sc--${variant} ${revealing ? "is-revealing" : ""} ${className}`}
       style={style}
-      aria-label={`${inst.symbol} signal`}
+      aria-label={`${inst.symbol} consideration`}
     >
       <span className="sc__sweep" aria-hidden="true" />
       <CardHeader inst={inst} href={href} />
@@ -120,7 +120,7 @@ function CardHeader({ inst, href }: { inst: Instrument; href: string | null }) {
         )}
         <span className="sc__name">{inst.name}</span>
         {isTrade(s) && (
-          <span className="chip chip--hash sc__id" title="This call's number" data-anchor="ledger">
+          <span className="chip chip--hash sc__id" title="This consideration's number" data-anchor="ledger">
             #{s.id}
           </span>
         )}
@@ -200,7 +200,7 @@ function TradeBody({
             className={`sc__track ${tracked ? "is-on" : ""}`}
             aria-pressed={tracked}
             onClick={() => toggleTracking(inst.symbol)}
-            title={tracked ? "Stop tracking this signal in Your risk" : "Track this signal in Your risk"}
+            title={tracked ? "Stop tracking this consideration in Your risk" : "Track this consideration in Your risk"}
           >
             {tracked ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
             {tracked ? "Tracking" : "Track"}
@@ -219,7 +219,7 @@ export function CopyOrder({ inst, s, className, from }: { inst: Instrument; s: T
     <button
       type="button"
       className={className}
-      title="Copy the entry, stop and targets, rounded to prices your broker accepts"
+      title="Copy the entry, Safe price and targets, rounded to prices your broker accepts"
       onClick={() => {
         void copyText(orderText(inst.symbol, s, inst.assetClass === "index"), "Order prices copied");
         track("order_copy", { symbol: inst.symbol, from });

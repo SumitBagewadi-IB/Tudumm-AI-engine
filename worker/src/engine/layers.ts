@@ -84,7 +84,7 @@ export function scorePrice(bars: readonly Candle[], s: Series, d: 1 | -1, decima
     const full = d > 0 ? e20 > e50 && e50 > e200 : e20 < e50 && e50 < e200;
     const opp = d > 0 ? e20 < e50 && e50 < e200 : e20 > e50 && e50 > e200;
     sc += full ? 30 : opp ? -30 : d * (e20 - e50) > 0 ? 10 : -10;
-    stack = full ? (d > 0 ? "20>50>200 EMA stack" : "20<50<200 EMA stack") : opp ? "EMA stack against the call" : "mixed EMA stack";
+    stack = full ? (d > 0 ? "20>50>200 EMA stack" : "20<50<200 EMA stack") : opp ? "EMA stack against the consideration" : "mixed EMA stack";
   } else {
     sc += d * (e20 - e50) > 0 ? 20 : -20;
     stack = "20/50-EMA only (under 200 bars)";

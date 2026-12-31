@@ -70,8 +70,8 @@ function deviceLabel(ua: string | null, kind: SessionRow["kind"]): string {
 const KIND_LABEL: Record<Alert["kind"], string> = {
   price_above: "Price above",
   price_below: "Price below",
-  new_signal: "New call",
-  signal_update: "Call update",
+  new_signal: "New consideration",
+  signal_update: "Consideration update",
 };
 
 const CONSENT_LABEL: Record<string, { label: string; to: string | null }> = {
@@ -161,7 +161,7 @@ export default function Account() {
             </Link>
           }
         >
-          If you think that's a mistake, open a support ticket and a person will look at it. You can keep looking at calls as a guest.
+          If you think that's a mistake, open a support ticket and a person will look at it. You can keep looking at considerations as a guest.
         </EmptyState>
       </div>
     );
@@ -200,7 +200,7 @@ function SignedOut() {
           <ul className="acct__bullets">
             <li>Sign in with a one-time code. No password.</li>
             <li>Your guest watchlist, tracked list and profile are merged into the account the first time.</li>
-            <li>Price and call alerts, notifications and your support history need an account.</li>
+            <li>Price and consideration alerts, notifications and your support history need an account.</li>
           </ul>
           <button type="button" className="btn btn--primary" onClick={() => openSignIn("Sign in to manage your account")}>
             <LogIn size={15} aria-hidden="true" /> Sign in
@@ -489,7 +489,7 @@ function AlertsSection({ me }: { me: Me }) {
         <p className="acct__hint">Loading your alerts…</p>
       ) : shown.length === 0 ? (
         <p className="acct__hint">
-          No price or call alerts yet. Open any instrument and use <b>Set price alert</b> or <b>Tell me about new calls</b>.{" "}
+          No price or consideration alerts yet. Open any instrument and use <b>Set price alert</b> or <b>Tell me about new considerations</b>.{" "}
           <Link to="/app/segments" className="u-link">
             Browse instruments
           </Link>
@@ -498,7 +498,7 @@ function AlertsSection({ me }: { me: Me }) {
         <>
         {asleep.size > 0 && (
           <p className="acct__note acct__note--warn">
-            {asleep.size === 1 ? "One alert below isn't" : `${asleep.size} alerts below aren't`} working. Basic covers your {me.plan.limits.alerts} oldest alerts, and whole-watchlist and call-update alerts need Intermediate. Delete ones you don't need, or{" "}
+            {asleep.size === 1 ? "One alert below isn't" : `${asleep.size} alerts below aren't`} working. Basic covers your {me.plan.limits.alerts} oldest alerts, and whole-watchlist and consideration-update alerts need Intermediate. Delete ones you don't need, or{" "}
             <Link to="/app/plans" className="u-link">
               see plans
             </Link>
@@ -589,10 +589,10 @@ function NotificationsSection({ me }: { me: Me }) {
     <Section title="Notifications">
       <div className="acct__row acct__row--switch">
         <Switch checked={watch.on} onChange={() => void watch.toggle()}>
-          New calls on my watchlist
+          New considerations on my watchlist
         </Switch>
         <p className="acct__hint">
-          Tells you when there's a new call on anything you've starred.{me.plan.id === "free" && " Part of Intermediate; on Basic, use the bell next to each instrument."}
+          Tells you when there's a new consideration on anything you've starred.{me.plan.id === "free" && " Part of Intermediate; on Basic, use the bell next to each instrument."}
         </p>
       </div>
       <div className="acct__row acct__row--switch">

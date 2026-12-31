@@ -116,7 +116,7 @@ function Column({ inst, remove }: { inst: Instrument; remove: () => void }) {
           </div>
         ))}
         <div>
-          <dt>Open call</dt>
+          <dt>Open consideration</dt>
           <dd>{s ? <DirectionPill direction={s.direction} size="sm" /> : <span className="t3">None</span>}</dd>
         </div>
         <div>

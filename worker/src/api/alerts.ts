@@ -63,7 +63,7 @@ async function createAlert(c: Ctx): Promise<Response> {
 
   const plan = effectivePlan(user.plan, user.plan_expires_at);
   if (plan === "free" && (symbol === "*" || kind === "signal_update"))
-    throw new HttpError(403, "plan_required", { plan: "pro", message: symbol === "*" ? "Alerts for your whole watchlist are part of Intermediate." : "Updates on a call are part of Intermediate." });
+    throw new HttpError(403, "plan_required", { plan: "pro", message: symbol === "*" ? "Alerts for your whole watchlist are part of Intermediate." : "Updates on a consideration are part of Intermediate." });
   const limit = PLAN_BY_ID[plan].limits.alerts;
   const id = newId();
   // Insert only while under the plan limit (single statement, no check-then-act race).

@@ -228,7 +228,7 @@ function Sheet({ reason }: { reason: string | null }) {
               <h2 id="signin-title" className="sheet__title serif">
                 Sign in to <em>Tudumm</em>
               </h2>
-              <p className="sheet__lede">{reason ?? "Keep your watchlist, tracked calls, alerts and profile in sync across devices. No password: you get a 6-digit code."}</p>
+              <p className="sheet__lede">{reason ?? "Keep your watchlist, tracked considerations, alerts and profile in sync across devices. No password: you get a 6-digit code."}</p>
             </div>
 
             {apiDown && (

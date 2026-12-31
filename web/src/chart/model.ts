@@ -45,6 +45,8 @@ export interface Model {
   fills: { a: (number | null)[]; b: (number | null)[]; up: string; down: string }[];
   levels: LevelLine[];
   marks: MarkAt[];
+  /** One box for each consideration: from the bar it was published on to the bar it closed on, or to the edge. */
+  zones: { from: number; to: number | null; low: number; high: number; safe: number; goal: number }[];
   /** Titles of the strips under the price. */
   strips: string[];
   band: { lo: number; hi: number } | null;
@@ -107,7 +109,7 @@ export function buildModel(x: ModelInput): Model {
   };
   const m: Model = {
     raw, times, bars: x.look === "heikin" ? heikinAshi(raw) : raw, tfSec: x.tfSec, look: x.look, log: x.log,
-    traces: [], fills: [], levels: [], marks: [], strips: [], band: x.band ?? null, must: x.must ?? [],
+    traces: [], fills: [], levels: [], marks: [], zones: [], strips: [], band: x.band ?? null, must: x.must ?? [],
     profile: x.tools.includes("profile"), ribbon: x.tools.includes("ribbon") ? trendRibbon(raw) : null, last: x.last, shapes: x.shapes ?? [],
   };
   const plain = (color: string, v: (number | null)[]): Trace => ({ pane: 0, onVolume: false, hist: false, color, width: 1.25, dashed: false, v, colors: null });
@@ -133,6 +135,10 @@ export function buildModel(x: ModelInput): Model {
     }
     for (const l of d.levels) if (!l.pane || pane) m.levels.push({ price: l.price, color: l.color, title: l.title, pane: l.pane ? pane : 0, style: "dot" });
     for (const f of d.fills) m.fills.push({ up: f.up, down: f.down, a: row(f.points.map((p) => ({ t: p.t, v: p.a }))), b: row(f.points.map((p) => ({ t: p.t, v: p.b }))) });
+    for (const { from, to, ...k } of d.zones ?? []) {
+      const i = at.get(from);
+      if (i !== undefined) m.zones.push({ ...k, from: i, to: to === null ? null : (at.get(to) ?? null) });
+    }
     for (const k of d.marks) {
       const i = at.get(k.t);
       if (i !== undefined) m.marks.push({ i, above: k.where === "above", color: k.color, shape: k.shape, text: k.text });

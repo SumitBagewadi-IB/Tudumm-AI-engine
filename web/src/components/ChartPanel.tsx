@@ -1,5 +1,7 @@
 // The price chart with everything around it: style, range, tools by plan, the bar under the pointer,
 // and a read-out in plain words.
+import { SAFE, sideFull } from "../engine/words";
+import { TradeGuide } from "./TradeGuide";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Camera, ChartCandlestick, Check, ChevronsRight, Expand, Lock, Shrink, SlidersHorizontal } from "lucide-react";
 import { marketApi, type Bar, type CandlesRes, type DerivativesRes, type LedgerEntryV2 } from "../api/market";
@@ -89,7 +91,7 @@ function pastCalls(all: LedgerEntryV2[] | undefined, symbol: string): PastCall[]
     .filter((e) => e.type === "issue")
     .map((e) => {
       const end = mine.find((x) => x.type === "close" && x.signalId === e.signalId);
-      return { direction: e.direction, issuedAt: e.at, closedAt: end?.at ?? null, r: end?.r ?? null };
+      return { direction: e.direction, issuedAt: e.at, closedAt: end?.at ?? null, r: end?.r ?? null, entryLow: e.entryLow, entryHigh: e.entryHigh, stop: e.stop, target: e.target1 };
     });
 }
 
@@ -290,6 +292,7 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
       {mode === "rewind" && past && <RewindBar bars={all} at={cut} set={(i) => setCutT(all[i]!.t)} close={leave} time={intraday} />}
       {mode === "guess" && effTf === "1D" && all.length > 0 && <GuessBar key={inst.symbol} bars={all} symbol={inst.symbol} set={(i) => (setBar(null), setCutT(all[i]!.t))} close={leave} />}
       {alertAt !== null && !past && <AlertAsk inst={inst} price={alertAt} now={tick.price} close={() => setAsk(null)} />}
+      {mode === "now" && <TradeGuide inst={inst} status={status} plan={art.shapes.find((x) => x.kind === "plan")} drawing={tool === "plan"} mark={() => setTool(tool === "plan" ? "none" : "plan")} remove={art.remove} />}
       <Legend on={on} s={s} status={past ? "sit_out" : status} />
 
       {q.error && !d ? (
@@ -327,7 +330,7 @@ export function ChartPanel({ inst, status }: { inst: Instrument; status: LiveSta
             draw={tool}
             onHover={setBar}
             onAxis={canAlert && !past ? setAsk : undefined}
-            onShape={(x) => (art.add(x), x.kind === "line" && setTool("none"))}
+            onShape={(x) => (x.kind === "plan" && art.shapes.filter((k) => k.kind === "plan").forEach((k) => art.remove(k.id)), art.add(x), x.kind !== "level" && setTool("none"))}
             onPick={setPicked}
             onDelete={art.remove}
             onEdge={setEdge}
@@ -398,13 +401,13 @@ function Legend({ on, s, status }: { on: ToolId[]; s: Instrument["signal"]; stat
   if (on.includes("sma200")) items.push(["#8B93A3", "200 average"]);
   if (on.includes("vwap")) items.push(["#F5B841", "VWAP"]);
   if (on.includes("avwap")) items.push(["#3DD68C", "Since the low"], ["#FF5C4D", "Since the high"]);
-  if (call) items.push(["#FF5C4D", "Stop"], ["#3DD68C", "Targets"]);
+  if (call) items.push(["#FF5C4D", SAFE], ["#3DD68C", "Targets"]);
   if (!items.length) return null;
   return (
     <div className="chart-legend mono" aria-hidden="true">
       {call && (
         <span>
-          <i className="lg-zone" /> Entry zone
+          <i className="lg-zone" /> {sideFull(s.direction)}
         </span>
       )}
       {items.map(([c, l]) => (

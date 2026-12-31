@@ -1,3 +1,4 @@
+import { sideWord } from "../../engine/words";
 import { useSegments } from "../../api/segments";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -189,7 +190,7 @@ function SignalBadge({ inst, status }: { inst: Instrument; status: LiveStatus })
   if (status === "sit_out" || !isTrade(s)) return <MoodTag s={s} />;
   return (
     <span className={`sbadge mono sbadge--${s.direction === "LONG" ? "long" : "short"}`}>
-      {s.direction === "LONG" ? "▲" : "▼"} {s.direction} <b>{Math.round(s.confidence * 100)}%</b>
+      {s.direction === "LONG" ? "▲" : "▼"} {sideWord(s.direction)} <b>{Math.round(s.confidence * 100)}%</b>
     </span>
   );
 }
@@ -210,7 +211,7 @@ function Heatmap({ list, ticks, statuses, fno }: { list: Instrument[]; ticks: Re
         <h2 className="serif">{fno ? "NSE F&O" : "NSE stocks"}</h2>
         <span className="hmap__reg serif">{regimeLabel(marketRegime(list))}</span>
         <span className="mono t3 hmap__n">
-          {liveN} open calls · {list.filter((i) => statuses[i.symbol] === "sit_out").length} without a call
+          {liveN} open considerations · {list.filter((i) => statuses[i.symbol] === "sit_out").length} without a consideration
         </span>
         <SessionChip />
       </header>

@@ -15,7 +15,7 @@ import type { Ticket } from "../../api/types";
 
 const CATEGORIES: { id: string; label: string; hint: string }[] = [
   { id: "bug", label: "Something's broken", hint: "What you did, what you expected and what happened instead." },
-  { id: "signal", label: "A call or price question", hint: "Include the share or index name and roughly when you saw it." },
+  { id: "signal", label: "A consideration or price question", hint: "Include the share or index name and roughly when you saw it." },
   { id: "account", label: "Account or sign-in", hint: "Never send us a sign-in code. We'll never ask for one." },
   { id: "billing", label: "Plans and payments", hint: "For a payment, give the date and the payment ID from your receipt. Never send card details." },
   { id: "grievance", label: "Complaint / grievance", hint: "Tell us what went wrong and what outcome you want. Grievances are tracked by age." },
@@ -81,7 +81,7 @@ export default function Support() {
             </header>
             <div className="panel__body sup__faq">
               <p>
-                <b>Is a call advice?</b> No. Calls are informational and not investment advice; read the{" "}
+                <b>Is a consideration advice?</b> No. Considerations are informational and not investment advice; read the{" "}
                 <Link className="u-link" to="/risk">
                   risk disclosure
                 </Link>

@@ -12,8 +12,8 @@ export function WhatItNeeds({ inst }: { inst: Instrument }) {
     [r.agree >= NEED, `At least ${NEED} checks agreeing${r.momentum ? ` (${r.agree} now)` : ""}`],
   ];
   return (
-    <section className="panel needs" aria-label="Why there's no call">
-      <p className="eyebrow">Why there's no call</p>
+    <section className="panel needs" aria-label="Why there's no consideration">
+      <p className="eyebrow">Why there's no consideration</p>
       <p className="t2">{r.why}</p>
       {r.tone !== "wait" && (
         <ol>
@@ -45,7 +45,7 @@ export function HowItDecides() {
           <b>A filled face</b> is a strong reading: the checks lean the same way and by a lot. Trend counts the most.
         </li>
         <li>
-          <b>A call is separate.</b> When the trend, recent moves and at least {NEED} checks line up, a research analyst reviews it. If they agree, you get an entry, a stop and two targets.
+          <b>A consideration is separate.</b> When the trend, recent moves and at least {NEED} checks line up, a research analyst reviews it. If they agree, you get an entry, a Safe price and two targets.
         </li>
       </ol>
       <p className="t3">A reading describes the data today. It isn't a forecast or advice.</p>
