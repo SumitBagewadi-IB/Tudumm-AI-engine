@@ -34,11 +34,16 @@ export function readSource(href: string, referrer: string): Source {
   if (named) return { source: named, campaign };
   if (u.searchParams.has("shared")) return { source: "shared-link", campaign };
   let host = "";
+  let path = "";
   try {
-    host = referrer ? new URL(referrer).hostname.replace(/^www\./, "") : "";
+    if (referrer) ({ hostname: host, pathname: path } = new URL(referrer));
+    host = host.replace(/^www\./, "");
   } catch {
     /* unreadable referrer */
   }
+  // the pages written on the server count nothing themselves: a visit that began on one is credited to it here
+  const ours = host === u.hostname.replace(/^www\./, "") && /^\/(stocks|lists|sectors|market|learn|hi)(\/|$)/.exec(path)?.[1];
+  if (ours) return { source: `page-${ours}`, campaign };
   if (!host || host === u.hostname.replace(/^www\./, "")) return { source: "direct", campaign };
   // more exact names first, so Gemini isn't counted as Google search
   const hit = [...HOSTS].reverse().find(([re]) => re.test(host));

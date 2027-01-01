@@ -870,6 +870,15 @@ function LandingFooter() {
             <Link to="/app/profile">Profile</Link>
           </div>
           <div>
+            <p className="eyebrow">Read</p>
+            <a href="/stocks">Share prices, explained</a>
+            <a href="/lists">Gainers, losers and more</a>
+            <a href="/market">The market today</a>
+            <a href="/sectors">Sectors</a>
+            <a href="/learn">Guides</a>
+            <a href="/hi/learn" lang="hi">हिन्दी में सीखें</a>
+          </div>
+          <div>
             <p className="eyebrow">On this page</p>
             <a href="#layers">Five layers</a>
             <a href="#sit-out">When it waits</a>

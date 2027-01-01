@@ -109,6 +109,19 @@ export const ENGINE_CHUNK = 6;
 
 export const emptyBatch = (): Batch => ({ candles: [], quotes: [], snapshots: [], health: [] });
 
+/** At most 8 rows and about 500 KB a request: the Worker takes 1 MB and has little time to read it. */
+export function snapshotChunks(rows: SnapshotRow[], max = 500_000): SnapshotRow[][] {
+  const out: SnapshotRow[][] = [];
+  let size = Infinity;
+  for (const r of rows) {
+    const n = Buffer.byteLength(JSON.stringify(r));
+    const last = out[out.length - 1];
+    if (!last || last.length === 8 || size + n > max) out.push([r]), (size = n);
+    else last.push(r), (size += n);
+  }
+  return out;
+}
+
 /** POST a batch to /api/internal/ingest in chunks (< 1 MB each), optionally asking for an engine run. */
 export async function postIngest(target: string, job: string, b: Batch, runEngine: string[], dryRun = false): Promise<unknown> {
   if (dryRun) return { dryRun: true, candles: b.candles.length, snapshots: b.snapshots.length, quotes: b.quotes.length };
@@ -125,7 +138,7 @@ export async function postIngest(target: string, job: string, b: Batch, runEngin
     return JSON.parse(text) as unknown;
   };
   for (let i = 0; i < b.candles.length; i += 1500) await send({ candles: b.candles.slice(i, i + 1500) });
-  for (let i = 0; i < b.snapshots.length; i += 8) await send({ snapshots: b.snapshots.slice(i, i + 8) });
+  for (const part of snapshotChunks(b.snapshots)) await send({ snapshots: part });
   const first = await send({ quotes: b.quotes.slice(0, 120), health: b.health, runEngine: runEngine.slice(0, ENGINE_CHUNK) });
   let r = first;
   for (let i = ENGINE_CHUNK; i < runEngine.length; i += ENGINE_CHUNK) r = await send({ runEngine: runEngine.slice(i, i + ENGINE_CHUNK) });

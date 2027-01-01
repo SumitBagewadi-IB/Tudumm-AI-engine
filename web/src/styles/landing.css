@@ -948,7 +948,8 @@ a.cover:hover {
 }
 .lfoot__nav {
   display: flex;
-  gap: 56px;
+  flex-wrap: wrap;
+  gap: 32px 56px;
 }
 .lfoot__nav div {
   display: grid;
