@@ -348,7 +348,9 @@ function privacySections(): Section[] {
             <b>Questions to Tudumm</b>, our AI guide, are used to answer you and aren't stored. Only if you press the thumbs up or down under an
             answer do we keep that question and answer, without your name, with emails and long numbers removed, to make Tudumm better. Your last
             few questions are sent along so Tudumm can follow the conversation; they stay in your browser until you close the page. If you speak,
-            your browser turns your speech into text, with its maker's own service in some browsers. We never receive the recording.
+            your browser turns your speech into text, with its maker's own service in some browsers. We never receive the recording. “Hey Tudumm” is off until you turn it on. While it's on
+            and Tudumm is on your screen, your own device listens for that name. That sound isn't stored or sent to anyone. Once Tudumm hears its
+            name, a normal spoken conversation starts.
           </p>
           <p>
             <b>The nightly list by email</b> needs no account. If you join it, we store your email address, when you agreed and to what, where you

@@ -1,7 +1,7 @@
 // Tudumm on the page: the button in the corner and the window you talk in.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowUp, Mic, PhoneOff, ThumbsDown, ThumbsUp, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowUp, Ear, Mic, PhoneOff, ThumbsDown, ThumbsUp, Volume2, VolumeX, X } from "lucide-react";
 import { api, errorText } from "../../api/client";
 import { track } from "../../api/events";
 import { useSession } from "../../api/session";
@@ -16,6 +16,7 @@ import { LevelsRow, LivePrice } from "../signal";
 import { toast } from "../ui";
 import { canListen, canSpeak, hush, listen, say, SILENCE, useTalk, warm } from "./talk";
 import { Face, Stage } from "./Stage";
+import { canWake, holdWake, setWake, useWake, watchWake } from "./wake";
 import type { Mood } from "./look";
 import "../../styles/ask.css";
 
@@ -41,14 +42,30 @@ const pageSymbol = (path: string) => /^\/app\/i\/([^/]+)/.exec(path)?.[1];
 export default function AskTudumm() {
   const [open, setOpen] = useState(false);
   const [hello, setHello] = useState(false);
+  /** Opened by voice: start listening at once. */
+  const [woken, setWoken] = useState(false);
+  const wake = useWake();
   const { pathname } = useLocation();
   const button = useRef<HTMLButtonElement>(null);
   const opened = useRef(false);
   useEffect(() => {
     if (storage.get(MET)) return;
-    const t = window.setTimeout(() => setHello(true), 1_500);
+    const t = window.setTimeout(() => !storage.get(MET) && setHello(true), 1_500);
     return () => window.clearTimeout(t);
   }, []);
+  useEffect(
+    () =>
+      watchWake(() => {
+        storage.set(MET, "1");
+        setHello(false);
+        opened.current = true;
+        track("ask_wake");
+        setWoken(true);
+        setOpen(true);
+      }),
+    [],
+  );
+  useEffect(() => holdWake(open), [open]);
   const met = () => {
     storage.set(MET, "1");
     setHello(false);
@@ -56,7 +73,7 @@ export default function AskTudumm() {
   useEffect(() => {
     if (!open && opened.current) button.current?.focus();
   }, [open]);
-  if (open) return <Window path={pathname} close={() => setOpen(false)} />;
+  if (open) return <Window path={pathname} woken={woken} close={() => (setOpen(false), setWoken(false))} />;
   return (
     <div className="askbtn">
       {hello && (
@@ -67,12 +84,17 @@ export default function AskTudumm() {
           </button>
         </p>
       )}
+      {wake === "tap" && (
+        <button type="button" className="askbtn__wake" onClick={() => void turnWake(true)}>
+          <Ear size={14} aria-hidden="true" /> Tap so I can hear “Hey Tudumm”
+        </button>
+      )}
       <button
         ref={button}
         type="button"
-        className="askbtn__b"
+        className={`askbtn__b ${wake === "on" ? "is-hearing" : ""}`}
         aria-label="Ask Tudumm"
-        title="Ask Tudumm"
+        title={wake === "on" ? "Say “Hey Tudumm”, or tap" : "Ask Tudumm"}
         onClick={() => {
           met();
           opened.current = true;
@@ -83,11 +105,25 @@ export default function AskTudumm() {
       >
         <Face size={64} />
       </button>
+      {wake === "on" && <span className="askbtn__ear" title="Listening for “Hey Tudumm”, on this device only"><Ear size={12} aria-label="Listening for Hey Tudumm" /></span>}
     </div>
   );
 }
 
-function Window({ path, close }: { path: string; close: () => void }) {
+/** Turns "Hey Tudumm" on or off and says what happened. */
+async function turnWake(on: boolean) {
+  const w = await setWake(on);
+  track("ask_wake_set", { on, state: w });
+  toast(
+    w === "blocked" ? "Your browser isn't letting me use the microphone. Allow it in the browser's settings for this site, then try again."
+    : w === "failed" ? "I couldn't get ready to listen. Check your connection and microphone, then try again."
+    : on ? "Done. Close this window and say “Hey Tudumm” whenever Tudumm is open on your screen." : "I'll stop listening for my name.",
+  );
+}
+
+function Window({ path, woken, close }: { path: string; woken: boolean; close: () => void }) {
+  const wake = useWake();
+  const waking = wake === "on" || wake === "paused";
   const [msgs, setMsgs] = useState<Msg[]>(kept);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -119,7 +155,8 @@ function Window({ path, close }: { path: string; close: () => void }) {
   const hello = greeting(hindi, name, symbol);
   useEffect(() => {
     alive.current = true;
-    if (!greeted && !kept.length) say(0, hello, sound, reduced);
+    if (woken) talk();
+    else if (!greeted && !kept.length) say(0, hello, sound, reduced);
     greeted = true;
     return () => {
       alive.current = talking.current = false;
@@ -274,6 +311,11 @@ function Window({ path, close }: { path: string; close: () => void }) {
           <Doing busy={busy} hearing={hearing} />
         </div>
         <div className="ask__acts">
+          {canWake() && (
+            <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-pressed={waking} disabled={wake === "loading"} aria-label="Listen for “Hey Tudumm”" title={waking ? "“Hey Tudumm” is on. It's heard on this device only" : "Wake me by saying “Hey Tudumm”. It's heard on this device only"} onClick={() => void turnWake(!waking)}>
+              <Ear size={17} />
+            </button>
+          )}
           {canSpeak() && (
             <button
               type="button"
@@ -301,7 +343,14 @@ function Window({ path, close }: { path: string; close: () => void }) {
         {!msgs.length && (
           <div className="ask__hello">
             <p>{hello}</p>
-            <p className="t3">English, हिन्दी or Hinglish, spoken or typed.</p>
+            {canWake() && !live ? (
+              <button type="button" className="ask__wake" aria-pressed={waking} disabled={wake === "loading"} onClick={() => void turnWake(!waking)}>
+                <Ear size={14} aria-hidden="true" />
+                {wake === "loading" ? "Getting ready. The first time takes a moment…" : waking ? "“Hey Tudumm” is on. Tap to turn it off" : "Wake me by saying “Hey Tudumm”"}
+              </button>
+            ) : (
+              <p className="t3">English, हिन्दी or Hinglish, spoken or typed.</p>
+            )}
           </div>
         )}
         {msgs.map((m) => (

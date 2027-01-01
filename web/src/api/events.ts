@@ -60,6 +60,8 @@ export const EVENT_NAMES = [
   "ask",
   "ask_rate",
   "ask_talk",
+  "ask_wake",
+  "ask_wake_set",
 ] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
 const ALLOWED = new Set<string>(EVENT_NAMES);
