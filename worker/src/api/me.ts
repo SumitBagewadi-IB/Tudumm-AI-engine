@@ -125,7 +125,7 @@ async function exportMe(c: Ctx): Promise<Response> {
   await enforce(c.env, `export:${user.id}`, 5, 86_400);
   const uid = user.id;
   const q = (sql: string, limit = 1000) => c.env.DB.prepare(`${sql} LIMIT ${limit}`).bind(uid);
-  const [profile, consents, sessions, watchlist, tracked, alerts, notifications, events, tickets, messages, requests, payments, follows, saves, holdings, trials, interest, cameFrom, nightly, brokerLinks, brokerWishes, pushSubs, refCode, invited, invitedBy, journal, prefs] = await c.env.DB.batch([
+  const [profile, consents, sessions, watchlist, tracked, alerts, notifications, events, tickets, messages, requests, payments, follows, saves, holdings, trials, interest, cameFrom, nightly, brokerLinks, brokerWishes, pushSubs, refCode, invited, invitedBy, journal, prefs, practice, practiceTrades] = await c.env.DB.batch([
     q("SELECT persona, markets, capital, currency, risk_pct, onboarded, updated_at FROM profiles WHERE user_id = ?", 1),
     q("SELECT kind, version, accepted_at, withdrawn_at FROM consents WHERE user_id = ? ORDER BY accepted_at"),
     q("SELECT id, kind, user_agent, created_at, last_used_at, expires_at, revoked_at FROM sessions WHERE user_id = ? ORDER BY created_at"),
@@ -156,6 +156,8 @@ async function exportMe(c: Ctx): Promise<Response> {
     q("SELECT joined_at, trial_at FROM referrals WHERE friend_id = ?", 1),
     q("SELECT * FROM journal WHERE user_id = ? ORDER BY opened_on"),
     q("SELECT mood, quiet_from, quiet_to, updated_at FROM alert_prefs WHERE user_id = ?", 1),
+    q("SELECT cash, nifty, started_at FROM practice_accounts WHERE user_id = ?", 1),
+    q("SELECT symbol, qty, state, buy, bought_on, paid, stop, target, sell, sold_on, sold_by, charges, reason, lesson, created_at FROM practice_trades WHERE user_id = ? ORDER BY created_at"),
   ]);
   const now = nowIso();
   await c.env.DB.prepare("INSERT INTO data_requests (id, user_id, kind, status, created_at, completed_at) VALUES (?, ?, 'export', 'completed', ?, ?)")
@@ -193,6 +195,7 @@ async function exportMe(c: Ctx): Promise<Response> {
     peopleYouInvited: rows(invited),
     joinedByInvite: rows(invitedBy)[0] ?? null,
     tradeJournal: rows(journal).map(({ user_id: _, ...t }) => t),
+    practicePortfolio: { account: rows(practice)[0] ?? null, trades: rows(practiceTrades) },
     alertChoices: rows(prefs)[0] ?? null,
   };
   return new Response(JSON.stringify(doc, null, 2), {
@@ -226,6 +229,8 @@ async function deleteMe(c: Ctx): Promise<Response> {
     db.prepare("DELETE FROM idea_saves WHERE user_id = ?").bind(uid),
     db.prepare("DELETE FROM holdings WHERE user_id = ?").bind(uid),
     db.prepare("DELETE FROM journal WHERE user_id = ?").bind(uid),
+    db.prepare("DELETE FROM practice_trades WHERE user_id = ?").bind(uid),
+    db.prepare("DELETE FROM practice_accounts WHERE user_id = ?").bind(uid),
     db.prepare("DELETE FROM alert_prefs WHERE user_id = ?").bind(uid),
     db.prepare("INSERT OR IGNORE INTO trials_used (email_hash, used_at) SELECT ?2, started_at FROM plan_trials WHERE user_id = ?1").bind(uid, await trialHash(c.env, user.email)),
     db.prepare("DELETE FROM plan_trials WHERE user_id = ?").bind(uid),

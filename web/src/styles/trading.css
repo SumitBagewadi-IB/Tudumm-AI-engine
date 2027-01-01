@@ -175,3 +175,8 @@
 .tax__due { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
 .tax__due b { margin-left: 6px; font-size: 21px; font-weight: 500; }
 .tr__acts:has(.tax__year) { align-items: end; }
+/* practice portfolio */
+.tr__sum dd:has(small) { white-space: normal; }
+.tr__sum dd small { white-space: nowrap; }
+.prac__plan { display: grid; gap: 4px; font-size: 13.5px; line-height: 1.5; }
+.prac__plan b { color: var(--text); font-weight: 500; }

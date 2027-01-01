@@ -240,7 +240,7 @@ export function Onboarding({ initialStep = 0, onDone }: { initialStep?: number; 
               </button>
             ) : (
               <button type="button" className="btn btn--primary" disabled={!canNext} onClick={() => void finish()}>
-                {saving ? "Saving…" : consentOnly ? "Accept and continue" : "Agree and open my feed"}
+                {saving ? "Saving…" : consentOnly ? "Accept and continue" : "Agree and continue"}
               </button>
             )}
           </div>

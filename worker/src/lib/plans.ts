@@ -50,7 +50,7 @@ export const planRank = (p: PlanId): number => PLAN_IDS.indexOf(p);
 export const LEGAL = {
   termsVersion: "2026-12-28",
   riskVersion: "2026-11-10",
-  privacyVersion: "2026-12-29",
+  privacyVersion: "2027-01-01",
 } as const;
 
 export const CONSENT_KINDS = ["terms", "risk_disclosure", "privacy", "marketing"] as const;

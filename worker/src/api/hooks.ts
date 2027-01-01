@@ -79,7 +79,9 @@ async function insertNotes(env: Env, notes: Note[]): Promise<number> {
 }
 
 /** Email copies for users with a VERIFIED address only (dev-code accounts never get email). */
-async function emailNotes(env: Env, notes: Note[], siteUrl: string): Promise<number> {
+async function emailNotes(env: Env, all: Note[], siteUrl: string): Promise<number> {
+  // pretend money never uses up the day's emails: those notes are for the bell and the phone
+  const notes = all.filter((n) => n.k !== "practice");
   if (!emailConfigured(env) || !notes.length) return 0;
   const userIds = [...new Set(notes.map((n) => n.u))].slice(0, 100);
   const res = await env.DB.prepare(
