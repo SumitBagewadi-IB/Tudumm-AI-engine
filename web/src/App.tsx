@@ -20,6 +20,7 @@ const Charges = lazy(() => import("./pages/app/Charges"));
 const Compare = lazy(() => import("./pages/app/Compare"));
 const Receipt = lazy(() => import("./pages/app/Receipt"));
 const Journal = lazy(() => import("./pages/app/Journal"));
+const Tax = lazy(() => import("./pages/app/Tax"));
 const Plans = lazy(() => import("./pages/app/Plans"));
 const Profile = lazy(() => import("./pages/app/Profile"));
 const Account = lazy(() => import("./pages/app/Account"));
@@ -89,6 +90,7 @@ export function App() {
           <Route path="portfolio" element={<Portfolio />} />
           <Route path="size" element={<Size />} />
           <Route path="charges" element={<Charges />} />
+          <Route path="tax" element={<Tax />} />
           <Route path="compare" element={<Compare />} />
           <Route path="receipt/:id" element={<Receipt />} />
           <Route path="journal" element={<Journal />} />

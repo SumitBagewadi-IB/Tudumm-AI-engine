@@ -1,4 +1,4 @@
-// Bull, neutral or bear: one reading from the same five checks the calls use, and which way each one points.
+// Bull, neutral or bear: one reading from the same five checks the considerations use, and which way each one points.
 // The checks are scored toward a direction, so they are first turned into plain up (+) and down (-).
 import { AGREE, CHECK_NAME, verdict } from "./readiness";
 import { isTrade, type Direction, type LayerId, type Signal } from "./types";
@@ -29,7 +29,7 @@ export interface Mood {
 
 const ORDER: LayerId[] = ["price", "flow", "derivatives", "fundamentals", "context"];
 /** Price leads; the rest confirm or warn. Checks without data are left out and the others count for more. */
-const WEIGHT: Record<LayerId, number> = { price: 35, flow: 20, derivatives: 20, context: 15, fundamentals: 10 };
+export const WEIGHT: Record<LayerId, number> = { price: 35, flow: 20, derivatives: 20, context: 15, fundamentals: 10 };
 export const LINE = 20;
 export const STRONG = 45;
 const NO_READING = new Set(["stale_data", "insufficient_history", "no_data"]);

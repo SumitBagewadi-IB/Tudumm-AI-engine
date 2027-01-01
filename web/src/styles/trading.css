@@ -164,3 +164,14 @@
   body:has(.rcpt) :is(.side, .top, .tabbar, .banners, .app-foot, .toast-wrap, .rcpt__acts) { display: none !important; }
   .rcpt__page, .rcpt__page * { color: #111 !important; background: #fff !important; border-color: #ccc !important; }
 }
+/* tax summary */
+.tax__year { width: 170px; }
+.tax__parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 20px 36px; }
+.tax__part { display: grid; gap: 8px; align-content: start; font-size: 13.5px; }
+.tax__part h3 { margin: 0; font-size: 15px; font-weight: 500; }
+.tr .tax__parts dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.tr .tax__parts dl div { display: flex; }
+.tax__parts dd { font-size: 14px; }
+.tax__due { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.tax__due b { margin-left: 6px; font-size: 21px; font-weight: 500; }
+.tr__acts:has(.tax__year) { align-items: end; }

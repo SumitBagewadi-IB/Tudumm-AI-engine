@@ -320,7 +320,7 @@ function privacySections(): Section[] {
               <b>Settings and lists:</b> your profile (trading style, markets, capital, currency, risk per trade), watchlist, tracked considerations, and the trades you write in your journal.
             </li>
             <li>
-              <b>Alerts and notifications:</b> the price and consideration alerts you set and the notifications they generated.
+              <b>Alerts and notifications:</b> the price and consideration alerts you set, whether you want a note when a stock changes mood, your quiet hours, and the notifications sent to you.
             </li>
             <li>
               <b>Consents:</b> which version of the terms, risk disclosure and privacy notice you accepted, when, and any withdrawal.

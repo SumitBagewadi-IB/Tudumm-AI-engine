@@ -102,7 +102,7 @@ function sitOutSignal(i: InstrumentDef, view: View | null, now: number, over?: {
     layers: view?.layers ?? { price: null, flow: null, derivatives: null, fundamentals: null, context: null },
     layerNotes: view?.layerNotes ?? {},
     layerDetail: view?.layerDetail ?? {},
-    thesis: over?.thesis ?? view?.thesis ?? "The first prices for this one haven't arrived yet.",
+    thesis: over?.thesis ?? view?.thesis?.replace(/becomes a call\./, "becomes a consideration.") ?? "The first prices for this one haven't arrived yet.",
     invalidation: null,
     direction: null,
     confidence: null,

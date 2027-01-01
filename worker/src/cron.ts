@@ -9,6 +9,7 @@ import { dispatchOutbox, dispatchPrices } from "./market/outbox";
 import { planNotices } from "./api/billing";
 import { wakePlanAlerts } from "./api/hooks";
 import { grantRewards } from "./api/referrals";
+import { sendMoodChanges } from "./api/moodAlerts";
 import { sendNightly } from "./api/nightly";
 import { runWatchdog } from "./market/watchdog";
 
@@ -84,6 +85,7 @@ export async function runScheduled(event: ScheduledController, env: Env, _ctx: E
         await wakePlanAlerts(env).catch((e) => console.error(`waking alerts failed: ${e instanceof Error ? e.message : "error"}`));
         await grantRewards(env).catch((e) => console.error(`referral rewards failed: ${e instanceof Error ? e.message : "error"}`));
         await planNotices(env).catch((e) => console.error(`plan notices failed: ${e instanceof Error ? e.message : "error"}`));
+        await sendMoodChanges(env, now).catch((e) => console.error(`mood changes failed: ${e instanceof Error ? e.message : "error"}`));
         await sendNightly(env, now).catch((e) => console.error(`nightly email failed: ${e instanceof Error ? e.message : "error"}`));
     }
     console.log(`[cron ${event.cron}] ${msg}`);
