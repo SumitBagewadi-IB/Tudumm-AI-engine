@@ -1,7 +1,7 @@
-// How Tudu speaks: the answer appears as it is said, and the mouth follows the letters.
+// How Tudumm speaks: the answer appears as it is said, and the mouth follows the letters.
 // The voice is the one on the person's own device. Nothing is sent anywhere to make it.
 import { useSyncExternalStore } from "react";
-import type { Mouth } from "./Tudu";
+import type { Mouth } from "./look";
 
 const OPEN = /[aàáâāअआा]/i, ROUND = /[ouwऊउओऔुूोौव]/i, TEETH = /[eiyszcjइईएऐिीेैसशषजच]/i, SHUT = /[mbpमबपभफ.,!?।:;\s]/i;
 /** The mouth for a letter, in English or Hindi. */
@@ -30,6 +30,7 @@ const sub = (f: () => void) => {
   return () => void subs.delete(f);
 };
 /** `pick` must return a plain value. */
+export const peekTalk = () => st;
 export const useTalk = <T extends string | number | boolean>(pick: (s: Talk) => T): T => useSyncExternalStore(sub, () => pick(st));
 
 const synth = () => (typeof window !== "undefined" && "speechSynthesis" in window ? window.speechSynthesis : null);
@@ -46,12 +47,17 @@ export function warm(tap = false) {
   u.volume = 0;
   s.speak(u);
 }
+/** The most natural voice on this device for the language. */
 function voiceFor(text: string): SpeechSynthesisVoice | null {
   const all = synth()?.getVoices() ?? [];
-  const is = (l: string) => all.find((v) => v.lang.replace("_", "-").toLowerCase().startsWith(l));
-  if (/\p{Script=Devanagari}/u.test(text)) return is("hi") ?? null;
+  const best = (l: string) =>
+    all
+      .filter((v) => v.lang.replace("_", "-").toLowerCase().startsWith(l))
+      .sort((a, b) => score(b) - score(a))[0];
+  const score = (v: SpeechSynthesisVoice) => (/natural|neural|premium/i.test(v.name) ? 4 : /enhanced|online/i.test(v.name) ? 3 : /google|siri/i.test(v.name) ? 2 : /compact|espeak/i.test(v.name) ? -1 : 0);
+  if (/\p{Script=Devanagari}/u.test(text)) return best("hi") ?? null;
   if (/[^\p{Script=Latin}\p{N}\p{P}\p{S}\s]/u.test(text)) return null;
-  return is("en-in") ?? is("en-gb") ?? is("en") ?? null;
+  return best("en-in") ?? best("en-gb") ?? best("en") ?? null;
 }
 
 let timer = 0;
@@ -64,13 +70,21 @@ export function hush() {
   if (st.on) set({ on: false, mouth: 0, shown: Number.MAX_SAFE_INTEGER });
 }
 
-export function say(id: number, text: string, aloud: boolean, instant: boolean) {
+/** `then` runs when it finishes by itself, not when it is stopped. */
+export function say(id: number, text: string, aloud: boolean, instant: boolean, then?: () => void) {
   hush();
   const mine = ++run;
   const voice = aloud && canSpeak() ? voiceFor(text) : null;
-  if (instant && !voice) return set({ id, shown: text.length, mouth: 0, on: false });
+  if (instant && !voice) {
+    set({ id, shown: text.length, mouth: 0, on: false });
+    return then?.();
+  }
   set({ id, shown: instant ? text.length : 0, mouth: 0, on: true });
-  const end = () => run === mine && hush();
+  const end = () => {
+    if (run !== mine) return;
+    hush();
+    then?.();
+  };
   let target = voice ? 0 : text.length;
   let at = 0;
   let k = 0;
@@ -86,7 +100,7 @@ export function say(id: number, text: string, aloud: boolean, instant: boolean) 
       u.voice = voice;
       u.lang = voice.lang;
       u.rate = 1.02;
-      u.pitch = 1.1;
+      u.pitch = 1.18;
       let marks = false;
       u.onstart = () => {
         heard = Date.now();
@@ -134,12 +148,13 @@ interface Recogniser {
 const Rec = () => (typeof window === "undefined" ? undefined : ((window as unknown as Record<string, unknown>).SpeechRecognition ?? (window as unknown as Record<string, unknown>).webkitSpeechRecognition)) as (new () => Recogniser) | undefined;
 export const canListen = () => !!Rec();
 
+export const SILENCE = "I didn't hear anything. Tap the microphone and try again.";
 const WHY: Record<string, string> = {
   "not-allowed": "Your browser isn't letting me use the microphone. Allow it in the browser's settings for this site, or type instead.",
   "service-not-allowed": "This browser can't turn speech into text. Please type instead.",
   "audio-capture": "I can't find a microphone. Please type instead.",
   network: "Your browser couldn't turn that into text. Check your connection, or type instead.",
-  "no-speech": "I didn't hear anything. Tap the microphone and try again.",
+  "no-speech": SILENCE,
 };
 /** Returns a function that stops listening. `done` gets what was heard, or null with the reason. */
 export function listen(lang: string, hear: (text: string) => void, done: (text: string | null, why?: string) => void): () => void {
