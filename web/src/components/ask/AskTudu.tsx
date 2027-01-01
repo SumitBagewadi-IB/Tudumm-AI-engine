@@ -1,4 +1,4 @@
-// Tudu on the page: the button in the corner and the window you talk in.
+// Tudumm on the page: the button in the corner and the window you talk in.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowUp, Mic, Square, ThumbsDown, ThumbsUp, Volume2, VolumeX, X } from "lucide-react";
@@ -52,7 +52,7 @@ export default function AskTudu() {
     <div className="askbtn">
       {hello && (
         <p className="askbtn__hi" role="status">
-          <span>Hi, I'm Tudu. Ask me anything about the market.</span>
+          <span>Hi, I'm Tudumm. Ask me anything about the market.</span>
           <button type="button" aria-label="Close this message" onClick={met}>
             <X size={14} />
           </button>
@@ -62,8 +62,8 @@ export default function AskTudu() {
         ref={button}
         type="button"
         className="askbtn__b"
-        aria-label="Ask Tudu"
-        title="Ask Tudu"
+        aria-label="Ask Tudumm"
+        title="Ask Tudumm"
         onClick={() => {
           met();
           opened.current = true;
@@ -72,7 +72,7 @@ export default function AskTudu() {
           setOpen(true);
         }}
       >
-        <Tudu size={60} still follow wave={hello} mood={hello ? "happy" : "idle"} />
+        <Tudu size={60} view="head" still follow wave={hello} mood={hello ? "happy" : "idle"} />
       </button>
     </div>
   );
@@ -200,7 +200,7 @@ function Window({ path, close }: { path: string; close: () => void }) {
     keep((l) => l.map((x) => (x.id === m.id ? { ...x, rated: true } : x)));
     track("ask_rate", { good });
     api("/api/v1/ask/feedback", { body: { good, q: m.q, a: m.a!.answer, topics: m.a!.topics } }).then(
-      () => toast(good ? "Thank you. Glad that helped." : "Thank you. This helps Tudu get better."),
+      () => toast(good ? "Thank you. Glad that helped." : "Thank you. This helps Tudumm get better."),
       (e) => toast(errorText(e)),
     );
   };
@@ -211,11 +211,11 @@ function Window({ path, close }: { path: string; close: () => void }) {
   const ideas = last?.a ? last.a.next : last ? [] : symbol ? [`What's going on with ${symbol}?`, `What points down for ${symbol}?`, "How is the market today?", "What does this page show?"] : ["How is the market today?", "Which stocks look strongest?", "Where is volume unusual?", "आज बाज़ार कैसा है?"];
 
   return (
-    <section ref={box} className={`ask ${msgs.length ? "has-talk" : ""}`} role="dialog" aria-label="Ask Tudu" tabIndex={-1}>
+    <section ref={box} className={`ask ${msgs.length ? "has-talk" : ""}`} role="dialog" aria-label="Ask Tudumm" tabIndex={-1}>
       <header className="ask__top">
-        <Face busy={busy} hearing={hearing} size={msgs.length ? 92 : 168} happy={!!last?.a && last.rated === true} />
+        <Face busy={busy} hearing={hearing} big={!msgs.length} happy={!!last?.a && last.rated === true} />
         <div className="ask__who">
-          <h2>Tudu</h2>
+          <h2>Tudumm</h2>
           <Doing busy={busy} hearing={hearing} />
         </div>
         <div className="ask__acts">
@@ -294,16 +294,16 @@ function Window({ path, close }: { path: string; close: () => void }) {
           <ArrowUp size={18} />
         </button>
       </form>
-      <p className="ask__small">Tudu is an AI guide and can be wrong. It explains data; it doesn't give investment advice.</p>
+      <p className="ask__small">Tudumm is an AI guide and can be wrong. It explains data; it doesn't give investment advice.</p>
     </section>
   );
 }
 
-function Face({ busy, hearing, size, happy }: { busy: boolean; hearing: boolean; size: number; happy: boolean }) {
+function Face({ busy, hearing, big, happy }: { busy: boolean; hearing: boolean; big: boolean; happy: boolean }) {
   const on = useTalk((s) => s.on);
   const mouth = useTalk((s) => s.mouth);
   const mood: Mood = hearing ? "listening" : busy ? "thinking" : on ? "talking" : happy ? "happy" : "idle";
-  return <Tudu size={size} mood={mood} mouth={on ? mouth : undefined} follow wave={size > 120} />;
+  return <Tudu size={big ? 236 : 138} view={big ? "full" : "half"} mood={mood} mouth={on ? mouth : undefined} follow wave={big} />;
 }
 function Doing({ busy, hearing }: { busy: boolean; hearing: boolean }) {
   const on = useTalk((s) => s.on);
@@ -319,7 +319,7 @@ function Reply({ m, a, rate, leave }: { m: Msg; a: Answer; rate: (m: Msg, good: 
     <div className="ask__a" onClick={on ? hush : undefined}>
       <p aria-hidden={on}>
         {a.answer.slice(0, shown)}
-        {/* the rest keeps its place, so nothing jumps while Tudu talks */}
+        {/* the rest keeps its place, so nothing jumps while Tudumm talks */}
         {shown < a.answer.length && <span className="ask__later">{a.answer.slice(shown)}</span>}
       </p>
       <p className="visually-hidden" aria-live="polite">{on ? a.answer : ""}</p>

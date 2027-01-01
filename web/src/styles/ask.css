@@ -1,7 +1,7 @@
 /* Tudu: the character */
-.tudu { overflow: visible; --gx: 0; --gy: 0; }
+.tudu { overflow: hidden; --gx: 0; --gy: 0; }
 .tudu__head { transform-origin: 120px 186px; animation: td-sway 5.5s ease-in-out infinite; }
-.tudu__body { transform-origin: 120px 240px; animation: td-breathe 3.8s ease-in-out infinite; }
+.tudu__body { transform-origin: 120px 334px; animation: td-breathe 3.8s ease-in-out infinite; }
 .tudu__iris { transform: translate(calc(var(--gx) * 3.6px), calc(var(--gy) * 3.4px)); transition: transform .16s ease-out; }
 .tudu__eye { animation: td-blink 4.6s infinite; }
 .tudu__halo { transform-origin: center; animation: td-halo 3.8s ease-in-out infinite; }
@@ -17,7 +17,13 @@
 .tudu__dots circle { animation: td-dot 1.1s infinite; }
 .tudu__dots circle:nth-child(2) { animation-delay: .18s; }
 .tudu__dots circle:nth-child(3) { animation-delay: .36s; }
-.tudu__hand { transform-origin: 208px 232px; animation: td-wave 1s ease-in-out 3; }
+.tudu__arm { transform-origin: 168px 208px; }
+.tudu.is-waving .tudu__arm { animation: td-wave 1s ease-in-out 3; }
+.tudu__chart { animation: td-float 3.4s ease-in-out infinite; }
+.tudu__candle { transform-box: fill-box; transform-origin: 50% 100%; animation: td-candle 2.6s ease-in-out infinite; }
+.tudu__line { stroke-dasharray: 130; animation: td-line 5s ease-in-out infinite; }
+.tudu__spark { transform-box: fill-box; transform-origin: center; animation: td-spark 2.2s ease-in-out infinite; }
+.tudu.is-thinking .tudu__candle { animation-duration: .9s; }
 @keyframes td-sway { 0%, 100% { transform: rotate(-1.4deg); } 50% { transform: rotate(1.6deg) translateY(1.5px); } }
 @keyframes td-breathe { 50% { transform: scale(1.012, 1.02); } }
 @keyframes td-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.07); } }
@@ -25,11 +31,21 @@
 @keyframes td-beat { 50% { transform: scale(1.25); } }
 @keyframes td-hop { 40% { transform: translateY(-7px); } }
 @keyframes td-dot { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
-@keyframes td-wave { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(13deg); } }
+@keyframes td-wave { 0%, 100% { transform: rotate(-112deg); } 50% { transform: rotate(-136deg); } }
+@keyframes td-float { 50% { transform: translateY(-5px); } }
+@keyframes td-candle { 50% { transform: scaleY(.78); } }
+@keyframes td-line { 0% { stroke-dashoffset: 130; } 35%, 100% { stroke-dashoffset: 0; } }
+@keyframes td-spark { 0%, 100% { opacity: .25; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.1); } }
 @media (prefers-reduced-motion: reduce) { .tudu *, .tudu { animation: none !important; transition: none !important; } }
 .tudu.is-still * { animation: none; }
 .tudu.is-still.is-blink .tudu__eye { animation: td-blink1 .24s; }
-.tudu.is-still.is-waving .tudu__hand { animation: td-wave 1s ease-in-out 3; }
+.tudu.is-still.is-waving .tudu__arm { transform-origin: 168px 208px; }
+.tudu.is-waving .tudu__arm { animation: td-wave 1s ease-in-out 3; }
+.tudu__chart { animation: td-float 3.4s ease-in-out infinite; }
+.tudu__candle { transform-box: fill-box; transform-origin: 50% 100%; animation: td-candle 2.6s ease-in-out infinite; }
+.tudu__line { stroke-dasharray: 130; animation: td-line 5s ease-in-out infinite; }
+.tudu__spark { transform-box: fill-box; transform-origin: center; animation: td-spark 2.2s ease-in-out infinite; }
+.tudu.is-thinking .tudu__candle { animation-duration: .9s; }
 @keyframes td-blink1 { 50% { transform: scaleY(.07); } }
 
 /* the button on every page */
@@ -37,7 +53,6 @@
 .askbtn > * { pointer-events: auto; }
 .askbtn__b { display: grid; place-items: end center; width: 64px; height: 64px; padding: 0; overflow: hidden; border: 2px solid var(--brand); border-radius: 50%; background: radial-gradient(circle at 50% 35%, #2A3340, #12161C); box-shadow: 0 10px 30px rgba(0, 0, 0, .55); cursor: pointer; transition: transform .18s; }
 .askbtn__b:hover { transform: translateY(-3px) scale(1.04); }
-.askbtn__b .tudu { margin-bottom: -2px; }
 .askbtn__hi { display: flex; align-items: center; gap: 6px; max-width: 250px; margin: 0; padding: 10px 8px 10px 14px; border: 1px solid var(--line-strong); border-radius: 16px 16px 4px 16px; background: var(--surface-3); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); font-size: 13.5px; line-height: 1.4; animation: ask-in .3s ease-out; }
 .askbtn__hi button { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; background: none; color: var(--text-2); cursor: pointer; }
 
@@ -100,6 +115,6 @@
   .ask__small { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
   .ask__rate button { width: 40px; height: 40px; }
 }
-@media (max-height: 620px) { .ask:not(.has-talk) .ask__top .tudu { width: 96px; height: 96px; } }
+@media (max-height: 620px) { .ask:not(.has-talk) .ask__top .tudu { width: 140px; height: 140px; } }
 @media (prefers-reduced-motion: reduce) { .ask, .askbtn__hi, .ask__wait i { animation: none; } .askbtn__b { transition: none; } }
 @media print { .ask, .askbtn { display: none; } }

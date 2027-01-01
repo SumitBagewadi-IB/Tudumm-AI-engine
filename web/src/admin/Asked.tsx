@@ -1,4 +1,4 @@
-// What people thought of Tudu's answers: this is how the owner learns what to teach it next.
+// What people thought of Tudumm's answers: this is how the owner learns what to teach it next.
 import { int } from "./format";
 import { useApi } from "./hooks";
 import { Async, Section } from "./ui";
@@ -7,7 +7,7 @@ interface AskedData { ai: boolean; usedToday: number; perDay: number; items: { i
 export function Asked() {
   const q = useApi<AskedData>("/api/admin/ask");
   return (
-    <Section title="Tudu, the guide">
+    <Section title="Tudumm, the guide">
       <Async q={q} label="Reading feedback">
         {(d) => (
           <>
