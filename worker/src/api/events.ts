@@ -60,6 +60,8 @@ export const EVENT_NAMES = new Set([
   "ask",
   "ask_rate",
   "ask_talk",
+  "ask_wake",
+  "ask_wake_set",
 ]);
 
 const MAX_BATCH = 25;

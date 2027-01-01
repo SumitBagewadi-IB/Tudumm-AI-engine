@@ -17,6 +17,12 @@
 .askbtn > * { pointer-events: auto; }
 .askbtn__b { display: grid; place-items: center; width: 64px; height: 64px; padding: 0; overflow: hidden; border: 2px solid var(--brand); border-radius: 50%; background: radial-gradient(circle at 50% 35%, #2A3340, #12161C); box-shadow: 0 10px 30px rgba(0, 0, 0, .55); cursor: pointer; transition: transform .18s; }
 .askbtn__b:hover { transform: translateY(-3px) scale(1.04); }
+.askbtn__b.is-hearing { box-shadow: 0 0 0 4px rgba(68, 214, 168, .22), 0 10px 30px rgba(0, 0, 0, .55); }
+.askbtn__ear { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--bg); border-radius: 50%; background: var(--long); color: #06130D; }
+.askbtn__wake, .ask__wake { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 17px; background: var(--surface-3); color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
+.askbtn__wake:hover, .ask__wake:hover { color: var(--text); }
+.ask__wake[aria-pressed="true"] { border-color: var(--long); color: var(--text); }
+.ask__wake svg { flex: none; }
 .askbtn__hi { display: flex; align-items: center; gap: 6px; max-width: 250px; margin: 0; padding: 10px 8px 10px 14px; border: 1px solid var(--line-strong); border-radius: 16px 16px 4px 16px; background: var(--surface-3); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); font-size: 13.5px; line-height: 1.4; animation: ask-in .3s ease-out; }
 .askbtn__hi button { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; background: none; color: var(--text-2); cursor: pointer; }
 
