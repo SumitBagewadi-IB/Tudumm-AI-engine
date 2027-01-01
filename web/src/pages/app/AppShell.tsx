@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Ticker } from "../../components/Ticker";
 import { PushOffer } from "../../components/Phone";
+import { Guide } from "../../components/ask/Guide";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Activity, ArrowUpRight, Calculator, LayoutGrid, NotebookPen, Radar, Search, Sparkles, Star, UserRound, UsersRound, Wallet } from "lucide-react";
 import { LogoMark, Wordmark } from "../../components/Logo";
@@ -168,6 +169,7 @@ export function AppShell() {
         </Suspense>
       )}
       {showOnboarding && <Suspense fallback={null}><Onboarding initialStep={!setup && profile.onboarded && consentDue ? 2 : fromPersona ? 1 : 0} onDone={() => setSetup(false)} /></Suspense>}
+      {!showOnboarding && <Guide />}
       <PlanIntent />
       <UpgradeDialog />
       <SignOutDialog />

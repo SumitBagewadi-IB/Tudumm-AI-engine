@@ -345,6 +345,12 @@ function privacySections(): Section[] {
             </li>
           </ul>
           <p>
+            <b>Questions to Tudu</b>, our AI guide, are used to answer you and aren't stored. Only if you press the thumbs up or down under an
+            answer do we keep that question and answer, without your name, with emails and long numbers removed, to make Tudu better. Your last
+            few questions are sent along so Tudu can follow the conversation; they stay in your browser until you close the page. If you speak,
+            your browser turns your speech into text, with its maker's own service in some browsers. We never receive the recording.
+          </p>
+          <p>
             <b>The nightly list by email</b> needs no account. If you join it, we store your email address, when you agreed and to what, where you
             came from, and the date of the last list we sent.
           </p>
@@ -450,7 +456,8 @@ function privacySections(): Section[] {
         <ul>
           <li>
             <b>Cloudflare</b>: hosting, the D1 database that stores the data above, Turnstile human checks (when enabled) and Cloudflare Web
-            Analytics (cookieless).
+            Analytics (cookieless). Its AI service also words the answers Tudu gives. It gets your question, the market facts and your last few
+            questions, not your name or email, and Cloudflare says it doesn't use them to train AI.
           </li>
           <li>
             <b>Google, Apple, Mozilla or Microsoft</b> (whoever makes your browser): delivers notifications to your device, only if you turn them on. They are

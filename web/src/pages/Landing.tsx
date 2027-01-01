@@ -1,5 +1,6 @@
 import { sideWord } from "../engine/words";
 import { InvitedNote } from "../components/Invite";
+import { Guide } from "../components/ask/Guide";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, Copy, Menu, Puzzle, X } from "lucide-react";
@@ -75,6 +76,7 @@ export default function Landing() {
           <Pricing />
         </main>
         <LandingFooter />
+        <Guide />
         <Toaster />
       </div>
     </DataProvider>
