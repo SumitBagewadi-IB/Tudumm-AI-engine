@@ -10,6 +10,7 @@ import { planNotices } from "./api/billing";
 import { wakePlanAlerts } from "./api/hooks";
 import { grantRewards } from "./api/referrals";
 import { sendMoodChanges } from "./api/moodAlerts";
+import { settlePractice } from "./api/practice";
 import { sendNightly } from "./api/nightly";
 import { runWatchdog } from "./market/watchdog";
 
@@ -78,6 +79,7 @@ export async function runScheduled(event: ScheduledController, env: Env, _ctx: E
         break;
       case "* 3-10 * * 1-5": // every minute 08:30–16:29 IST on weekdays: India feed watchdog + Kite reminder
         msg = await runWatchdog(env, d1Db(env.DB), now.getTime());
+        await settlePractice(env, now.getTime()).catch((e) => console.error(`practice orders failed: ${e instanceof Error ? e.message : "error"}`));
         break;
       default:
         msg = (await runMarketCycle(env, now)).summary;
@@ -85,6 +87,7 @@ export async function runScheduled(event: ScheduledController, env: Env, _ctx: E
         await wakePlanAlerts(env).catch((e) => console.error(`waking alerts failed: ${e instanceof Error ? e.message : "error"}`));
         await grantRewards(env).catch((e) => console.error(`referral rewards failed: ${e instanceof Error ? e.message : "error"}`));
         await planNotices(env).catch((e) => console.error(`plan notices failed: ${e instanceof Error ? e.message : "error"}`));
+        await settlePractice(env, now.getTime()).catch((e) => console.error(`practice orders failed: ${e instanceof Error ? e.message : "error"}`));
         await sendMoodChanges(env, now).catch((e) => console.error(`mood changes failed: ${e instanceof Error ? e.message : "error"}`));
         await sendNightly(env, now).catch((e) => console.error(`nightly email failed: ${e instanceof Error ? e.message : "error"}`));
     }

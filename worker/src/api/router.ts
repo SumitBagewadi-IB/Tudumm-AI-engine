@@ -34,6 +34,7 @@ import type { Ctx, RouteDef } from "./context";
 import { eventRoutes } from "./events";
 import { extRoutes } from "./ext";
 import { journalRoutes } from "./journal";
+import { practiceRoutes } from "./practice";
 import { moodAlertRoutes } from "./moodAlerts";
 import { meRoutes } from "./me";
 import { connectRoutes } from "../broker/connect";
@@ -77,6 +78,7 @@ const ROUTES: Compiled[] = [
   ...pushRoutes,
   ...referralRoutes,
   ...journalRoutes,
+  ...practiceRoutes,
   ...moodAlertRoutes,
   ...nightlyRoutes,
   ...connectRoutes,

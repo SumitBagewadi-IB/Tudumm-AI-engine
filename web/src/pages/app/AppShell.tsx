@@ -3,7 +3,7 @@ import { Ticker } from "../../components/Ticker";
 import { PushOffer } from "../../components/Phone";
 import { Guide } from "../../components/ask/Guide";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowUpRight, Calculator, LayoutGrid, NotebookPen, Radar, Search, Sparkles, Star, UserRound, UsersRound, Wallet } from "lucide-react";
+import { Activity, ArrowUpRight, Calculator, LayoutGrid, GraduationCap, NotebookPen, Radar, Search, Sparkles, Star, UserRound, UsersRound, Wallet } from "lucide-react";
 import { LogoMark, Wordmark } from "../../components/Logo";
 import { SessionChip, Toaster } from "../../components/ui";
 import { DataBanner, Disclaimer, EngineTag, LegalLinks, OfflineBanner } from "../../components/badges";
@@ -24,6 +24,7 @@ const Onboarding = lazy(() => import("../../components/Onboarding").then((m) => 
 const NAV: { to: string; label: string; short?: string; icon: typeof Activity; end: boolean }[] = [
   { to: "/app", label: "Momentum", icon: Activity, end: true },
   { to: "/app/portfolio", label: "Portfolio", short: "Mine", icon: Wallet, end: false },
+  { to: "/app/practice", label: "Practice", icon: GraduationCap, end: false },
   { to: "/app/size", label: "Position size", icon: Calculator, end: false },
   { to: "/app/journal", label: "Journal", icon: NotebookPen, end: false },
   { to: "/app/opportunities", label: "Opportunities", short: "Scan", icon: Radar, end: false },
@@ -155,7 +156,7 @@ export function AppShell() {
       </div>
 
       <nav className="tabbar" aria-label="Main navigation">
-        {NAV.filter((n) => !["/app/profile", "/app/size", "/app/journal"].includes(n.to)).map((n) => (
+        {NAV.filter((n) => !["/app/profile", "/app/practice", "/app/size", "/app/journal"].includes(n.to)).map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} className="tabbar__item">
             <n.icon size={19} aria-hidden="true" />
             <span>{n.short ?? n.label}</span>

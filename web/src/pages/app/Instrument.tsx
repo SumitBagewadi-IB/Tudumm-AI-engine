@@ -368,6 +368,11 @@ function PositionSizer({ inst, s }: { inst: Inst; s: TradeSignal }) {
         <Link className="u-link" to={withValues("/app/journal", { new: 1, symbol: inst.symbol, kind: inst.assetClass === "index" ? "future" : "share", side: s.direction === "LONG" ? "buy" : "sell", qty: inst.assetClass === "index" ? null : qty || null, entry: mid.toFixed(2), stop: s.stop, target: s.target1 })}>
           Write it in my journal
         </Link>
+        {inst.assetClass === "equity" && s.direction === "LONG" && (
+          <Link className="u-link" to={withValues("/app/practice", { symbol: inst.symbol, qty: qty || null, stop: s.stop, target: s.target1 })}>
+            Try it with practice money
+          </Link>
+        )}
       </p>
     </div>
   );

@@ -15,7 +15,7 @@ const PER_PERSON = 10;
 const PER_GROUP = 8;
 const PER_EVENT = 200;
 /** A price alert that arrives hours late is wrong; news about a plan or a reply isn't. */
-const TTL_SEC: Record<string, number> = { price_alert: 1_800, new_signal: 4 * 3_600, signal_update: 4 * 3_600, mood_change: 12 * 3_600 };
+const TTL_SEC: Record<string, number> = { price_alert: 1_800, new_signal: 4 * 3_600, signal_update: 4 * 3_600, mood_change: 12 * 3_600, practice: 12 * 3_600 };
 
 const CURRENT = "FROM push_subs p JOIN sessions s ON s.id = p.session_id AND s.revoked_at IS NULL AND s.expires_at > ?1 JOIN users u ON u.id = p.user_id AND u.status = 'active'";
 

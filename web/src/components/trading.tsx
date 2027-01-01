@@ -13,6 +13,7 @@ export function TradeTabs() {
   return (
     <nav className="ttabs" aria-label="Your money">
       <NavLink to="/app/portfolio">Holdings</NavLink>
+      <NavLink to="/app/practice">Practice</NavLink>
       <NavLink to="/app/size">Position size</NavLink>
       <NavLink to="/app/journal">Journal</NavLink>
       <NavLink to="/app/charges">Charges</NavLink>
@@ -74,7 +75,7 @@ export function SymbolInput({ value, set, invalid }: { value: string; set: (s: s
 }
 
 /** A link that opens one of the two pages with its boxes filled in. */
-export function withValues(path: "/app/size" | "/app/journal", x: Record<string, string | number | null | undefined>): string {
+export function withValues(path: "/app/size" | "/app/journal" | "/app/practice", x: Record<string, string | number | null | undefined>): string {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(x)) if (v !== null && v !== undefined && v !== "") p.set(k, String(v));
   return `${path}?${p}`;
