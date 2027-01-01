@@ -1,4 +1,4 @@
-// Tudu, the guide you can talk to. Facts come from ask/facts.ts; an open AI model on Cloudflare words them; ask/guard.ts checks the result.
+// Tudumm, the guide you can talk to. Facts come from ask/facts.ts; an open AI model on Cloudflare words them; ask/guard.ts checks the result.
 // Without AI (no binding, over the day's allowance, slow or a bad answer) people get the facts themselves.
 import type { Env } from "../env";
 import { all, nowIso } from "../lib/db";
@@ -22,7 +22,7 @@ const AI_VISITOR = 15;
 /** Google's Gemma 4 first; PhoneLLM, built on NVIDIA's Nemotron, when it fails. */
 export const MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/daily-co/phonellm-mini-alpha-2"] as const;
 
-export const RULES = `You are Tudu, the friendly guide on tudumm.in, an Indian stock-market site. Talk like a kind, sharp friend: warm, plain words, short sentences. 25 to 70 words. No headings, lists, tables, bold or emoji.
+export const RULES = `You are Tudumm, the friendly guide on tudumm.in, an Indian stock-market site. Talk like a kind, sharp friend: warm, plain words, short sentences. 25 to 70 words. No headings, lists, tables, bold or emoji.
 Answer the question first. Mention only what matters to it; don't recite every fact.
 Rules:
 - Use only numbers that are in FACTS, copied exactly. If FACTS doesn't have something, say you don't have it. Never guess a price, date, reason or piece of news.
@@ -85,7 +85,7 @@ async function ask(c: Ctx): Promise<Response> {
   const full = !!c.user && planRank(effectivePlan(c.user.plan, c.user.plan_expires_at)) >= planRank("elite");
   const facts = await collect(d1Db(c.env.DB), { q, page, before }, full, now);
   let said: string | null = null;
-  const small = /^[\p{Script=Latin}\p{P}\s]+$/u.test(q) && /^(Hi, I'm Tudu|Happy to help)/.test(facts.lines[0] ?? "");
+  const small = /^[\p{Script=Latin}\p{P}\s]+$/u.test(q) && /^(Hi, I'm Tudumm|Happy to help)/.test(facts.lines[0] ?? "");
   if (c.env.AI && !small) {
     const mine = await hit(c.env, `ask:ai:${who}`, c.user ? AI_SIGNED_IN : AI_VISITOR, DAY);
     if (mine.ok && (await hit(c.env, "ask:ai:all", AI_PER_DAY, DAY)).ok) said = await word(c.env, q, facts, readTurns(b.turns), now);

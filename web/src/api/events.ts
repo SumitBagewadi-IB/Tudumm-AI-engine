@@ -59,6 +59,7 @@ export const EVENT_NAMES = [
   "ask_open",
   "ask",
   "ask_rate",
+  "ask_talk",
 ] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
 const ALLOWED = new Set<string>(EVENT_NAMES);

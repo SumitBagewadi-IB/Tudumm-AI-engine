@@ -1,4 +1,4 @@
-// What Tudu knows about the words of the market and about Tudumm itself. Add an entry to teach it something new.
+// What Tudumm knows about the words of the market and about Tudumm itself. Add an entry to teach it something new.
 import { PLANS } from "../lib/plans";
 
 export interface Note {
@@ -12,9 +12,9 @@ const price = (i: number) => `₹${(PLANS[i]!.priceInrPaise / 100).toLocaleStrin
 
 export const NOTES: Note[] = [
   // Tudumm
-  { id: "hello", re: /^\W*(hi+|hello|hey+|namaste|namaskar|hola|good (morning|evening|afternoon)|नमस्ते|नमस्कार|हाय)\b.{0,20}$/u, text: "Hi, I'm Tudu. Ask me how the market is, how a stock is doing, or what a market word means." },
+  { id: "hello", re: /^\W*(hi+|hello|hey+|namaste|namaskar|hola|good (morning|evening|afternoon)|नमस्ते|नमस्कार|हाय)\b.{0,20}$/u, text: "Hi, I'm Tudumm. Ask me how the market is, how a stock is doing, or what a market word means." },
   { id: "thanks", re: /^\W*(thanks?|thank you|dhanyavaad|shukriya|great|cool|ok(ay)?|धन्यवाद|शुक्रिया)\b.{0,20}$/u, text: "Happy to help. Ask me anything else about the market." },
-  { id: "who", re: /who are you|your name|what can you do|what do you do|(tum|aap) kaun|kaun ho|तुम कौन|आप कौन/, text: "I'm Tudu, the guide on Tudumm. I can read you live prices, moods, volume, volatility, futures and options and the nightly scan, explain market words, and show you around the site. I'm a computer program, not an adviser." },
+  { id: "who", re: /who are you|your name|what can you do|what do you do|(tum|aap) kaun|kaun ho|तुम कौन|आप कौन/, text: "I'm Tudumm, the guide on Tudumm. I can read you live prices, moods, volume, volatility, futures and options and the nightly scan, explain market words, and show you around the site. I'm a computer program, not an adviser." },
   { id: "tudumm", re: /what is tudumm|about tudumm|tudumm kya/, text: "Tudumm checks NSE stocks and indices in five ways: trend, volume, futures and options, value and the wider market. It turns them into one reading: bull, neutral or bear." },
   { id: "reading", re: /\bmood|reading|what is (a )?(bull|bear|neutral)|bullish mean|bearish mean|five checks|how (do|does) (you|tudumm|it) (decide|work|judge)/, text: "A reading puts five checks together: trend, volume, futures and options, value and the wider market. Trend counts the most. Bull means they lean up, bear means they lean down, neutral means they're mixed. It describes today's data and isn't a forecast.", link: ["See every mood", "/app"] },
   { id: "consideration", re: /consideration|what is (a )?(pick|drop)\b/, text: "A consideration is a setup that a research analyst has reviewed and published, with an entry, a Safe price and two targets. Pick is for a rising price and Drop is for a falling one. It can lose money." },

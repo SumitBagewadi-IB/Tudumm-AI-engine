@@ -1,7 +1,7 @@
-// Loads Tudu once the page has settled. If anything goes wrong with it, the page carries on without it.
+// Loads Tudumm once the page has settled. If anything goes wrong with it, the page carries on without it.
 import { Component, lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 
-const AskTudu = lazy<ComponentType>(() => import("./AskTudu").catch(() => ({ default: () => null })));
+const AskTudumm = lazy<ComponentType>(() => import("./AskTudumm").catch(() => ({ default: () => null })));
 
 class Quiet extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -22,7 +22,7 @@ export function Guide() {
   return ready ? (
     <Quiet>
       <Suspense fallback={null}>
-        <AskTudu />
+        <AskTudumm />
       </Suspense>
     </Quiet>
   ) : null;

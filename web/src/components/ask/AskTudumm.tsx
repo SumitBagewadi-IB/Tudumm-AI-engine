@@ -1,7 +1,7 @@
-// Tudu on the page: the button in the corner and the window you talk in.
+// Tudumm on the page: the button in the corner and the window you talk in.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowUp, Mic, Square, ThumbsDown, ThumbsUp, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowUp, Mic, PhoneOff, ThumbsDown, ThumbsUp, Volume2, VolumeX, X } from "lucide-react";
 import { api, errorText } from "../../api/client";
 import { track } from "../../api/events";
 import { useSession } from "../../api/session";
@@ -14,8 +14,9 @@ import { MoodRing } from "../Mood";
 import { useMedia, useReducedMotion } from "../hooks";
 import { LevelsRow, LivePrice } from "../signal";
 import { toast } from "../ui";
-import { canListen, canSpeak, hush, listen, say, useTalk, warm } from "./talk";
-import { Tudu, type Mood } from "./Tudu";
+import { canListen, canSpeak, hush, listen, say, SILENCE, useTalk, warm } from "./talk";
+import { Face, Stage } from "./Stage";
+import type { Mood } from "./look";
 import "../../styles/ask.css";
 
 interface Answer { answer: string; by: "ai" | "tudumm"; symbols: string[]; links: [string, string][]; next: string[]; topics: string[] }
@@ -27,9 +28,17 @@ const MAX = 300;
 let kept: Msg[] = [];
 let ids = 0;
 
+/** What Tudumm says when the window opens, once per visit. */
+let greeted = false;
+function greeting(hindi: boolean, name: string | undefined, symbol: string | null): string {
+  const h = new Date().getHours();
+  if (hindi) return `नमस्ते${name ? ` ${name}` : ""}! मैं टुडुम हूँ, बाज़ार वाला आपका दोस्त। ${symbol ? `${symbol} के बारे में पूछिए` : "किसी भी शेयर के बारे में पूछिए"}, या बोलकर बात कीजिए।`;
+  return `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}${name ? `, ${name}` : ""}! I'm Tudumm, your market friend. ${symbol ? `Want to know what's behind ${symbol}'s reading?` : "Ask me about any stock or today's market."}`;
+}
+
 const pageSymbol = (path: string) => /^\/app\/i\/([^/]+)/.exec(path)?.[1];
 
-export default function AskTudu() {
+export default function AskTudumm() {
   const [open, setOpen] = useState(false);
   const [hello, setHello] = useState(false);
   const { pathname } = useLocation();
@@ -52,7 +61,7 @@ export default function AskTudu() {
     <div className="askbtn">
       {hello && (
         <p className="askbtn__hi" role="status">
-          <span>Hi, I'm Tudu. Ask me anything about the market.</span>
+          <span>Hi, I'm Tudumm. Ask me anything about the market.</span>
           <button type="button" aria-label="Close this message" onClick={met}>
             <X size={14} />
           </button>
@@ -62,17 +71,17 @@ export default function AskTudu() {
         ref={button}
         type="button"
         className="askbtn__b"
-        aria-label="Ask Tudu"
-        title="Ask Tudu"
+        aria-label="Ask Tudumm"
+        title="Ask Tudumm"
         onClick={() => {
           met();
           opened.current = true;
-          warm();
+          warm(true);
           track("ask_open", { page: pageSymbol(pathname) ? "stock" : pathname.split("/")[2] || "home" });
           setOpen(true);
         }}
       >
-        <Tudu size={60} still follow wave={hello} mood={hello ? "happy" : "idle"} />
+        <Face size={64} />
       </button>
     </div>
   );
@@ -83,8 +92,13 @@ function Window({ path, close }: { path: string; close: () => void }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [hearing, setHearing] = useState(false);
+  /** A spoken conversation: it listens again after each answer. */
+  const [live, setLive] = useState(false);
+  const talking = useRef(false);
+  const quiet = useRef(0);
+  const again = useRef(0);
   const [note, setNote] = useState<string | null>(null);
-  const [sound, setSound] = useState(() => storage.get(SOUND) === "1");
+  const [sound, setSound] = useState(() => storage.get(SOUND) !== "0");
   const [hindi, setHindi] = useState(() => storage.get(LANG) === "hi");
   const reduced = useReducedMotion();
   const phone = useMedia("(max-width: 760px)");
@@ -102,16 +116,21 @@ function Window({ path, close }: { path: string; close: () => void }) {
     if (alive.current) setMsgs(kept);
   };
 
+  const hello = greeting(hindi, name, symbol);
   useEffect(() => {
     alive.current = true;
+    if (!greeted && !kept.length) say(0, hello, sound, reduced);
+    greeted = true;
     return () => {
-      alive.current = false;
+      alive.current = talking.current = false;
+      window.clearTimeout(again.current);
       stop.current?.();
       asking.current?.abort();
       // a question that was still open has no answer to come back to
       kept = kept.filter((m) => m.a || m.failed);
       hush();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     // on a phone the keyboard would cover the greeting
@@ -172,35 +191,71 @@ function Window({ path, close }: { path: string; close: () => void }) {
       });
       if (!alive.current) return;
       track("ask", { topic: a.topics[0], by: a.by, spoken });
-      say(id, a.answer, aloud, reduced);
+      say(id, a.answer, aloud, reduced, () => talking.current && hearSoon());
+      if (a.topics[0] === "care") hangUp();
       keep((m) => m.map((x) => (x.id === id ? { ...x, a } : x)));
     } catch (e) {
       if (!alive.current) return;
+      hangUp();
       keep((m) => m.map((x) => (x.id === id ? { ...x, failed: ctrl.signal.aborted ? "That took too long. Please try again." : errorText(e) } : x)));
     } finally {
       window.clearTimeout(slow);
       if (alive.current) setBusy(false);
     }
   };
-  const mic = () => {
-    if (hearing) return stop.current?.();
+  /** Ends the spoken conversation. An answer being read out carries on. */
+  const hangUp = () => {
+    talking.current = false;
+    window.clearTimeout(again.current);
+    setLive(false);
+    stop.current?.();
+  };
+  const hear = () => {
+    if (!alive.current || !talking.current || stop.current) return;
+    setHearing(true);
+    stop.current = listen(hindi ? "hi-IN" : "en-IN", (t) => alive.current && setText(t.slice(0, MAX)), (t, why) => {
+      stop.current = null;
+      if (!alive.current) return;
+      setHearing(false);
+      if (!talking.current) return setText("");
+      if (t) {
+        quiet.current = 0;
+        return void askRef.current(t, true);
+      }
+      // one silence is thinking time; after a second, stop holding the microphone
+      if (!why || why === SILENCE) {
+        if (++quiet.current < 2) return hearSoon();
+        why = "I'm still here. Tap Talk when you want to go on.";
+      }
+      hangUp();
+      setNote(why);
+    });
+  };
+  /** A short gap, so the microphone doesn't pick up the end of Tudumm's own voice. */
+  const hearSoon = () => {
+    window.clearTimeout(again.current);
+    again.current = window.setTimeout(() => hearRef.current(), 350);
+  };
+  const talk = () => {
     hush();
     warm(true);
     setNote(null);
-    setHearing(true);
-    stop.current = listen(hindi ? "hi-IN" : "en-IN", (t) => alive.current && setText(t.slice(0, MAX)), (t, why) => {
-      if (!alive.current) return;
-      setHearing(false);
-      stop.current = null;
-      if (why) setNote(why);
-      if (t) void ask(t, true);
-    });
+    setText("");
+    quiet.current = 0;
+    talking.current = true;
+    setLive(true);
+    track("ask_talk", { hindi });
+    hear();
   };
+  const hearRef = useRef(hear);
+  hearRef.current = hear;
+  const askRef = useRef(ask);
+  askRef.current = ask;
   const rate = (m: Msg, good: boolean) => {
     keep((l) => l.map((x) => (x.id === m.id ? { ...x, rated: true } : x)));
     track("ask_rate", { good });
     api("/api/v1/ask/feedback", { body: { good, q: m.q, a: m.a!.answer, topics: m.a!.topics } }).then(
-      () => toast(good ? "Thank you. Glad that helped." : "Thank you. This helps Tudu get better."),
+      () => toast(good ? "Thank you. Glad that helped." : "Thank you. This helps Tudumm get better."),
       (e) => toast(errorText(e)),
     );
   };
@@ -211,11 +266,11 @@ function Window({ path, close }: { path: string; close: () => void }) {
   const ideas = last?.a ? last.a.next : last ? [] : symbol ? [`What's going on with ${symbol}?`, `What points down for ${symbol}?`, "How is the market today?", "What does this page show?"] : ["How is the market today?", "Which stocks look strongest?", "Where is volume unusual?", "आज बाज़ार कैसा है?"];
 
   return (
-    <section ref={box} className={`ask ${msgs.length ? "has-talk" : ""}`} role="dialog" aria-label="Ask Tudu" tabIndex={-1}>
+    <section ref={box} className={`ask ${msgs.length ? "has-talk" : ""} ${live ? "is-live" : ""}`} role="dialog" aria-label="Ask Tudumm" tabIndex={-1}>
       <header className="ask__top">
-        <Face busy={busy} hearing={hearing} size={msgs.length ? 92 : 168} happy={!!last?.a && last.rated === true} />
+        <Character busy={busy} hearing={hearing} big={!msgs.length || live} happy={!!last?.a && last.rated === true} />
         <div className="ask__who">
-          <h2>Tudu</h2>
+          <h2>Tudumm</h2>
           <Doing busy={busy} hearing={hearing} />
         </div>
         <div className="ask__acts">
@@ -245,10 +300,8 @@ function Window({ path, close }: { path: string; close: () => void }) {
       <div className="ask__log" ref={log}>
         {!msgs.length && (
           <div className="ask__hello">
-            <p>
-              Hi{name ? ` ${name}` : ""}! {symbol ? `Want to know what's behind ${symbol}'s reading? Or ask` : "Ask"} me about a stock, today's market, volume, volatility, futures and options, gold, or any word that sounds confusing.
-            </p>
-            <p className="t3">English, हिन्दी or Hinglish, as you like.</p>
+            <p>{hello}</p>
+            <p className="t3">English, हिन्दी or Hinglish, spoken or typed.</p>
           </div>
         )}
         {msgs.map((m) => (
@@ -270,7 +323,12 @@ function Window({ path, close }: { path: string; close: () => void }) {
         ))}
       </div>
 
-      {ideas.length > 0 && !busy && !hearing && (
+      {!msgs.length && !live && canListen() && (
+        <button type="button" className="btn btn--primary ask__talk" onClick={talk}>
+          <Mic size={17} aria-hidden="true" /> Talk to Tudumm
+        </button>
+      )}
+      {ideas.length > 0 && !busy && !live && (
         <div className="ask__ideas" role="group" aria-label="Questions you can ask">
           {ideas.map((q) => (
             <button key={q} type="button" onClick={() => void ask(q)}>{q}</button>
@@ -278,32 +336,52 @@ function Window({ path, close }: { path: string; close: () => void }) {
         </div>
       )}
       {note && <p className="ask__note" role="alert">{note}</p>}
+      {live ? (
+        <div className={`ask__live ${hearing ? "is-hearing" : ""}`}>
+          <span className="ask__wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+          <LiveLine text={text} busy={busy} hearing={hearing} skip={() => { hush(); hearSoon(); }} />
+          <button type="button" className="ask__end" aria-label="End the conversation" onClick={() => { hush(); hangUp(); }}>
+            <PhoneOff size={17} />
+          </button>
+        </div>
+      ) : (
       <form className="ask__form" onSubmit={submit}>
         {canListen() && (
           <>
-            <button type="button" className="ask__lang" aria-label={hindi ? "I'll speak in Hindi. Change to English" : "I'll speak in English. Change to Hindi"} title="Language you speak in" disabled={hearing} onClick={() => { storage.set(LANG, hindi ? "en" : "hi"); setHindi(!hindi); }}>
+            <button type="button" className="ask__lang" aria-label={hindi ? "I'll speak in Hindi. Change to English" : "I'll speak in English. Change to Hindi"} title="Language you speak in" onClick={() => { storage.set(LANG, hindi ? "en" : "hi"); setHindi(!hindi); }}>
               {hindi ? "हि" : "En"}
             </button>
-            <button type="button" className={`ask__mic ${hearing ? "is-on" : ""}`} aria-label={hearing ? "Stop listening" : "Speak your question"} title="Your browser turns your speech into text" disabled={busy} onClick={mic}>
-              {hearing ? <Square size={15} /> : <Mic size={18} />}
+            <button type="button" className="ask__mic" aria-label="Talk to Tudumm" title="Talk to Tudumm. Your browser turns your speech into text" disabled={busy} onClick={talk}>
+              <Mic size={18} />
             </button>
           </>
         )}
-        <input ref={input} value={text} maxLength={MAX} onChange={(e) => setText(e.target.value)} placeholder={hearing ? "Listening…" : "Ask about any stock…"} aria-label="Your question" autoComplete="off" enterKeyHint="send" />
-        <button type="submit" className="ask__send" aria-label="Ask" disabled={busy || hearing || !text.trim()}>
+        <input ref={input} value={text} maxLength={MAX} onChange={(e) => setText(e.target.value)} placeholder="Ask about any stock…" aria-label="Your question" autoComplete="off" enterKeyHint="send" />
+        <button type="submit" className="ask__send" aria-label="Ask" disabled={busy || !text.trim()}>
           <ArrowUp size={18} />
         </button>
       </form>
-      <p className="ask__small">Tudu is an AI guide and can be wrong. It explains data; it doesn't give investment advice.</p>
+      )}
+      <p className="ask__small">Tudumm is an AI guide and can be wrong. It explains data; it doesn't give investment advice.</p>
     </section>
   );
 }
 
-function Face({ busy, hearing, size, happy }: { busy: boolean; hearing: boolean; size: number; happy: boolean }) {
+function Character({ busy, hearing, big, happy }: { busy: boolean; hearing: boolean; big: boolean; happy: boolean }) {
   const on = useTalk((s) => s.on);
-  const mouth = useTalk((s) => s.mouth);
   const mood: Mood = hearing ? "listening" : busy ? "thinking" : on ? "talking" : happy ? "happy" : "idle";
-  return <Tudu size={size} mood={mood} mouth={on ? mouth : undefined} follow wave={size > 120} />;
+  const [wave, setWave] = useState(true);
+  useEffect(() => {
+    const t = window.setTimeout(() => setWave(false), 3_500);
+    return () => window.clearTimeout(t);
+  }, []);
+  return <Stage mood={mood} view={big ? "full" : "half"} wave={wave && big} />;
+}
+/** What is happening in a spoken conversation. Tudumm can be interrupted. */
+function LiveLine({ text, busy, hearing, skip }: { text: string; busy: boolean; hearing: boolean; skip: () => void }) {
+  const on = useTalk((s) => s.on);
+  if (on && !busy) return <button type="button" className="ask__skip" onClick={skip}>Tap to interrupt</button>;
+  return <p aria-live="off">{hearing ? text || "I'm listening…" : busy ? "One moment…" : "…"}</p>;
 }
 function Doing({ busy, hearing }: { busy: boolean; hearing: boolean }) {
   const on = useTalk((s) => s.on);
@@ -319,7 +397,7 @@ function Reply({ m, a, rate, leave }: { m: Msg; a: Answer; rate: (m: Msg, good: 
     <div className="ask__a" onClick={on ? hush : undefined}>
       <p aria-hidden={on}>
         {a.answer.slice(0, shown)}
-        {/* the rest keeps its place, so nothing jumps while Tudu talks */}
+        {/* the rest keeps its place, so nothing jumps while Tudumm talks */}
         {shown < a.answer.length && <span className="ask__later">{a.answer.slice(shown)}</span>}
       </p>
       <p className="visually-hidden" aria-live="polite">{on ? a.answer : ""}</p>
