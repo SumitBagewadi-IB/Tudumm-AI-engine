@@ -50,7 +50,7 @@ export default function AskTudumm() {
   const opened = useRef(false);
   useEffect(() => {
     if (storage.get(MET)) return;
-    const t = window.setTimeout(() => setHello(true), 1_500);
+    const t = window.setTimeout(() => !storage.get(MET) && setHello(true), 1_500);
     return () => window.clearTimeout(t);
   }, []);
   useEffect(
