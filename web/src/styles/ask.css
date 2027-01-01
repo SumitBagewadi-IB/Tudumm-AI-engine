@@ -8,7 +8,7 @@
 .stage canvas { opacity: 0; }
 .stage.is-ready canvas { opacity: 1; }
 .stage.is-ready img { visibility: hidden; }
-.stage--full { width: 300px; height: 300px; }
+.stage--full { width: 256px; height: 256px; }
 .stage--half { width: 190px; height: 150px; }
 @keyframes td-dot { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
 
@@ -33,7 +33,7 @@
 .has-talk .ask__who { text-align: left; }
 .is-live .ask__top { display: grid; grid-template-columns: 1fr; justify-items: center; gap: 0; padding-bottom: 10px; }
 .is-live .ask__who { text-align: center; }
-.ask__talk { display: inline-flex; margin: 4px auto 10px; }
+.ask__talk { display: inline-flex; flex: none; align-self: center; margin: 2px auto 10px; }
 .ask__live { flex: none; display: flex; align-items: center; gap: 12px; margin: 0 12px; padding: 8px 8px 8px 18px; border: 1px solid var(--brand); border-radius: 999px; background: var(--bg); }
 .ask__live p, .ask__skip { flex: 1; min-width: 0; margin: 0; font-size: 15px; }
 .ask__live p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -46,6 +46,7 @@
 .ask__wave i:nth-child(3n) { animation-delay: .32s !important; }
 @keyframes ask-wave { 50% { height: 24px; } }
 .ask__log { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px; }
+.ask__hello { text-align: center; }
 .ask__hello p { margin: 0 0 8px; text-align: center; font-size: 15px; line-height: 1.55; text-wrap: pretty; }
 .ask__hello .t3 { font-size: 13px; }
 .ask__turn { display: grid; gap: 10px; margin-bottom: 18px; }
@@ -92,6 +93,6 @@
   .ask__small { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
   .ask__rate button { width: 40px; height: 40px; }
 }
-@media (max-height: 740px) { .stage--full { width: 210px; height: 210px; } .stage--half { width: 150px; height: 118px; } }
+@media (max-height: 740px) { .ask__ideas { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .ask__ideas button { flex: none; white-space: nowrap; } .stage--full { width: 200px; height: 200px; } .stage--half { width: 150px; height: 118px; } }
 @media (prefers-reduced-motion: reduce) { .ask, .askbtn__hi, .ask__wait i, .ask__wave i { animation: none; } .askbtn__b { transition: none; } }
 @media print { .ask, .askbtn { display: none; } }

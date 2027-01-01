@@ -33,7 +33,7 @@ let greeted = false;
 function greeting(hindi: boolean, name: string | undefined, symbol: string | null): string {
   const h = new Date().getHours();
   if (hindi) return `नमस्ते${name ? ` ${name}` : ""}! मैं टुडुम हूँ, बाज़ार वाला आपका दोस्त। ${symbol ? `${symbol} के बारे में पूछिए` : "किसी भी शेयर के बारे में पूछिए"}, या बोलकर बात कीजिए।`;
-  return `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}${name ? `, ${name}` : ""}! I'm Tudumm, your market friend. ${symbol ? `Want to know what's behind ${symbol}'s reading?` : "Ask me about any stock or today's market."}${canListen() ? " You can just talk to me." : ""}`;
+  return `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}${name ? `, ${name}` : ""}! I'm Tudumm, your market friend. ${symbol ? `Want to know what's behind ${symbol}'s reading?` : "Ask me about any stock or today's market."}`;
 }
 
 const pageSymbol = (path: string) => /^\/app\/i\/([^/]+)/.exec(path)?.[1];
@@ -301,11 +301,6 @@ function Window({ path, close }: { path: string; close: () => void }) {
         {!msgs.length && (
           <div className="ask__hello">
             <p>{hello}</p>
-            {canListen() && (
-              <button type="button" className="btn btn--primary ask__talk" onClick={talk}>
-                <Mic size={17} aria-hidden="true" /> Talk to Tudumm
-              </button>
-            )}
             <p className="t3">English, हिन्दी or Hinglish, spoken or typed.</p>
           </div>
         )}
@@ -328,6 +323,11 @@ function Window({ path, close }: { path: string; close: () => void }) {
         ))}
       </div>
 
+      {!msgs.length && !live && canListen() && (
+        <button type="button" className="btn btn--primary ask__talk" onClick={talk}>
+          <Mic size={17} aria-hidden="true" /> Talk to Tudumm
+        </button>
+      )}
       {ideas.length > 0 && !busy && !live && (
         <div className="ask__ideas" role="group" aria-label="Questions you can ask">
           {ideas.map((q) => (

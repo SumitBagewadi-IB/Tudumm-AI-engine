@@ -343,7 +343,7 @@ export function makeFigure(canvas: HTMLCanvasElement): Figure {
     irisShape.setAttribute("color", new T.BufferAttribute(c, 3));
   }
   const wet = mat("#fbf8f4", 0.12, { clearcoat: 1, clearcoatRoughness: 0.04 });
-  const irisM = mat("#ffffff", 0.2, { vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.03, polygonOffset: true, polygonOffsetFactor: -2 });
+  const irisM = mat("#ffffff", 0.2, { vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.03 });
   const shine = new T.MeshBasicMaterial({ color: "#ffffff" });
   const eyes = [-1, 1].map((s) => {
     const e = group(skull, s * 0.37, 0.02, 0.66);
@@ -353,7 +353,7 @@ export function makeFigure(canvas: HTMLCanvasElement): Figure {
     put(e, new T.SphereGeometry(R, 40, 32), wet).castShadow = false;
     const ball = group(e);
     const iris = put(ball, irisShape, irisM);
-    iris.scale.setScalar(R * 1.006);
+    iris.scale.setScalar(R * 1.012);
     iris.rotation.x = Math.PI / 2;
     iris.castShadow = false;
     const lights = group(e);

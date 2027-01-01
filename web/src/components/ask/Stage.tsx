@@ -43,6 +43,7 @@ export function Stage({ mood, view, wave }: { mood: Mood; view: Exclude<View, "h
     let over = false;
     let t = 0;
     let last = 0;
+    let busy = performance.now();
     let [seen, late] = [0, 0];
     const quit = () => {
       over = true;
@@ -65,7 +66,9 @@ export function Stage({ mood, view, wave }: { mood: Mood; view: Exclude<View, "h
       if (over) return;
       frame = requestAnimationFrame(loop);
       const gap = ms - last;
-      if (gap < GAP) return;
+      if (now.current.mood !== "idle") busy = ms;
+      // nobody is doing anything: move on slowly, to save battery
+      if (gap < (ms - busy > 15_000 ? 80 : GAP)) return;
       last = ms;
       const dt = Math.min(0.1, gap / 1000);
       t += dt;
@@ -75,6 +78,7 @@ export function Stage({ mood, view, wave }: { mood: Mood; view: Exclude<View, "h
       if (gap < 1_000 && ++seen > 10 && seen < 90 && gap > 110 && ++late > 30) quit();
     };
     const look = (e: PointerEvent) => {
+      busy = performance.now();
       const b = el.getBoundingClientRect();
       const [dx, dy] = [e.clientX - (b.left + b.width * 0.6), e.clientY - (b.top + b.height * 0.35)];
       const far = Math.hypot(dx, dy) || 1;
