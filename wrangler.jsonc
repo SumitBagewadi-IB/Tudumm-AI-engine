@@ -36,6 +36,8 @@
   "ratelimits": [{ "name": "READS", "namespace_id": "7001", "simple": { "limit": 240, "period": 60 } }],
   // Cloudflare Email Sending on tudumm.in (sending to customers needs the Workers Paid plan)
   "send_email": [{ "name": "EMAIL" }],
+  // Open AI models that word Tudu's answers (worker/src/api/ask.ts). Free up to 10,000 units a day.
+  "ai": { "binding": "AI" },
   "triggers": {
     // */15: evaluate completed bars, step open calls, alerts   |   45 13 * * 1-5: NSE end-of-day files (19:15 IST)
     // * 3-10 * * 1-5: every minute 08:30–16:29 IST, India live-feed watchdog (phone alert via NTFY_TOPIC)

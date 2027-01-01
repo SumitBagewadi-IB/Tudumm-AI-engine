@@ -7,6 +7,9 @@ export interface Env {
   /** Open visitor connections (hub.ts). Optional: without it pages simply ask for prices. */
   HUB?: DurableObjectNamespace<import("./hub").PriceHub>;
 
+  /** Open AI models on Cloudflare, for Tudu (api/ask.ts). Optional: without it answers are the plain facts. */
+  AI?: Ai;
+
   /** Database reads per visitor per minute (market/routes.ts). Optional: without it there is no limit. */
   READS?: RateLimit;
 

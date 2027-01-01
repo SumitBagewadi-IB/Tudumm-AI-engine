@@ -56,6 +56,9 @@ export const EVENT_NAMES = new Set([
   "broker_connect",
   "broker_wish",
   "journal_save",
+  "ask_open",
+  "ask",
+  "ask_rate",
 ]);
 
 const MAX_BATCH = 25;

@@ -56,6 +56,9 @@ export const EVENT_NAMES = [
   "broker_connect",
   "broker_wish",
   "journal_save",
+  "ask_open",
+  "ask",
+  "ask_rate",
 ] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
 const ALLOWED = new Set<string>(EVENT_NAMES);

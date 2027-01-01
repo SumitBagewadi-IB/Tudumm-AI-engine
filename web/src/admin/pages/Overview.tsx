@@ -7,6 +7,7 @@ import { useApi } from "../hooks";
 import { useAdmin } from "../session";
 import { Async, PageHead, Pill, Refreshed, Section, planName } from "../ui";
 import { Traffic } from "../Traffic";
+import { Asked } from "../Asked";
 import type { Capabilities, Overview as OverviewData } from "../types";
 
 const WINDOWS = [7, 30, 90] as const;
@@ -61,6 +62,7 @@ export default function Overview() {
         {(d) => <OverviewBody d={d} />}
       </Async>
       <Traffic days={days} />
+      <Asked />
     </>
   );
 }
