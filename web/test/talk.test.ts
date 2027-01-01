@@ -1,7 +1,7 @@
 // How Tudu speaks: mouth shapes, and sentences that keep their place in the text.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sentences, shapeOf } from "../src/components/ask/talk";
+import { sentences, shapeOf } from "../src/components/ask/talk.ts";
 
 test("sentences add up to the whole text and don't break inside a number", () => {
   const t = "RELIANCE is at ₹1,310.40, up 1.20%. Trend points up!  Volume doesn't.";

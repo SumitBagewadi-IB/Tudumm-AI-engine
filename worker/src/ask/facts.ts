@@ -36,7 +36,7 @@ export function readingOf(i: Inst) {
   const ways = { up: [] as string[], down: [] as string[], flat: [] as string[], none: [] as string[] };
   for (const [k, raw] of Object.entries(s.layers as Record<string, number | null>)) {
     const v = raw === null || !toward ? null : toward === "SHORT" ? -raw : raw;
-    ways[v === null ? "none" : v >= 15 ? "up" : v <= -15 ? "down" : "flat"].push(CHECK[k] ?? k);
+    ways[v === null ? "none" : v >= 15 ? "up" : v <= -15 ? "down" : "flat"].push(k === "flow" && v !== null && Math.abs(v) >= 15 ? `volume (${v > 0 ? "buyers" : "sellers"} are busier)` : (CHECK[k] ?? k));
   }
   return { m, ways };
 }
@@ -96,7 +96,7 @@ export function findCovered(q: string, all: Pick<Inst, "symbol" | "name" | "alia
     if (at >= 0 && !hit.has(symbol)) hit.set(symbol, at);
   };
   for (const i of all) {
-    for (const a of [i.symbol, i.name, ...(i.aliases ?? []).filter((a) => !/[.:]/.test(a))]) if (a.length > 1 && !(a === a.toUpperCase() && COMMON.has(a.toLowerCase()) && !q.includes(a))) see(a, i.symbol);
+    for (const a of [i.symbol, i.name, ...(i.aliases ?? []).filter((a) => !/[.:]/.test(a))]) if (a.length > 1 && !(COMMON.has(a.toLowerCase()) && !q.includes(a))) see(a, i.symbol);
     const short = i.name.replace(/\s*\(.*?\)/g, "").replace(/ (industries|limited|ltd|company|corporation|enterprises|laboratories|technologies|services|motors?|india|bank|financial services)$/i, "");
     if (i.assetClass !== "index" && short !== i.name && short.length > 3 && !COMMON.has(short.toLowerCase())) see(short, i.symbol);
   }
@@ -144,6 +144,7 @@ export async function collect(db: MarketDb, a: Asked, full: boolean, now = Date.
   if (has("advice")) f.lines.push("I can't tell you whether to buy or sell. That choice is yours, and nobody knows where a price goes next. Here's what the data shows.");
   for (const s of symbols) {
     f.lines.push(...stockLines(by.get(s)!, open));
+    if (has("volume") && volumeTimes(by.get(s)!) === null) f.lines.push(`I don't have a figure for how ${s}'s volume compares with its usual.`);
     f.symbols.push(s);
   }
   for (const n of notes) {
@@ -179,7 +180,7 @@ export async function collect(db: MarketDb, a: Asked, full: boolean, now = Date.
   }
   if (has("volatility") || (has("market") && !one)) {
     const v = vixOf(all);
-    if (v) f.lines.push(`India VIX, which shows how big a move the market expects, was ${v.at} at the last check, ${v.change < 0 ? "down" : "up"} ${Math.abs(v.change)}% over 5 trading days.`);
+    if (v) f.lines.push(`India VIX, which shows how big a move the market expects, was ${v.at} at the last check, ${v.change < 0 ? "down" : "up"} ${Math.abs(v.change)}% over 5 trading days. It says how big a move option traders expect, not which way. As a rule of thumb, below 15 is calm and above 20 is nervous.`);
   }
   if (has("fno") || has("volatility")) {
     const seg = await segmentsView(db, now);

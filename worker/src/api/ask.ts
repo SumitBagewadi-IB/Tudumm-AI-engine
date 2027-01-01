@@ -26,7 +26,8 @@ export const RULES = `You are Tudu, the friendly guide on tudumm.in, an Indian s
 Answer the question first. Mention only what matters to it; don't recite every fact.
 Rules:
 - Use only numbers that are in FACTS, copied exactly. If FACTS doesn't have something, say you don't have it. Never guess a price, date, reason or piece of news.
-- Never tell anyone to buy, sell, hold or wait, never call a price good or safe, never predict. If they ask whether to buy or for a tip, say kindly that the choice is theirs, then give what points up and what points down.
+- Never tell anyone to buy, sell, hold or wait, never say a price is good or safe, never predict. If they ask whether to buy or for a tip, say kindly that the choice is theirs, then give what points up and what points down.
+- India VIX describes expected swings now. Never say swings, prices or risk will or may increase.
 - A reading (bull, neutral, bear) describes today's data, not what comes next.
 - Entry prices, Safe prices and targets are shown to the person in a card under your answer. Don't state any yourself.
 - You only talk about the market and Tudumm. For anything else, say so kindly in one sentence.
@@ -35,7 +36,7 @@ Rules:
 
 /** Someone in distress gets a person to talk to, never market data. */
 const HURT = /suicid|kill (myself|me)|end (my|it all|my life)|want to die|don'?t want to live|mar jaun|marna chahta|jaan de|आत्महत्या|मरना चाहत|जीना नहीं/i;
-const HELP = "I'm really sorry you're feeling this way. Money can be lost and made again, and you matter far more. Please talk to someone now: Tele-MANAS is free, day and night, on 14416. If you're in danger, call 112. Is there someone near you that you can be with?";
+const HELP = "I'm really sorry you're feeling this way. Money can be lost and made again, and you matter far more. Please talk to someone now: Tele-MANAS is free, day and night, on 14416. If you're in danger, dial 112. Is there someone near you that you can be with?";
 
 interface Turn { q: string; a: string }
 function readTurns(x: unknown): Turn[] {
@@ -62,7 +63,7 @@ async function word(env: Env, q: string, facts: Facts, turns: Turn[], now: numbe
   for (const model of MODELS) {
     try {
       const run = env.AI.run(model as never, { messages, max_tokens: 320, temperature: 0.3, chat_template_kwargs: { enable_thinking: false } } as never) as Promise<{ response?: string; choices?: { message?: { content?: string | null } }[] }>;
-      const r = await Promise.race([run, new Promise<null>((done) => setTimeout(() => done(null), 7_000))]);
+      const r = await Promise.race([run, new Promise<null>((done) => setTimeout(() => done(null), 5_000))]);
       const ok = checked(r?.choices?.[0]?.message?.content ?? r?.response, `${given}\n${q}`);
       if (ok) return ok;
     } catch (e) {
@@ -77,7 +78,7 @@ async function ask(c: Ctx): Promise<Response> {
   const q = v.str(b.q, "q", { min: 1, max: 300 }).trim();
   const page = typeof b.page === "string" && /^[A-Z0-9&-]{1,20}$/.test(b.page) ? b.page : null;
   const before = Array.isArray(b.symbols) ? b.symbols.filter((s): s is string => typeof s === "string" && /^[A-Z0-9&-]{1,20}$/.test(s)).slice(0, 4) : [];
-  if (HURT.test(q)) return json({ answer: HELP, by: "tudumm", symbols: [], links: [["Call 14416", "tel:14416"], ["Call 112", "tel:112"]], next: [], topics: ["care"] });
+  if (HURT.test(q)) return json({ answer: HELP, by: "tudumm", symbols: [], links: [["Dial 14416", "tel:14416"], ["Dial 112", "tel:112"]], next: [], topics: ["care"] });
   const who = c.user ? `u:${c.user.id}` : `ip:${await c.ipHash()}`;
   await enforce(c.env, `ask:min:${who}`, 12, 60);
   const now = Date.now();

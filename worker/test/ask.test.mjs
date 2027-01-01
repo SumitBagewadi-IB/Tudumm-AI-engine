@@ -16,8 +16,8 @@ function setup(AI) {
     const r = await handleApi(new Request(`https://tudumm.in${path}`, { method, headers: { ...(cookie ? { cookie } : {}), origin, "content-type": "application/json", "cf-connecting-ip": ip }, body: body ? JSON.stringify(body) : undefined }), env, exec);
     return { status: r.status, json: await r.json().catch(() => null) };
   };
-  const user = async (id, role = "user") => {
-    d1.raw.prepare("INSERT INTO users (id, email, email_verified, role, plan, plan_source, created_at) VALUES (?, ?, 1, ?, 'free', 'default', ?)").run(id, `${id}@example.com`, role, new Date().toISOString());
+  const user = async (id) => {
+    d1.raw.prepare("INSERT INTO users (id, email, email_verified, plan, plan_source, created_at) VALUES (?, ?, 1, 'free', 'default', ?)").run(id, `${id}@example.com`, new Date().toISOString());
     return { cookie: `__Host-tdm_s=${(await createSession(env, id, "web", "test")).token}` };
   };
   return { d1, send, user, ask: (q, o, extra) => send("POST", "/api/v1/ask", { q, ...extra }, o) };
@@ -36,7 +36,7 @@ test("a number that isn't in the facts is caught", () => {
 });
 
 test("advice and predictions are caught, saying it gives none is fine", () => {
-  for (const bad of ["You should buy it now.", "It will go up tomorrow."]) assert.ok(pushes(bad), bad);
+  for (const bad of ["You should buy it now.", "It will go up tomorrow.", "You can't lose here.", "उतार-चढ़ाव की संभावना बढ़ रही है।", "यह और बढ़ सकता है।"]) assert.ok(pushes(bad), bad);
   assert.ok(!pushes("I can't tell you to buy or sell. That choice is yours."));
 });
 
