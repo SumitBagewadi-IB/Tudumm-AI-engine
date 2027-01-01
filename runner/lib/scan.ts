@@ -13,7 +13,7 @@ const WARM = 200;
 /** Sessions the rule is re-measured over on every run. */
 const RECORD_SESSIONS = 120;
 
-interface Series { symbol: string; o: Float64Array; h: Float64Array; l: Float64Array; c: Float64Array; v: Float64Array; val: Float64Array; atr: Float64Array; m20: Float64Array; m50: Float64Array; m200: Float64Array; v20: Float64Array }
+export interface Series { symbol: string; o: Float64Array; h: Float64Array; l: Float64Array; c: Float64Array; v: Float64Array; val: Float64Array; atr: Float64Array; m20: Float64Array; m50: Float64Array; m200: Float64Array; v20: Float64Array }
 
 /** Mean of the last n values; NaN while any of them is missing. */
 function mean(x: Float64Array, n: number): Float64Array {
@@ -35,7 +35,7 @@ const highest = (x: Float64Array, i: number, n: number) => {
   return m;
 };
 
-function buildSeries(days: MarketDay[], keep: (symbol: string) => boolean): Series[] {
+export function buildSeries(days: MarketDay[], keep: (symbol: string) => boolean): Series[] {
   const N = days.length;
   const by = new Map<string, { t: number; o: number; h: number; l: number; c: number; v: number; val: number }[]>();
   days.forEach((d, t) => {

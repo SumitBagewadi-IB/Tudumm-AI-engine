@@ -10,12 +10,42 @@ import { NSE_ARCHIVES, cmUrl, csvObjects, foUrl } from "../../worker/src/data/ns
 import { classifyBuildUp } from "../../worker/src/engine/options.ts";
 import { roundTo } from "../../worker/src/engine/util.ts";
 import type { OppFut } from "../../worker/src/market/opps.ts";
-import { BY_SYMBOL } from "../../worker/src/market/instruments.ts";
+import { BY_SYMBOL, INSTRUMENTS } from "../../worker/src/market/instruments.ts";
 import { AI_KEY, OPPS_KEY, SHARES_KEY } from "../../worker/src/market/opps.ts";
+import { DAY_PREFIX, INDEX_KEY, LISTS_KEY, sharesKey } from "../../worker/src/site/data.ts";
+import { buildPages, type IndexCloses } from "../lib/pages.ts";
 import { WATCH_FILE } from "../live/watch.ts";
 import { ageDays, istToday, prevWeekdays } from "./nse.ts";
 
 const SESSIONS = 345;
+const INDEX_SYMBOL = new Map(INSTRUMENTS.filter((i) => i.assetClass === "index").map((i) => [i.dataSymbol, i.symbol]));
+
+/** Index closes nse-eod has already saved for these days. */
+function indexCloses(days: MarketDay[]): IndexCloses {
+  const out: IndexCloses = new Map();
+  for (const d of days) {
+    const hit = cacheGet<{ idx: { name: string; candle: { c: number }; changePct: number | null }[] | null }>(`nse/day-${d.date.replace(/-/g, "")}.json`);
+    const rows = (hit?.idx ?? []).flatMap((x): [string, number, number][] => {
+      const s = INDEX_SYMBOL.get(x.name);
+      return s && x.candle.c > 0 && typeof x.changePct === "number" ? [[s, x.candle.c, x.changePct]] : [];
+    });
+    if (rows.length) out.set(d.date, rows.sort((a, b) => [...INDEX_SYMBOL.values()].indexOf(a[0]) - [...INDEX_SYMBOL.values()].indexOf(b[0])));
+  }
+  return out;
+}
+
+/** The public pages' data. Posted on its own, after the lists people use: a problem here must not hold those up. */
+async function publicPages(ctx: Ctx, days: MarketDay[]): Promise<void> {
+  const p = buildPages(days, indexCloses(days.slice(-5)));
+  const b = emptyBatch();
+  const add = (key: string, json: unknown, date: string) => b.snapshots.push({ key, json, asOf: `${date}T10:00:00.000Z`, source: "nse-archives" });
+  p.shards.forEach((s, n) => add(sharesKey(n), s, s.date));
+  add(INDEX_KEY, p.index, p.index.date);
+  add(LISTS_KEY, p.lists, p.lists.date);
+  for (const d of p.days) add(DAY_PREFIX + d.date, d, d.date);
+  console.log(`  public pages: ${p.index.rows.length} full of ${p.shards.reduce((a, s) => a + s.rows.length, 0)} shares, ${p.lists.from} in the lists, ${p.days.length} day summaries`);
+  await ctx.commit("site-pages", b, []);
+}
 const BUILD_UP: Record<string, string> = { long_buildup: "Buyers adding", short_buildup: "Sellers adding", short_covering: "Sellers leaving", long_unwinding: "Buyers leaving", flat: "Little change" };
 
 async function csv(url: string): Promise<Record<string, string>[] | null> {
@@ -130,4 +160,5 @@ export async function opportunities(ctx: Ctx): Promise<void> {
   await ctx.commit("opps-scan", b, []);
   // the live feed follows these stocks from the next session on
   cachePut(WATCH_FILE, [...new Set([...ai.tiers.flatMap((t) => t.rows.map((r) => r.symbol)), ...snap.rows.map((r) => r.symbol)])]);
+  await publicPages(ctx, days);
 }

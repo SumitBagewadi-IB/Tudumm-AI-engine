@@ -18,3 +18,10 @@ test("a visit is credited to where it came from", () => {
 test("whatever is in a link, the name stays in the shape the server takes", () => {
   for (const x of ["", "---", "<script>", "a".repeat(90), "नमस्ते", "a@b.com"]) assert.match(slug(x) || "ok", /^[a-z0-9][a-z0-9._-]{0,39}$/, x);
 });
+
+test("a visit that began on one of the written pages is credited to it", () => {
+  assert.equal(readSource("https://tudumm.in/app/i/SBIN", "https://tudumm.in/stocks/SBIN").source, "page-stocks");
+  assert.equal(readSource("https://tudumm.in/app", "https://tudumm.in/hi/learn/rsi").source, "page-hi");
+  assert.equal(readSource("https://tudumm.in/app", "https://tudumm.in/stocksy").source, "direct");
+  assert.equal(readSource("https://tudumm.in/app", "https://www.google.com/stocks").source, "google");
+});

@@ -36,7 +36,8 @@ test("trades are considerations, a Pick, a Drop and a Safe price everywhere", as
   const ts = (await import("typescript")).default;
   // option words, and "calls" that were never about a trade
   const fine = /put[-\/ ]calls?|(a|open) call options?|calls? wall|calls and puts|calls? \((CE|volume)\)|call OI|(most|more) calls|engine call failed|calls \(CE\)/gi;
-  const skip = /search\.ts$|Strikes\.tsx$|Payoff\.tsx$|payoff\.ts$|LiveEvidence\.tsx$|words\.ts$|options\.ts$|broker\/|extension\/content\.js$|engine\/profile\.ts$|validate\.ts$/;
+  // the guides teach what these words mean
+  const skip = /site\/(guides|pages)\.ts$|search\.ts$|Strikes\.tsx$|Payoff\.tsx$|payoff\.ts$|LiveEvidence\.tsx$|words\.ts$|options\.ts$|broker\/|extension\/content\.js$|engine\/profile\.ts$|validate\.ts$/;
   const all = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((f) => (/node_modules|^tests$|fixtures/.test(f.name) ? [] : f.isDirectory() ? all(join(d, f.name)) : /\.(tsx?|js)$/.test(f.name) ? [join(d, f.name)] : []));
   const bad: string[] = [];
   for (const dir of ["../src/", "../../worker/src/", "../../extension/"])
